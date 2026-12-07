@@ -304,3 +304,129 @@ func TestStrategySwitchCommand_TogglesStrategy(t *testing.T) {
 		t.Errorf("strategy = %q, want %q", got, config.StrategyContainer)
 	}
 }
+
+func setTestVaultProxyEnv(t *testing.T, server *httptest.Server) {
+	t.Helper()
+	dir := t.TempDir()
+	caFile := filepath.Join(dir, "ca.pem")
+	caBytes := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
+	if err := os.WriteFile(caFile, caBytes, 0o600); err != nil {
+		t.Fatalf("write ca.pem: %v", err)
+	}
+	certFile, keyFile := writeClientCertificate(t, dir)
+	t.Setenv("VAULT_ADDR", server.URL)
+	t.Setenv("VAULT_TOKEN", "s.test-token")
+	t.Setenv("VAULT_CACERT", caFile)
+	t.Setenv("VAULT_CLIENT_CERT", certFile)
+	t.Setenv("VAULT_CLIENT_KEY", keyFile)
+}
+
+func TestReadGuestCredentialEnvThroughProxy_RequiresProxyEnv(t *testing.T) {
+	t.Setenv("VAULT_ADDR", "")
+	if _, err := readGuestCredentialEnvThroughProxy(context.Background()); err == nil {
+		t.Fatal("readGuestCredentialEnvThroughProxy without VAULT_ADDR: want error, got nil")
+	}
+}
+
+func TestReadGuestCredentialEnvThroughProxy_ReadsCredentialsFromVault(t *testing.T) {
+	wantPath := "/v1/secret/data/" + config.ProjectCode + "/packer/guest-image"
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != wantPath {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"data": map[string]any{
+				"data": map[string]any{
+					"ssh_username":        "tester",
+					"ssh_password":        "secret",
+					"ssh_password_hash":   "hash",
+					"ssh_public_key_path": "/tmp/id.pub",
+				},
+				"metadata": map[string]any{},
+			},
+		})
+	}))
+	defer srv.Close()
+
+	setTestVaultProxyEnv(t, srv)
+	a, _ := newOperationsApp(t, "")
+	a.readGuestCredentialEnv = nil
+
+	got, err := buildPackerExecutionEnv(context.Background(), a)
+	if err != nil {
+		t.Fatalf("buildPackerExecutionEnv: %v", err)
+	}
+	assertSingleEnvEntry(t, got, "PKR_VAR_ssh_username", "PKR_VAR_ssh_username=tester")
+	assertSingleEnvEntry(t, got, "PKR_VAR_ssh_password", "PKR_VAR_ssh_password=secret")
+	assertSingleEnvEntry(t, got, "PKR_VAR_ssh_password_hash", "PKR_VAR_ssh_password_hash=hash")
+	assertSingleEnvEntry(t, got, "PKR_VAR_ssh_public_key_path", "PKR_VAR_ssh_public_key_path=/tmp/id.pub")
+}
+
+func TestPurgeBastionResiduals_RequiresProxyEnv(t *testing.T) {
+	t.Setenv("VAULT_ADDR", "")
+	a, _ := newOperationsApp(t, "")
+	if err := a.purgeBastionResiduals(context.Background()); err == nil {
+		t.Fatal("purgeBastionResiduals without VAULT_ADDR: want error, got nil")
+	}
+}
+
+func TestPurgeBastionResiduals_DeletesMatchingMountsAndRoles(t *testing.T) {
+	spec := vaultops.DefaultBastionPurgeSpec()
+	mountName := spec.Prefix + "jwt-test"
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/sys/auth":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"data": map[string]any{
+					mountName + "/": map[string]any{"type": "jwt"},
+					"approle/":      map[string]any{"type": "approle"},
+				},
+			})
+		case r.Method == http.MethodDelete && r.URL.Path == "/v1/sys/auth/"+mountName:
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodDelete && len(spec.KnownAppRoles) > 0 &&
+			r.URL.Path == "/v1/auth/"+spec.AppRoleMount+"/role/"+spec.KnownAppRoles[0]:
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodDelete:
+			w.WriteHeader(http.StatusNotFound)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	setTestVaultProxyEnv(t, srv)
+	a, out := newOperationsApp(t, "")
+	if err := a.purgeBastionResiduals(context.Background()); err != nil {
+		t.Fatalf("purgeBastionResiduals: %v", err)
+	}
+	wantLine := "Deleted Bastion Vault object: sys/auth/" + mountName
+	if !strings.Contains(out.String(), wantLine) {
+		t.Errorf("output = %q, want it to contain %q", out.String(), wantLine)
+	}
+}
+
+func TestPurgeBastionResiduals_PropagatesVaultError(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+
+	setTestVaultProxyEnv(t, srv)
+	a, _ := newOperationsApp(t, "")
+	if err := a.purgeBastionResiduals(context.Background()); err == nil {
+		t.Fatal("purgeBastionResiduals on 500 error: want error, got nil")
+	}
+}
+
+func TestBuildPackerImage_PropagatesEnvError(t *testing.T) {
+	t.Setenv("VAULT_ADDR", "")
+	a, _ := newOperationsApp(t, "")
+	err := a.buildPackerImage(context.Background(), "all")
+	if !errors.Is(err, errVaultProxyEnvironmentMissing) {
+		t.Fatalf("buildPackerImage error = %v, want errVaultProxyEnvironmentMissing", err)
+	}
+}
