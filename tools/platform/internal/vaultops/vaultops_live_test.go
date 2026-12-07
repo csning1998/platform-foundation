@@ -118,3 +118,18 @@ func TestInspectBastionStatus_ReachableUnsealed(t *testing.T) {
 		t.Errorf("InspectBastionStatus = %+v, want %+v", got, want)
 	}
 }
+
+func TestInspectBastionStatus_EmptyAddressReturnsZeroValue(t *testing.T) {
+	p := newLiveTestPaths(t, "")
+	if got := InspectBastionStatus(context.Background(), p); got != (SealStatus{}) {
+		t.Errorf("InspectBastionStatus with empty addr = %+v, want zero value", got)
+	}
+}
+
+func TestGetBastionStatus_EmptyAddressReturnsUnreachable(t *testing.T) {
+	p := newLiveTestPaths(t, "")
+	running, sealed, err := GetBastionStatus(context.Background(), p)
+	if err != nil || running || sealed {
+		t.Errorf("GetBastionStatus with empty addr = (%v, %v, %v), want (false, false, nil)", running, sealed, err)
+	}
+}

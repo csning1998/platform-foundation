@@ -38,6 +38,9 @@ type SealStatus = vaultclient.SealStatus
 // InspectStatusAt queries the Vault instance at addr, verifying its TLS certificate against
 // caCert. A zero SealStatus means the instance did not respond.
 func InspectStatusAt(ctx context.Context, addr, caCert string) SealStatus {
+	if addr == "" {
+		return SealStatus{}
+	}
 	return vaultclient.InspectStatus(ctx, vaultclient.Config{
 		Address:    addr,
 		CACertPath: caCert,
@@ -51,6 +54,9 @@ func InspectBastionStatus(ctx context.Context, p Paths) SealStatus {
 
 // GetBastionStatus checks whether Bastion Vault is reachable and reports its sealed state.
 func GetBastionStatus(ctx context.Context, p Paths) (running, sealed bool, err error) {
+	if p.bastionVaultAddr == "" {
+		return false, false, nil
+	}
 	client, err := vaultclient.NewClient(vaultclient.Config{
 		Address:    p.bastionVaultAddr,
 		CACertPath: p.bastionVaultCACert,
