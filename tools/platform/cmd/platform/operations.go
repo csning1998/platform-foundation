@@ -156,6 +156,17 @@ func (a *app) buildPackerImage(ctx context.Context, base string) error {
 		return nil
 	}
 
+	if strings.HasSuffix(base, ".yaml") || strings.HasSuffix(base, ".yml") {
+		return packerops.BuildFromSpec(ctx, a.root, base, env, a.out)
+	}
+	specFile := filepath.Join(a.packerDir, "specs", base+".yaml")
+	if _, statErr := os.Stat(specFile); statErr == nil {
+		if err := packerops.Clean(a.packerDir, base, nil, a.packerCache, a.out); err != nil {
+			return err
+		}
+		return packerops.BuildFromSpec(ctx, a.root, specFile, env, a.out)
+	}
+
 	if !packerops.BaseExists(a.packerDir, base) {
 		return fmt.Errorf("buildPackerImage: unknown Packer base %q", base)
 	}

@@ -10,6 +10,7 @@ require (
 	github.com/zclconf/go-cty v1.19.0
 	gitlab.com/csning1998-lab/parent-group-governance/tools/governance v0.0.0-20261007060042-2a8ed027fbd6
 	gitlab.com/csning1998-lab/terraform/terraform-provider-sshclient v0.0.0-20260910050740-2f2427450309
+	gopkg.in/yaml.v3 v3.0.1
 	libvirt.org/go/libvirt v1.12006.0
 )
 
@@ -50,5 +51,4 @@ require (
 	golang.org/x/time v0.12.0 // indirect
 	golang.org/x/tools v0.51.0 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
-	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
