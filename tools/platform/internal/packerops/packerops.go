@@ -21,7 +21,7 @@ import (
 )
 
 // guestCredentialPath is the KV v2 path, under mount secret, of the guest VM credentials of this repository.
-var guestCredentialPath = config.ProjectCode + "/guest_vm"
+var guestCredentialPath = config.ProjectCode + "/packer/guest-image"
 
 // guestCredentialFields lists the fields of the guest VM credentials, each equal to the Packer variable name.
 var guestCredentialFields = []string{"ssh_username", "ssh_password", "ssh_password_hash", "ssh_public_key_path"}

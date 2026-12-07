@@ -15,14 +15,16 @@ import (
 
 	vaultapi "github.com/hashicorp/vault/api"
 
+	"platform/internal/config"
 	"platform/internal/ui"
 )
 
-// newGuestCredentialClient returns a Vault client of a fake KV v2 leaf at secret/<guestCredentialPath> containing data.
+// newGuestCredentialClient returns a Vault client of a fake KV v2 leaf at secret/<ProjectCode>/packer/guest-image containing data.
 func newGuestCredentialClient(t *testing.T, data map[string]any) *vaultapi.Client {
 	t.Helper()
+	wantPath := "/v1/secret/data/" + config.ProjectCode + "/packer/guest-image"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/v1/secret/data/"+guestCredentialPath {
+		if r.URL.Path != wantPath {
 			http.NotFound(w, r)
 			return
 		}
