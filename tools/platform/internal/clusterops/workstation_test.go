@@ -13,7 +13,7 @@ import (
 	"platform/internal/operatorops"
 )
 
-const keycloakWrapper = "spire-fetch-example-owner-terraform-operator-keycloak-frontend"
+const keycloakWrapper = "spire-fetch-example-owner"
 
 // workstationFixture is a workstation whose terraform, kubectl, JWT-SVID wrapper, and Vault are test doubles.
 type workstationFixture struct {
@@ -70,7 +70,7 @@ func newWorkstationFixture(t *testing.T, kubectlBody string) *workstationFixture
 	bin, wrappers := t.TempDir(), t.TempDir()
 	writeExecutable(t, bin, "terraform", `cat "`+writeTenantsOutput(t, f.vault.server.URL, f.vault.caFile)+`"`)
 	writeExecutable(t, bin, "kubectl", kubectlBody)
-	writeExecutable(t, wrappers, keycloakWrapper, `printf '{"jwt":"eyJ.keycloak.sig"}'`)
+	writeExecutable(t, wrappers, keycloakWrapper, `[ "$1" = "-spiffeID" ] && [ "$2" = "/example-owner/terraform-operator/keycloak/frontend" ] || exit 1; printf '{"jwt":"eyJ.keycloak.sig"}'`)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("GITLAB_TERRAFORM_STATE_BASE", testStateBase)
 

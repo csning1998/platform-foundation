@@ -214,20 +214,52 @@ func TestReadOperatorSubject_MatchesRepositoryLayers(t *testing.T) {
 	}
 }
 
-func TestResolveWrapperPath_BuildsExpectedPath(t *testing.T) {
-	cfg := Config{WrapperDir: "/usr/local/bin", OwnerCode: "example-platform"}
-	cases := []struct {
-		subject OperatorSubject
-		want    string
+func TestResolveOwnerFromUser_DerivesOwnerCode(t *testing.T) {
+	valid := []struct {
+		user string
+		want string
 	}{
-		{OperatorSubject{"keycloak", "frontend"}, "/usr/local/bin/spire-fetch-example-platform-terraform-operator-keycloak-frontend"},
-		{OperatorSubject{"harbor-origin", "frontend"}, "/usr/local/bin/spire-fetch-example-platform-terraform-operator-harbor-origin-frontend"},
-		{OperatorSubject{"spire", "child"}, "/usr/local/bin/spire-fetch-example-platform-terraform-operator-spire-child"},
+		{"example-owner", "example-owner"},
+		{"operator-example-owner", "example-owner"},
+		{"op-example-owner", "example-owner"},
 	}
-	for _, c := range cases {
-		got := ResolveWrapperPath(cfg, c.subject)
-		if got != c.want {
-			t.Errorf("ResolveWrapperPath(%+v) = %q, want %q", c.subject, got, c.want)
+	for _, c := range valid {
+		t.Run("valid/"+c.user, func(t *testing.T) {
+			got, err := ResolveOwnerFromUser(c.user)
+			if err != nil || got != c.want {
+				t.Errorf("ResolveOwnerFromUser(%q) = %q, %v, want %q, nil", c.user, got, err, c.want)
+			}
+		})
+	}
+	for _, user := range []string{"", "Invalid_User", "operator-", "op-"} {
+		t.Run("invalid/"+user, func(t *testing.T) {
+			_, err := ResolveOwnerFromUser(user)
+			if !errors.Is(err, ErrInvalidOwnerUser) {
+				t.Errorf("ResolveOwnerFromUser(%q) error = %v, want ErrInvalidOwnerUser", user, err)
+			}
+		})
+	}
+}
+
+func TestFormatOperatorSPIFFEPath_BuildsCanonicalPath(t *testing.T) {
+	got := FormatOperatorSPIFFEPath("example-owner", OperatorSubject{Service: "keycloak", Component: "frontend"})
+	want := "/example-owner/terraform-operator/keycloak/frontend"
+	if got != want {
+		t.Errorf("FormatOperatorSPIFFEPath = %q, want %q", got, want)
+	}
+}
+
+func TestResolveWrapperPath_BuildsExpectedPath(t *testing.T) {
+	cfg := Config{WrapperDir: "/usr/local/bin", OwnerCode: "example-owner"}
+	for _, subject := range []OperatorSubject{
+		{"keycloak", "frontend"},
+		{"harbor-origin", "frontend"},
+		{"spire", "child"},
+	} {
+		got := ResolveWrapperPath(cfg, subject)
+		want := "/usr/local/bin/spire-fetch-example-owner"
+		if got != want {
+			t.Errorf("ResolveWrapperPath(%+v) = %q, want %q", subject, got, want)
 		}
 	}
 }
@@ -247,6 +279,15 @@ func writeFakeExecutable(t *testing.T, dir, name, body string) string {
 func isPathPresent(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
+}
+
+func TestFetchJWT_PassesArgumentsToWrapper(t *testing.T) {
+	wrapper := writeFakeExecutable(t, t.TempDir(), "wrapper",
+		`[ "$1" = "-spiffeID" ] && [ "$2" = "/example-owner/terraform-operator/keycloak/frontend" ] || { echo "bad args: $*" >&2; exit 1; }; printf '{"jwt":"eyJ.ok.sig"}'`)
+	got, err := FetchJWT(context.Background(), wrapper, "-spiffeID", "/example-owner/terraform-operator/keycloak/frontend")
+	if err != nil || got != "eyJ.ok.sig" {
+		t.Errorf("FetchJWT = %q, %v, want eyJ.ok.sig, nil", got, err)
+	}
 }
 
 func TestFetchJWT_ExtractsJWTToken(t *testing.T) {
@@ -386,7 +427,7 @@ func newPrepareFixture(t *testing.T, locals string) prepareFixture {
 	t.Helper()
 	root := t.TempDir()
 	f := prepareFixture{
-		cfg:      Config{WrapperDir: filepath.Join(root, "wrappers"), OwnerCode: "example-platform"},
+		cfg:      Config{WrapperDir: filepath.Join(root, "wrappers"), OwnerCode: "example-owner"},
 		layerDir: filepath.Join(root, "layers", "any-layer"),
 		marker:   filepath.Join(root, "wrapper-ran"),
 	}
@@ -401,8 +442,8 @@ func newPrepareFixture(t *testing.T, locals string) prepareFixture {
 	if err != nil {
 		t.Fatalf("write layer locals: %v", err)
 	}
-	writeFakeExecutable(t, f.cfg.WrapperDir, "spire-fetch-example-platform-terraform-operator-keycloak-frontend",
-		`touch "`+f.marker+`"; printf '{"jwt":"eyJ.keycloak.sig"}'`)
+	writeFakeExecutable(t, f.cfg.WrapperDir, "spire-fetch-example-owner",
+		`[ "$1" = "-spiffeID" ] && [ "$2" = "/example-owner/terraform-operator/keycloak/frontend" ] || exit 1; touch "`+f.marker+`"; printf '{"jwt":"eyJ.keycloak.sig"}'`)
 	f.terraform = writeFakeExecutable(t, binDir, "terraform", "exit 0")
 	t.Setenv("PATH", binDir)
 	return f

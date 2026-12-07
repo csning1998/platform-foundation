@@ -10,7 +10,9 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -36,6 +38,8 @@ var (
 	ErrWrapperMissing = errors.New("operatorops: JWT-SVID wrapper is missing, apply provision-spire-parent first")
 	// ErrJWTMissing reports a wrapper output without a non-empty jwt field.
 	ErrJWTMissing = errors.New("operatorops: wrapper output lacks a jwt field")
+	// ErrInvalidOwnerUser reports a Unix username that cannot be mapped to a valid owner code.
+	ErrInvalidOwnerUser = errors.New("operatorops: unix username cannot derive a valid owner code")
 )
 
 // OperatorSubject is the catalog service and component of a local Terraform operator.
@@ -142,23 +146,52 @@ func decodeOperatorSubject(expr hclsyntax.Expression) (OperatorSubject, error) {
 	return OperatorSubject{Service: service, Component: component}, nil
 }
 
-// ResolveWrapperPath returns the path of the JWT-SVID wrapper of subject below cfg.WrapperDir. The name follows the
-// identity string of the operator, which provision-spire-parent composes from the same fields.
-func ResolveWrapperPath(cfg Config, subject OperatorSubject) string {
-	return filepath.Join(cfg.WrapperDir,
-		"spire-fetch-"+cfg.OwnerCode+"-terraform-operator-"+subject.Service+"-"+subject.Component)
+var ownerCodeRe = regexp.MustCompile("^[a-z0-9]+(-[a-z0-9]+)*$")
+
+// ResolveOwnerFromUser derives the owner code from a Unix operator username.
+func ResolveOwnerFromUser(username string) (string, error) {
+	owner := username
+	switch {
+	case strings.HasPrefix(owner, "operator-"):
+		owner = strings.TrimPrefix(owner, "operator-")
+	case strings.HasPrefix(owner, "op-"):
+		owner = strings.TrimPrefix(owner, "op-")
+	}
+	if !ownerCodeRe.MatchString(owner) {
+		return "", fmt.Errorf("%w: %q", ErrInvalidOwnerUser, username)
+	}
+	return owner, nil
 }
 
-// FetchJWT runs the wrapper at wrapperPath and returns the jwt field of its JSON output.
+// CurrentOwnerCode derives the owner code from the current Unix user.
+func CurrentOwnerCode() (string, error) {
+	u, err := user.Current()
+	if err != nil {
+		return "", fmt.Errorf("operatorops: lookup current unix user: %w", err)
+	}
+	return ResolveOwnerFromUser(u.Username)
+}
+
+// FormatOperatorSPIFFEPath returns /<owner>/terraform-operator/<service>/<component>.
+func FormatOperatorSPIFFEPath(ownerCode string, subject OperatorSubject) string {
+	return "/" + ownerCode + "/terraform-operator/" + subject.Service + "/" + subject.Component
+}
+
+// ResolveWrapperPath returns the path of the owner's JWT-SVID wrapper below cfg.WrapperDir.
+func ResolveWrapperPath(cfg Config, _ OperatorSubject) string {
+	return filepath.Join(cfg.WrapperDir, "spire-fetch-"+cfg.OwnerCode)
+}
+
+// FetchJWT runs the wrapper at wrapperPath with args and returns the jwt field of its JSON output.
 // An error contains the stderr of the wrapper alone because the stdout MAY contain a token.
-func FetchJWT(ctx context.Context, wrapperPath string) (string, error) {
+func FetchJWT(ctx context.Context, wrapperPath string, args ...string) (string, error) {
 	info, err := os.Stat(wrapperPath)
 	if err != nil || info.IsDir() || info.Mode().Perm()&0o111 == 0 {
 		return "", fmt.Errorf("%w: %s", ErrWrapperMissing, wrapperPath)
 	}
 
 	var stdout, stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, wrapperPath)
+	cmd := exec.CommandContext(ctx, wrapperPath, args...)
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err = cmd.Run()
 	if err != nil {
@@ -213,7 +246,7 @@ func PrepareTerraform(ctx context.Context, cfg Config, layerDir string, args, en
 	if !found {
 		return inv, nil
 	}
-	jwt, err := FetchJWT(ctx, ResolveWrapperPath(cfg, subject))
+	jwt, err := FetchJWT(ctx, ResolveWrapperPath(cfg, subject), "-spiffeID", FormatOperatorSPIFFEPath(cfg.OwnerCode, subject))
 	if err != nil {
 		return Invocation{}, err
 	}

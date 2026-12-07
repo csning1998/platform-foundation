@@ -73,7 +73,8 @@ func (w Workstation) loginClusterVault(ctx context.Context, coordinates Coordina
 	if op.ClusterConfig.Vault == "bastion" {
 		return NewBastionClient(w.Getenv)
 	}
-	jwt, err := operatorops.FetchJWT(ctx, operatorops.ResolveWrapperPath(w.Operator, target))
+	jwt, err := operatorops.FetchJWT(ctx, operatorops.ResolveWrapperPath(w.Operator, target),
+		"-spiffeID", operatorops.FormatOperatorSPIFFEPath(w.Operator.OwnerCode, target))
 	if err != nil {
 		return nil, err
 	}
