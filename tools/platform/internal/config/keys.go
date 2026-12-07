@@ -1,7 +1,6 @@
 package config
 
-// Env key constants. Every .env key any package reads or writes is named here once.
-// Outside this package or cmd/platform/main.go, code MUST reference these constants instead of string literals.
+// Centralizes .env key names to prevent drift between reader and writer packages.
 const (
 	KeyProjectRoot         = "PROJECT_ROOT"
 	KeyEnvironmentStrategy = "ENVIRONMENT_STRATEGY"

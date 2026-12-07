@@ -1,5 +1,3 @@
-// Package vaultops provides Bastion Vault connectivity resolution and status inspection,
-// as well as the unseal of the Downstream Vault on the VM runtime.
 package vaultops
 
 import (
@@ -10,7 +8,6 @@ import (
 	"gitlab.com/csning1998-lab/parent-group-governance/tools/governance/pkg/vaultclient"
 )
 
-// Paths groups all project-relative and user-relative paths needed by Vault operations.
 type Paths struct {
 	ProjectRoot        string
 	AnsibleDir         string
@@ -20,7 +17,6 @@ type Paths struct {
 	bastionVaultCACert string
 }
 
-// NewPaths constructs Paths for a caller outside this package.
 func NewPaths(projectRoot, ansibleDir, terraformDir, home, bastionVaultAddr, bastionVaultCACert string) Paths {
 	return Paths{
 		ProjectRoot:        projectRoot,
@@ -32,11 +28,9 @@ func NewPaths(projectRoot, ansibleDir, terraformDir, home, bastionVaultAddr, bas
 	}
 }
 
-// SealStatus is the reachability, initialization, and seal state of one Vault instance.
 type SealStatus = vaultclient.SealStatus
 
-// InspectStatusAt queries the Vault instance at addr, verifying its TLS certificate against
-// caCert. A zero SealStatus means the instance did not respond.
+// InspectStatusAt returns a zero SealStatus when addr is empty or unreachable instead of surfacing a transport error.
 func InspectStatusAt(ctx context.Context, addr, caCert string) SealStatus {
 	if addr == "" {
 		return SealStatus{}
@@ -47,12 +41,10 @@ func InspectStatusAt(ctx context.Context, addr, caCert string) SealStatus {
 	})
 }
 
-// InspectBastionStatus queries the full seal status of the Bastion Vault.
 func InspectBastionStatus(ctx context.Context, p Paths) SealStatus {
 	return InspectStatusAt(ctx, p.bastionVaultAddr, p.bastionVaultCACert)
 }
 
-// GetBastionStatus checks whether Bastion Vault is reachable and reports its sealed state.
 func GetBastionStatus(ctx context.Context, p Paths) (running, sealed bool, err error) {
 	if p.bastionVaultAddr == "" {
 		return false, false, nil
@@ -67,7 +59,6 @@ func GetBastionStatus(ctx context.Context, p Paths) (running, sealed bool, err e
 	return vaultclient.ProbeState(ctx, client)
 }
 
-// ReadKVv2Field reads mountPath/data/secretPath from a KV v2 engine and returns the specified field value.
 func ReadKVv2Field(ctx context.Context, client *vaultapi.Client, mountPath, secretPath, field string) (value string, ok bool) {
 	return vaultclient.ReadKVv2Field(ctx, client, mountPath, secretPath, field)
 }

@@ -12,10 +12,8 @@ import (
 	"testing"
 )
 
-// layersDir is the terraform/layers directory of the repository, relative to this package.
 const layersDir = "../../../../terraform/layers"
 
-// writeLayerFiles writes each file of files below a new layer directory and returns the directory.
 func writeLayerFiles(t *testing.T, files map[string]string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -108,17 +106,14 @@ func TestReadOperatorSubject_RejectsSyntaxError(t *testing.T) {
 	}
 }
 
-// operatorTargetRe matches the literal service and component of each operator target, after the owner of the target.
 var operatorTargetRe = regexp.MustCompile(
 	`\{\s*owner\s*=\s*[^,]+,\s*service\s*=\s*"([a-z0-9-]+)",\s*component\s*=\s*"([a-z0-9-]+)"\s*\}`)
 
-// operatorTargetLists names the layer and the local of the operator targets of each SPIRE server.
 var operatorTargetLists = []struct{ layer, local string }{
 	{"provision-spire-parent", "_spire_parent_operator_targets"},
 	{"security-vault-downstream-tenants", "_spire_child_operator_targets"},
 }
 
-// readOperatorTargets returns the operator targets which the SPIRE Parent and the SPIRE Child register.
 func readOperatorTargets(t *testing.T) map[OperatorSubject]bool {
 	t.Helper()
 	targets := map[OperatorSubject]bool{}
@@ -150,7 +145,6 @@ func readOperatorTargets(t *testing.T) map[OperatorSubject]bool {
 	return targets
 }
 
-// layerFacts contains what the drift rules inspect of one layer of the repository.
 type layerFacts struct {
 	name    string
 	source  string
@@ -161,7 +155,6 @@ type layerFacts struct {
 
 func (f layerFacts) isJWTLayer() bool { return strings.Contains(f.source, "auth_login_jwt") }
 
-// readLayerFacts reads every .tf file of the layer at dir and its terraform_operator_subject.
 func readLayerFacts(t *testing.T, dir string) layerFacts {
 	t.Helper()
 	files, err := filepath.Glob(filepath.Join(dir, "*.tf"))
@@ -181,7 +174,6 @@ func readLayerFacts(t *testing.T, dir string) layerFacts {
 	return f
 }
 
-// TestReadOperatorSubject_MatchesRepositoryLayers enforces the Day 0 declaration of every layer of the repository.
 func TestReadOperatorSubject_MatchesRepositoryLayers(t *testing.T) {
 	targets := readOperatorTargets(t)
 	rules := []struct {
@@ -264,7 +256,6 @@ func TestResolveWrapperPath_BuildsExpectedPath(t *testing.T) {
 	}
 }
 
-// writeFakeExecutable writes an executable script below dir which stands in for a wrapper or for terraform.
 func writeFakeExecutable(t *testing.T, dir, name, body string) string {
 	t.Helper()
 	path := filepath.Join(dir, name)
@@ -275,7 +266,6 @@ func writeFakeExecutable(t *testing.T, dir, name, body string) string {
 	return path
 }
 
-// isPathPresent reports whether path exists, which the fixtures use to detect a wrapper run.
 func isPathPresent(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
@@ -327,7 +317,6 @@ func TestFetchJWT_RejectsOutputWithoutJWT(t *testing.T) {
 	}
 }
 
-// TestFetchJWT_ExcludesOutputFromErrorMessage covers output which fails to parse and MAY still contain a token.
 func TestFetchJWT_ExcludesOutputFromErrorMessage(t *testing.T) {
 	for _, c := range []struct{ name, body string }{
 		{"truncated object", `printf '{"jwt":"eyJsecret.payload.sig"'`},
@@ -412,7 +401,6 @@ func TestBuildTerraformEnv_InjectsJWTToken(t *testing.T) {
 	}
 }
 
-// prepareFixture contains a layer directory, a wrapper directory, and a PATH with a fake terraform.
 type prepareFixture struct {
 	cfg       Config
 	layerDir  string
@@ -420,7 +408,6 @@ type prepareFixture struct {
 	marker    string
 }
 
-// keycloakSubjectLocals declares the operator of keycloak/frontend in a layer whose name contains neither field.
 const keycloakSubjectLocals = "locals {\n  terraform_operator_subject = { service = \"keycloak\", component = \"frontend\" }\n}\n"
 
 func newPrepareFixture(t *testing.T, locals string) prepareFixture {
@@ -470,7 +457,6 @@ func TestPrepareTerraform_PreparesValidInvocation(t *testing.T) {
 	}
 }
 
-// TestPrepareTerraform_RunsLayerWithoutJWTLoginPlainly covers a stale JWT-SVID of the shell, which MUST NOT reach another layer.
 func TestPrepareTerraform_RunsLayerWithoutJWTLoginPlainly(t *testing.T) {
 	f := newPrepareFixture(t, "locals {\n  state = {}\n}\n")
 	environ := []string{JWTEnvKey + "=eyJ.stale.sig", "PATH=" + filepath.Dir(f.terraform)}

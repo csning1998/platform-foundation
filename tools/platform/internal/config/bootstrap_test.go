@@ -115,7 +115,6 @@ func TestBootstrapEnv_SecondRunPreservesCustomStrategyAndKeys(t *testing.T) {
 	if got := e.Get(KeyLibvirtGID); got != strconv.Itoa(facts.LibvirtGID) {
 		t.Errorf("LIBVIRT_GID = %q, want %q (must be refreshed)", got, strconv.Itoa(facts.LibvirtGID))
 	}
-	// Container strategy forces PKR_VAR_NET_BRIDGE to empty regardless of host bridge state.
 	if got := e.Get(KeyPKRVarNetBridge); got != "" {
 		t.Errorf("PKR_VAR_NET_BRIDGE = %q, want empty under container strategy", got)
 	}
@@ -130,8 +129,6 @@ func TestBootstrapEnv_BackfillsMissingStrategyOnExistingFile(t *testing.T) {
 	terraformDir := filepath.Join(root, "terraform")
 	envPath := filepath.Join(root, ".env")
 
-	// An existing file with ENVIRONMENT_STRATEGY absent entirely still takes the
-	// "else" branch (os.Stat succeeds), exercising the empty-strategy backfill.
 	mustWriteFile(t, envPath, "SOME_OTHER_KEY=\"value\"\n")
 
 	out := ui.New(io.Discard, io.Discard)

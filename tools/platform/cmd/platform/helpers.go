@@ -15,7 +15,6 @@ func (a *app) newVaultPaths() vaultops.Paths {
 	)
 }
 
-// resolveBastionVaultAddr returns the explicitly injected bastion address or VAULT_ADDR from the Proxy environment.
 func (a *app) resolveBastionVaultAddr() string {
 	if a.bastionVaultAddr != "" {
 		return a.bastionVaultAddr

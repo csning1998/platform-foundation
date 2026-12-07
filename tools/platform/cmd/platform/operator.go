@@ -9,7 +9,7 @@ import (
 	"platform/internal/operatorops"
 )
 
-// runLayerTerraform replaces the process with terraform, which withholds the JWT-SVID from every child but terraform.
+// Replacing the current process via exec ensures the JWT-SVID in the environment is exposed to terraform alone.
 func (a *app) runLayerTerraform(ctx context.Context, args []string) error {
 	layerDir, err := os.Getwd()
 	if err != nil {

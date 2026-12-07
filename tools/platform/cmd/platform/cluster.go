@@ -17,7 +17,6 @@ import (
 	"platform/internal/ui"
 )
 
-// newWorkstation returns the cluster workstation of the repository and of the process environment.
 func (a *app) newWorkstation() clusterops.Workstation {
 	ownerCode, err := operatorops.CurrentOwnerCode()
 	if err != nil {
@@ -30,7 +29,6 @@ func (a *app) newWorkstation() clusterops.Workstation {
 	}
 }
 
-// reportSession prints the nodes of session, and warns when the talosconfig lacks endpoints.
 func (a *app) reportSession(session clusterops.Session) {
 	if session.NodesErr != nil {
 		a.out.Print(ui.Warn, "The talosconfig lacks endpoints, pass talosctl --endpoints: "+session.NodesErr.Error())
@@ -39,7 +37,6 @@ func (a *app) reportSession(session clusterops.Session) {
 		cmp.Or(strings.Join(session.Nodes, " "), "unresolved")))
 }
 
-// openClusterShell opens a shell whose KUBECONFIG and TALOSCONFIG point at the session files of the target of arg.
 func (a *app) openClusterShell(ctx context.Context, arg string) error {
 	session, err := a.newWorkstation().OpenSession(ctx, arg)
 	if err != nil {
@@ -51,7 +48,6 @@ func (a *app) openClusterShell(ctx context.Context, arg string) error {
 	return clusterops.RunSession(ctx, session.Dir, env, a.runClusterShell)
 }
 
-// reportClusterStatus prints the nodes and the pods of the target of arg, or of every target for all.
 func (a *app) reportClusterStatus(ctx context.Context, arg string) error {
 	ws := a.newWorkstation()
 	coordinates, err := clusterops.ReadCoordinates(ctx, ws.TenantsLayerDir)
@@ -78,7 +74,6 @@ func (a *app) reportClusterStatus(ctx context.Context, arg string) error {
 	return nil
 }
 
-// printClusterStatus prints the nodes and the pods of target through temporary session files.
 func (a *app) printClusterStatus(ctx context.Context, ws clusterops.Workstation, coordinates clusterops.Coordinates, target operatorops.OperatorSubject) error {
 	a.out.PrintDivider("=")
 	a.out.Print(ui.Step, fmt.Sprintf("Cluster %s/%s", target.Service, target.Component))
@@ -104,8 +99,7 @@ func (a *app) printClusterStatus(ctx context.Context, ws clusterops.Workstation,
 	})
 }
 
-// runClusterShell runs $SHELL with env and reports the exit status of the shell as information.
-// A caught SIGINT keeps platform alive for the removal of the session files, while exec resets the SIGINT disposition inside the shell.
+// Intercepting SIGINT keeps the parent process alive to remove temporary session files after the child shell exits.
 func (a *app) runClusterShell(ctx context.Context, env []string) error {
 	interrupts := make(chan os.Signal, 1)
 	signal.Notify(interrupts, os.Interrupt)

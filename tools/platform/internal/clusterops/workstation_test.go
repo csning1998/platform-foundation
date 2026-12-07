@@ -15,7 +15,6 @@ import (
 
 const keycloakWrapper = "spire-fetch-example-owner"
 
-// workstationFixture is a workstation whose terraform, kubectl, JWT-SVID wrapper, and Vault are test doubles.
 type workstationFixture struct {
 	ws      Workstation
 	vault   *vaultFixture
@@ -23,7 +22,6 @@ type workstationFixture struct {
 	env     map[string]string
 }
 
-// operatorEntry returns one entry of output downstream_vault_operators.
 func operatorEntry(service, component, vault string) map[string]any {
 	return map[string]any{
 		"auth_mount": "spire-parent-jwt-svid-provider",
@@ -34,7 +32,6 @@ func operatorEntry(service, component, vault string) map[string]any {
 	}
 }
 
-// writeTenantsOutput writes the output of terraform output -json which points at the Vault double.
 func writeTenantsOutput(t *testing.T, address, caFile string) string {
 	t.Helper()
 	outputs := map[string]any{
@@ -93,7 +90,6 @@ func newWorkstationFixture(t *testing.T, kubectlBody string) *workstationFixture
 
 const reportNodes = `printf '172.16.130.200 '`
 
-// assertRuntimeEmpty fails when a session directory remains below the runtime directory.
 func (f *workstationFixture) assertRuntimeEmpty(t *testing.T) {
 	t.Helper()
 	entries, err := os.ReadDir(f.runtime)
@@ -115,7 +111,7 @@ func TestOpenSession_AuthenticatesOnDownstreamVault(t *testing.T) {
 	assertFileContains(t, session.KubeconfigPath(), "kind: Config")
 	assertFileContains(t, filepath.Join(session.Dir, "talosconfig"), "endpoints: [172.16.130.200]")
 
-	// The login request omits a token. The tenant token of the Bastion Vault therefore never reaches the Downstream Vault.
+	// Verifies the Downstream Vault login request omits the X-Vault-Token header, preventing Bastion tenant tokens from leaking across Vault boundaries.
 	for _, want := range []string{
 		"PUT /v1/auth/spire-parent-jwt-svid-provider/login token=",
 		"GET /v1/secret/data/example-owner/keycloak/frontend/cluster-config token=s.downstream",
@@ -183,8 +179,8 @@ func TestOpenSession_FailsWithoutSessionFiles(t *testing.T) {
 	}
 }
 
-// TestCreateSession_RemovesDirectoryOnWriteFailure covers a talosconfig which already exists in the session directory.
 func TestCreateSession_RemovesDirectoryOnWriteFailure(t *testing.T) {
+	// Pre-creating talosconfig inside the kubectl stub forces an O_EXCL write failure after kubeconfig succeeds, exercising partial-write cleanup.
 	f := newWorkstationFixture(t, `touch "$(dirname "$2")/talosconfig"; printf '10.0.0.1 '`)
 
 	_, err := f.ws.CreateSession(context.Background(), operatorops.OperatorSubject{Service: "keycloak", Component: "frontend"},

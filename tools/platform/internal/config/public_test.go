@@ -8,7 +8,6 @@ import (
 	"testing"
 )
 
-// loadPublicTestEnv returns an Env of a .env file with a reference, a plain value, and a secret.
 func loadPublicTestEnv(t *testing.T) *Env {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), ".env")

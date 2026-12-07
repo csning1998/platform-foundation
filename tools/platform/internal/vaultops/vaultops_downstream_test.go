@@ -138,7 +138,6 @@ func mapGetenv(env map[string]string) func(string) string {
 	return func(key string) string { return env[key] }
 }
 
-// installFakeAnsiblePlaybook places a recorder of the arguments and the configuration variables first on PATH.
 func installFakeAnsiblePlaybook(t *testing.T) string {
 	t.Helper()
 	bin := t.TempDir()
@@ -153,7 +152,6 @@ func installFakeAnsiblePlaybook(t *testing.T) string {
 	return record
 }
 
-// installFakeTerraform places first on PATH a terraform which prints stdout and exits with code.
 func installFakeTerraform(t *testing.T, stdout string, code int) {
 	t.Helper()
 	bin := t.TempDir()

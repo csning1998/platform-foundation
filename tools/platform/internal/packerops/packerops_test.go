@@ -19,7 +19,6 @@ import (
 	"platform/internal/ui"
 )
 
-// newGuestCredentialClient returns a Vault client of a fake KV v2 leaf at secret/<ProjectCode>/packer/guest-image containing data.
 func newGuestCredentialClient(t *testing.T, data map[string]any) *vaultapi.Client {
 	t.Helper()
 	wantPath := "/v1/secret/data/" + config.ProjectCode + "/packer/guest-image"
@@ -98,8 +97,8 @@ func TestBaseExists_VerifiesExistenceAcrossCategories(t *testing.T) {
 		"base-docker-harbor": true,
 		"ubuntu-25":          false,
 		"":                   false,
-		"Ubuntu-24":          false, // case-sensitive
-		"ubuntu-24 ":         false, // no trimming
+		"Ubuntu-24":          false,
+		"ubuntu-24 ":         false,
 	}
 	for base, want := range cases {
 		if got := BaseExists(dir, base); got != want {
@@ -222,7 +221,6 @@ func TestCleanCacheSweep_PreservesISORemovesOtherEntries(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(cacheDir, "keep.iso")); err != nil {
 		t.Error(".iso entry must never be targeted by the cache sweep")
 	}
-	// Cache cleanup SHALL execute unprivileged removal via os.RemoveAll for user-owned entries without invoking sudo.
 	if _, err := os.Stat(filepath.Join(cacheDir, "junk.txt")); !os.IsNotExist(err) {
 		t.Errorf("junk.txt still present after sweep, stat err = %v", err)
 	}
@@ -243,8 +241,6 @@ func TestCleanCacheSweep_FallsBackToSudoWhenRemoveAllFails(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chmod(cacheDir, 0o700) })
 
 	out := ui.New(discard{}, discard{})
-	// Verifies that cache cleanup failures caused by read-only parent directory permissions emit a warning log
-	// and return a nil error without propagating non-fatal errors.
 	if err := Clean(dir, "never-built", nil, cacheDir, out); err != nil {
 		t.Fatalf("Clean with unremovable cache entry: %v", err)
 	}

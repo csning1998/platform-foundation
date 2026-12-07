@@ -24,10 +24,7 @@ import (
 	"platform/internal/vaultops"
 )
 
-// Operation handlers shared between Cobra command execution and interactive menu dispatching.
-
-// sshLogger MUST adapt *ui.Printer to sshops.Logger because external modules
-// cannot import internal platform UI packages.
+// sshLogger adapts *ui.Printer to sshops.Logger because external modules cannot import internal UI packages.
 type sshLogger struct{ p *ui.Printer }
 
 func (l sshLogger) Print(level sshops.Level, msg string) {
@@ -108,8 +105,7 @@ func (a *app) verifyEnvironment() error {
 
 const hypervisorInventoryYAML = "---\nall:\n  hosts:\n    localhost:\n      ansible_connection: local\n"
 
-// runHypervisorPlaybook writes a throwaway inventory into a.ansibleDir. The implicit
-// localhost inventory lacks a directory against which Ansible resolves group_vars.
+// A temporary inventory inside a.ansibleDir provides the base directory from which Ansible resolves group_vars.
 func (a *app) runHypervisorPlaybook(ctx context.Context) error {
 	inventory, err := os.CreateTemp(a.ansibleDir, "inventory-hypervisor-baseline-*.yaml")
 	if err != nil {
@@ -184,11 +180,10 @@ func readGuestCredentialEnvThroughProxy(ctx context.Context) ([]string, error) {
 	return packerops.ReadGuestCredentialEnv(ctx, client)
 }
 
-// errVaultProxyEnvironmentMissing reports a shell which has not loaded the environment of the platform-foundation Vault Proxy.
 var errVaultProxyEnvironmentMissing = errors.New(`VAULT_ADDR is empty: allow the .envrc with direnv allow, or run eval "$(vault-proxy-env ` + config.VaultProxyIdentity + `)"`)
 
-// buildPackerExecutionEnv hands Packer the variables of .env and the guest VM credentials which the CLI reads.
-// Packer reads no Vault, since a Packer built with Go before 1.27 rejects the ML-DSA-87 chain of the Vault Proxy.
+// Injecting guest VM credentials via PKR_VAR variables avoids direct Vault calls from Packer binaries built
+// before Go 1.27, which reject the Vault Proxy ML-DSA-87 certificate chain.
 func buildPackerExecutionEnv(ctx context.Context, a *app) ([]string, error) {
 	if os.Getenv("VAULT_ADDR") == "" {
 		return nil, errVaultProxyEnvironmentMissing
@@ -236,9 +231,7 @@ func (a *app) purgeLibvirtResources() error {
 	return libvirtops.Purge(a.out)
 }
 
-// purgeAllInfrastructure removes what a greenfield rebuild requires gone: the libvirt resources, the SSH client
-// material of the clusters, and the GitLab HTTP backend states except the administration layers.
-// Every read-only precondition precedes the first confirmation, which keeps a failed read from a half-purged host.
+// Read-only preconditions execute prior to the first confirmation, preventing a partial host purge on configuration errors.
 func (a *app) purgeAllInfrastructure(ctx context.Context) error {
 	token := os.Getenv("TF_HTTP_PASSWORD")
 	if token == "" {
@@ -282,7 +275,6 @@ func (a *app) purgeBastionResiduals(ctx context.Context) error {
 	return nil
 }
 
-// purgeRemoteStates lists states and deletes each listed state after a second confirmation.
 func (a *app) purgeRemoteStates(ctx context.Context, token string, states []terraformops.RemoteState) error {
 	a.out.Print(ui.Step, "GitLab HTTP backend states to delete, with every version of each state:")
 	for _, state := range states {
@@ -323,7 +315,6 @@ func (a *app) switchStrategy() error {
 	return nil
 }
 
-// printEnvValue prints the expanded .env value of key alone on standard output.
 func (a *app) printEnvValue(key string) error {
 	value, err := a.env.ResolvePublicValue(key)
 	if err != nil {

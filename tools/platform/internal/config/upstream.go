@@ -1,7 +1,6 @@
 package config
 
-// Values which parent-group-governance owns. A rename upstream MUST be followed here alone.
 const (
-	// VaultProxyIdentity is the operator identity of the Vault Proxy which serves the layers of this repository.
+	// VaultProxyIdentity mirrors the operator identity owned by parent-group-governance, isolating upstream renames to this constant.
 	VaultProxyIdentity = "platform-foundation"
 )

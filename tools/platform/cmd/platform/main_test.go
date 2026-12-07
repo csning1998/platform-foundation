@@ -226,9 +226,6 @@ func TestNewVaultPaths_InitializesFromAppFields(t *testing.T) {
 	}
 }
 
-// TestRunMenu_Quit drives runMenu with "Quit" selected (option 10, the last entry) via an
-// in-memory reader, matching the one selection whose dispatch (chosen.run == nil) requires
-// no real infrastructure.
 func TestRunMenu_ExitsOnQuitOption(t *testing.T) {
 	var buf bytes.Buffer
 	dir := t.TempDir()

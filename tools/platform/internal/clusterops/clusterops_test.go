@@ -67,7 +67,6 @@ func TestParseTarget_RejectsInvalidArgument(t *testing.T) {
 	}
 }
 
-// tenantsOutput mirrors terraform output -json of security-vault-downstream-tenants, including outputs B3 ignores.
 const tenantsOutput = `{
   "downstream_vault_endpoint": {"sensitive": false, "type": "string", "value": "https://172.16.127.250:443"},
   "downstream_vault_ca_cert_path": {"sensitive": false, "type": "string", "value": "/example-repo/terraform/layers/platform-vault-downstream-frontend/tls/listener-ca-chain.crt"},
@@ -112,7 +111,6 @@ func TestDecodeCoordinates_ExtractsOperators(t *testing.T) {
 	}
 }
 
-// replaceJSON returns tenantsOutput with old replaced once by new, failing when old is absent.
 func replaceJSON(t *testing.T, old, new string) []byte {
 	t.Helper()
 	if !strings.Contains(tenantsOutput, old) {
@@ -184,7 +182,6 @@ func TestListTargets_ReturnsSortedTargets(t *testing.T) {
 	}
 }
 
-// writeExecutable writes an executable script below dir which stands in for terraform or kubectl.
 func writeExecutable(t *testing.T, dir, name, body string) string {
 	t.Helper()
 	path := filepath.Join(dir, name)
@@ -253,7 +250,6 @@ func TestReadCoordinates_ReportsTerraformFailure(t *testing.T) {
 	}
 }
 
-// vaultFixture is a TLS Vault double and the PEM file of its certificate.
 type vaultFixture struct {
 	server    *httptest.Server
 	caFile    string
@@ -262,14 +258,12 @@ type vaultFixture struct {
 	clientCNs []string
 }
 
-// presented returns the CN of the client certificate of each request, or an empty string for a request without one.
 func (f *vaultFixture) presented() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.Clone(f.clientCNs)
 }
 
-// recorded returns every request which the double has received.
 func (f *vaultFixture) recorded() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -316,7 +310,6 @@ func newVaultFixture(t *testing.T, secrets map[string]map[string]any) *vaultFixt
 	return f
 }
 
-// newProxyEnvironment returns the Vault Proxy environment of the identity operator-example-owner against f.
 func newProxyEnvironment(t *testing.T, f *vaultFixture) map[string]string {
 	t.Helper()
 	certFile, keyFile := writeClientCertificate(t, "operator-example-owner")
@@ -326,7 +319,6 @@ func newProxyEnvironment(t *testing.T, f *vaultFixture) map[string]string {
 	}
 }
 
-// writeClientCertificate writes a self-signed client certificate of commonName and its key, and returns both paths.
 func writeClientCertificate(t *testing.T, commonName string) (certFile, keyFile string) {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -372,8 +364,7 @@ func writePEM(t *testing.T, der []byte) string {
 	return path
 }
 
-// createForeignCA returns a self-signed CA certificate which signed none of the certificates of the test servers.
-// Every httptest TLS server shares one built-in certificate, hence a second server cannot stand in for a foreign CA.
+// createForeignCA generates an independent CA because httptest TLS servers share a single built-in certificate.
 func createForeignCA(t *testing.T) []byte {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -433,7 +424,6 @@ func TestLoginDownstream_AuthenticatesAndReadsCredential(t *testing.T) {
 	}
 }
 
-// TestLoginDownstream_VerifiesListenerAgainstCACert covers the curl -k of the shell script, which this package MUST NOT repeat.
 func TestLoginDownstream_VerifiesListenerAgainstCACert(t *testing.T) {
 	f := newVaultFixture(t, nil)
 
@@ -585,7 +575,7 @@ func TestRenderTalosconfig_RendersEndpointsAndCertificates(t *testing.T) {
 		t.Errorf("RenderTalosconfig =\n%s\nwant\n%s", got, want)
 	}
 
-	// An unreachable API server leaves the endpoints to talosctl --endpoints.
+	// Omitting endpoints and nodes preserves a usable talosconfig for manual talosctl --endpoints calls when the Kubernetes API is unreachable.
 	got = RenderTalosconfig(target, nil, cred)
 	if strings.Contains(got, "endpoints:") || strings.Contains(got, "nodes:") || !strings.Contains(got, "    key: a2V5\n") {
 		t.Errorf("RenderTalosconfig without nodes =\n%s", got)
@@ -634,7 +624,6 @@ func TestResolveRuntimeDir_PrefersXDGRuntimeDir(t *testing.T) {
 	}
 }
 
-// TestCreateSessionDir_CreatesDistinctDirectories covers concurrent sessions of one cluster and a shared /tmp, which a fixed name would expose.
 func TestCreateSessionDir_CreatesDistinctDirectories(t *testing.T) {
 	base := t.TempDir()
 	first, err := CreateSessionDir(base)
@@ -701,7 +690,6 @@ func TestBuildShellEnv_ConfiguresSessionVariables(t *testing.T) {
 	}
 }
 
-// newSessionWithFile returns a session directory which contains one kubeconfig.
 func newSessionWithFile(t *testing.T) string {
 	t.Helper()
 	dir, err := CreateSessionDir(t.TempDir())

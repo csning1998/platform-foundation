@@ -14,10 +14,9 @@ import (
 	"platform/internal/config"
 )
 
-// ErrInvalidPurgePrefix reports a PurgeSpec whose prefix is empty, which would risk matching unrelated Vault objects.
+// ErrInvalidPurgePrefix guards against an empty prefix matching unrelated Vault mounts and roles.
 var ErrInvalidPurgePrefix = errors.New("vaultops: purge prefix must not be empty")
 
-// PurgeSpec names the Bastion Vault residual objects owned by one repository prefix.
 type PurgeSpec struct {
 	Prefix        string
 	AppRoleMount  string
@@ -26,7 +25,6 @@ type PurgeSpec struct {
 	KnownPKIRoles []string
 }
 
-// NewBastionPurgeSpec builds the Bastion Vault residual object spec for ownerCode on the given mounts.
 func NewBastionPurgeSpec(ownerCode, appRoleMount, pkiMount string) PurgeSpec {
 	prefix := ownerCode + "-"
 	return PurgeSpec{
@@ -46,12 +44,11 @@ func NewBastionPurgeSpec(ownerCode, appRoleMount, pkiMount string) PurgeSpec {
 	}
 }
 
-// DefaultBastionPurgeSpec returns the Bastion Vault residual object spec for this repository.
 func DefaultBastionPurgeSpec() PurgeSpec {
 	return NewBastionPurgeSpec(config.ProjectCode, "approle", "pki-leaf-platform")
 }
 
-// PurgeBastionResiduals deletes Bastion Vault auth mounts and known roles matching spec.Prefix without touching secret/ paths.
+// PurgeBastionResiduals excludes KV secret/ mounts to preserve operator-managed credentials during infrastructure teardown.
 func PurgeBastionResiduals(ctx context.Context, client *vaultapi.Client, spec PurgeSpec) ([]string, error) {
 	if spec.Prefix == "" {
 		return nil, ErrInvalidPurgePrefix

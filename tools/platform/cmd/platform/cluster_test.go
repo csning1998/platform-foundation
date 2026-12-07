@@ -23,7 +23,6 @@ import (
 	"platform/internal/clusterops"
 )
 
-// bastionOperator returns one entry of output downstream_vault_operators whose leaf resides on the Bastion Vault.
 func bastionOperator(service, component string) map[string]any {
 	return map[string]any{
 		"auth_mount": "spire-parent-jwt-svid-provider",
@@ -34,7 +33,6 @@ func bastionOperator(service, component string) map[string]any {
 	}
 }
 
-// writeFakeBin writes an executable script below dir.
 func writeFakeBin(t *testing.T, dir, name, body string) {
 	t.Helper()
 	err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body+"\n"), 0o700)
@@ -43,7 +41,6 @@ func writeFakeBin(t *testing.T, dir, name, body string) {
 	}
 }
 
-// writeClientCertificate writes a self-signed client certificate and its key below dir, and returns both paths.
 func writeClientCertificate(t *testing.T, dir string) (certFile, keyFile string) {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -80,8 +77,6 @@ func writeClientCertificate(t *testing.T, dir string) (certFile, keyFile string)
 
 const testStateBase = "https://gitlab.example/api/v4/projects/7/terraform/state"
 
-// newClusterEnvironment starts a Bastion Vault double which stores the leaf of vault-downstream/frontend alone, and
-// points terraform, kubectl, the Vault Proxy environment, and XDG_RUNTIME_DIR of the process at test doubles.
 func newClusterEnvironment(t *testing.T) string {
 	t.Helper()
 	leaf := map[string]any{
@@ -195,7 +190,6 @@ func TestReportClusterStatus_RejectsInvalidTarget(t *testing.T) {
 	}
 }
 
-// TestOpenClusterShell_PassesSessionEnvironment covers the exit status of the last command in the shell, which says nothing about the session.
 func TestOpenClusterShell_PassesSessionEnvironment(t *testing.T) {
 	runtime := newClusterEnvironment(t)
 	dump := filepath.Join(t.TempDir(), "kubeconfig-of-shell")
