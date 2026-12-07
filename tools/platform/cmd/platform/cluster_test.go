@@ -27,9 +27,9 @@ import (
 func bastionOperator(service, component string) map[string]any {
 	return map[string]any{
 		"auth_mount": "spire-parent-jwt-svid-provider",
-		"role_name":  "example-platform-terraform-operator-" + service + "-" + component,
+		"role_name":  "example-owner-terraform-operator-" + service + "-" + component,
 		"cluster_config": map[string]any{
-			"vault": "bastion", "kv_mount": "secret", "kv_path": "example-platform/" + service + "/" + component + "/cluster-config",
+			"vault": "bastion", "kv_mount": "secret", "kv_path": "example-owner/" + service + "/" + component + "/cluster-config",
 		},
 	}
 }
@@ -52,7 +52,7 @@ func writeClientCertificate(t *testing.T, dir string) (certFile, keyFile string)
 	}
 	template := &x509.Certificate{
 		SerialNumber: big.NewInt(1),
-		Subject:      pkix.Name{CommonName: "operator-platform-foundation"},
+		Subject:      pkix.Name{CommonName: "operator-example-owner"},
 		NotBefore:    time.Now().Add(-time.Hour),
 		NotAfter:     time.Now().Add(time.Hour),
 		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
@@ -91,7 +91,7 @@ func newClusterEnvironment(t *testing.T) string {
 		"talos_client_key_b64":         "a2V5",
 	}
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/v1/secret/data/example-platform/vault-downstream/frontend/cluster-config" || r.Header.Get("X-Vault-Token") != "s.tenant" {
+		if r.URL.Path != "/v1/secret/data/example-owner/vault-downstream/frontend/cluster-config" || r.Header.Get("X-Vault-Token") != "s.tenant" {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
