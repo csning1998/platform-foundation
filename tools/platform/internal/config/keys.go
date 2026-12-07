@@ -7,8 +7,6 @@ const (
 	KeyEnvironmentStrategy = "ENVIRONMENT_STRATEGY"
 	KeyAllPackerBases      = "ALL_PACKER_BASES"
 	KeyAllTerraformLayers  = "ALL_TERRAFORM_LAYERS"
-	KeyBastionVaultAddr    = "BASTION_VAULT_ADDR"
-	KeyBastionVaultCACert  = "BASTION_VAULT_CACERT"
 	KeyVaultToken          = "VAULT_TOKEN"
 	KeyHostUID             = "HOST_UID"
 	KeyHostGID             = "HOST_GID"

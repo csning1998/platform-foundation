@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"testing"
 
 	"platform/internal/ui"
@@ -155,13 +154,9 @@ func TestBootstrapEnv_LeavesUpstreamDefaultsOutOfEnv(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BootstrapEnv: %v", err)
 	}
-	for _, key := range []string{KeyBastionVaultAddr, KeyBastionVaultCACert} {
+	for _, key := range []string{"BASTION_VAULT_ADDR", "BASTION_VAULT_CACERT"} {
 		if v, ok := e.values[key]; ok {
 			t.Errorf("BootstrapEnv wrote %s = %q, want the key absent", key, v)
 		}
-	}
-	want := strings.Replace(DefaultBastionVaultCACert, "${PROJECT_ROOT}", root, 1)
-	if got := e.GetExpandedOrDefault(KeyBastionVaultCACert, DefaultBastionVaultCACert); got != want {
-		t.Errorf("default BASTION_VAULT_CACERT = %q, want %q", got, want)
 	}
 }

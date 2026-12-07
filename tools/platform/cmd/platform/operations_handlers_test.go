@@ -92,6 +92,7 @@ func TestSSHLogger_PrintsEveryLevel(t *testing.T) {
 }
 
 func TestReportVaultStatus_FailsWhenUnreachable(t *testing.T) {
+	t.Setenv("VAULT_ADDR", "")
 	a, _ := newOperationsApp(t, "")
 	if err := a.reportVaultStatus(context.Background()); err == nil {
 		t.Fatal("reportVaultStatus on unreachable vault: want error, got nil")
@@ -111,7 +112,9 @@ func TestReportVaultStatus_SucceedsWhenReachable(t *testing.T) {
 	a.bastionVaultAddr = srv.URL
 	caCertPath := filepath.Join(a.root, "vault", "tls", "ca.pem")
 	generateTestCACert(t, caCertPath)
-	a.env.Set(config.KeyBastionVaultCACert, caCertPath)
+	t.Setenv("VAULT_CACERT", caCertPath)
+	t.Setenv("VAULT_CLIENT_CERT", "")
+	t.Setenv("VAULT_CLIENT_KEY", "")
 	if err := a.reportVaultStatus(context.Background()); err != nil {
 		t.Fatalf("reportVaultStatus on reachable vault: %v", err)
 	}
@@ -238,7 +241,9 @@ func TestVaultStatusCommand_ExecutesReportVaultStatus(t *testing.T) {
 	a.bastionVaultAddr = srv.URL
 	caCertPath := filepath.Join(a.root, "vault", "tls", "ca.pem")
 	generateTestCACert(t, caCertPath)
-	a.env.Set(config.KeyBastionVaultCACert, caCertPath)
+	t.Setenv("VAULT_CACERT", caCertPath)
+	t.Setenv("VAULT_CLIENT_CERT", "")
+	t.Setenv("VAULT_CLIENT_KEY", "")
 	cmd := a.vaultCmd()
 	cmd.SetArgs([]string{"status"})
 	cmd.SetOut(io.Discard)
@@ -247,6 +252,7 @@ func TestVaultStatusCommand_ExecutesReportVaultStatus(t *testing.T) {
 		t.Fatalf("vault status: %v", err)
 	}
 
+	t.Setenv("VAULT_ADDR", "")
 	unreachableApp, _ := newOperationsApp(t, "")
 	unreachableCmd := unreachableApp.vaultCmd()
 	unreachableCmd.SetArgs([]string{"status"})

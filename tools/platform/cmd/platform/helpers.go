@@ -1,21 +1,26 @@
 package main
 
 import (
+	"os"
+
 	"platform/internal/config"
 	"platform/internal/vaultops"
 )
 
 func (a *app) newVaultPaths() vaultops.Paths {
-	caCert := a.env.GetExpandedOrDefault(config.KeyBastionVaultCACert, config.DefaultBastionVaultCACert)
-	return vaultops.NewPaths(a.root, a.ansibleDir, a.terraform, a.home, a.resolveBastionVaultAddr(), caCert)
+	return vaultops.NewPaths(
+		a.root, a.ansibleDir, a.terraform, a.home,
+		a.resolveBastionVaultAddr(),
+		os.Getenv("VAULT_CACERT"),
+	)
 }
 
-// Returns the explicitly injected bastion address, then BASTION_VAULT_ADDR from .env, then the upstream default.
+// resolveBastionVaultAddr returns the explicitly injected bastion address or VAULT_ADDR from the Proxy environment.
 func (a *app) resolveBastionVaultAddr() string {
 	if a.bastionVaultAddr != "" {
 		return a.bastionVaultAddr
 	}
-	return a.env.GetExpandedOrDefault(config.KeyBastionVaultAddr, config.DefaultBastionVaultAddr)
+	return os.Getenv("VAULT_ADDR")
 }
 
 func getConfiguredPackerBases(env *config.Env) []string {

@@ -34,8 +34,8 @@ func TestResolvePublicValue_ResolvesAllowedKeys(t *testing.T) {
 		key  string
 		want string
 	}{
-		{KeyBastionVaultAddr, "https://127.0.0.1:8200"},
-		{KeyBastionVaultCACert, "/repo/example-platform/../shared/tls/root.pem"},
+		{"BASTION_VAULT_ADDR", "https://127.0.0.1:8200"},
+		{"BASTION_VAULT_CACERT", "/repo/example-platform/../shared/tls/root.pem"},
 		{KeyProjectRoot, "/repo/example-platform"},
 	}
 	for _, c := range cases {
