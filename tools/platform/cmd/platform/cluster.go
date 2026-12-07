@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"platform/internal/clusterops"
+	"platform/internal/config"
 	"platform/internal/libvirtops"
 	"platform/internal/operatorops"
 	"platform/internal/ui"
@@ -20,7 +21,7 @@ import (
 // newWorkstation returns the cluster workstation of the repository and of the process environment.
 func (a *app) newWorkstation() clusterops.Workstation {
 	return clusterops.Workstation{
-		TenantsLayerDir: filepath.Join(a.terraform, "layers", "security-vault-downstream-tenants"),
+		TenantsLayerDir: filepath.Join(a.terraform, "layers", config.DownstreamVaultTenantsLayer),
 		Operator:        operatorops.Config{WrapperDir: operatorops.DefaultWrapperDir, OwnerCode: libvirtops.ProjectCode},
 		Getenv:          os.Getenv,
 	}

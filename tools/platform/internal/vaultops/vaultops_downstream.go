@@ -19,14 +19,11 @@ import (
 	"platform/internal/ui"
 )
 
-// DownstreamLayer names the layer which renders the inventory and the unseal variables of the Downstream Vault.
-const DownstreamLayer = "platform-vault-downstream-frontend"
-
 var (
 	// ErrProxyEnvironmentMissing reports a shell without the environment of the platform-foundation Vault Proxy.
 	ErrProxyEnvironmentMissing = errors.New("vaultops: VAULT_ADDR, VAULT_CACERT, VAULT_TOKEN, VAULT_CLIENT_CERT, or VAULT_CLIENT_KEY is empty, allow the .envrc with direnv allow or run eval \"$(vault-proxy-env " + config.VaultProxyIdentity + ")\"")
 	// ErrDownstreamInventoryMissing reports a Downstream Vault without the inventory of the VM runtime.
-	ErrDownstreamInventoryMissing = errors.New("vaultops: the Downstream Vault has no VM runtime inventory, apply " + DownstreamLayer + " first, and the Talos runtime unseals through transit without this command")
+	ErrDownstreamInventoryMissing = errors.New("vaultops: the Downstream Vault has no VM runtime inventory, apply " + config.DownstreamVaultLayer + " first, and the Talos runtime unseals through transit without this command")
 )
 
 // proxyEnvironmentKeys lists the variables which the ambient login of utils_vault_operator_login and group_vars read.
@@ -46,7 +43,7 @@ type genericClusterOutput struct {
 }
 
 func (p Paths) resolveDownstreamLayerDir() string {
-	return filepath.Join(p.TerraformDir, "layers", DownstreamLayer)
+	return filepath.Join(p.TerraformDir, "layers", config.DownstreamVaultLayer)
 }
 
 // ReadDownstreamInventory runs terraform output -json generic_cluster in layerDir and decodes the result.

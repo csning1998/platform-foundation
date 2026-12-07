@@ -3,6 +3,8 @@ package vaultops
 import (
 	"path/filepath"
 	"testing"
+
+	"platform/internal/config"
 )
 
 func TestNewPaths_InitializesFieldsAndResolvesPaths(t *testing.T) {
@@ -23,8 +25,8 @@ func TestPaths_ResolvesHelperPaths(t *testing.T) {
 		Home:         "/home/u",
 	}
 
-	want := filepath.FromSlash("/tf/layers/" + DownstreamLayer)
+	want := filepath.FromSlash("/tf/layers/" + config.DownstreamVaultLayer)
 	if got := p.resolveDownstreamLayerDir(); got != want {
-		t.Errorf("resolveDownstreamLayerDir = %q, want %q", got, want)
+		t.Errorf("resolveconfig.DownstreamVaultLayerDir = %q, want %q", got, want)
 	}
 }

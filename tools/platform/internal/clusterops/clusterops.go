@@ -102,7 +102,7 @@ type terraformOutputs map[string]struct {
 func (o terraformOutputs) decode(name string, target any) error {
 	output, ok := o[name]
 	if !ok || len(output.Value) == 0 || string(output.Value) == "null" {
-		return fmt.Errorf("clusterops: terraform output lacks %s, apply security-vault-downstream-tenants first", name)
+		return fmt.Errorf("clusterops: terraform output lacks %s, apply %s first", name, config.DownstreamVaultTenantsLayer)
 	}
 	err := json.Unmarshal(output.Value, target)
 	if err != nil {
