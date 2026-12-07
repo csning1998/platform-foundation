@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	vaultapi "github.com/hashicorp/vault/api"
+
+	"platform/internal/config"
 )
 
 type purgeVaultRecorder struct {
@@ -161,5 +163,106 @@ func TestPurgeBastionResiduals_SkipsRolesOutsidePrefix(t *testing.T) {
 		if strings.Contains(req, "other-owner-role") || strings.Contains(req, "other-owner-pki") {
 			t.Errorf("unexpected delete for out-of-prefix role: %q", req)
 		}
+	}
+}
+
+func TestDefaultBastionPurgeSpec_UsesProjectCodePrefix(t *testing.T) {
+	spec := DefaultBastionPurgeSpec()
+	if spec.Prefix != config.ProjectCode+"-" {
+		t.Errorf("Prefix = %q, want %q", spec.Prefix, config.ProjectCode+"-")
+	}
+	if spec.AppRoleMount == "" || spec.PKIMount == "" {
+		t.Errorf("mounts = (%q, %q), want non-empty", spec.AppRoleMount, spec.PKIMount)
+	}
+	if len(spec.KnownAppRoles) == 0 || len(spec.KnownPKIRoles) == 0 {
+		t.Errorf("known roles empty: app=%v pki=%v", spec.KnownAppRoles, spec.KnownPKIRoles)
+	}
+}
+
+func TestPurgeBastionResiduals_PropagatesListAuthError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+
+	cfg := vaultapi.DefaultConfig()
+	cfg.Address = srv.URL
+	client, err := vaultapi.NewClient(cfg)
+	if err != nil {
+		t.Fatalf("vaultapi.NewClient: %v", err)
+	}
+	client.SetToken("test-token")
+
+	_, err = PurgeBastionResiduals(context.Background(), client, NewBastionPurgeSpec("example-owner", "example-approle", "example-pki"))
+	if err == nil || !strings.Contains(err.Error(), "list sys/auth") {
+		t.Fatalf("PurgeBastionResiduals error = %v, want error containing %q", err, "list sys/auth")
+	}
+}
+
+func TestPurgeBastionResiduals_PropagatesDisableAuthError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet && r.URL.Path == "/v1/sys/auth" {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"data": map[string]any{
+					"example-owner-jwt/": map[string]any{"type": "jwt"},
+				},
+			})
+			return
+		}
+		if r.Method == http.MethodDelete && r.URL.Path == "/v1/sys/auth/example-owner-jwt" {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	cfg := vaultapi.DefaultConfig()
+	cfg.Address = srv.URL
+	client, err := vaultapi.NewClient(cfg)
+	if err != nil {
+		t.Fatalf("vaultapi.NewClient: %v", err)
+	}
+	client.SetToken("test-token")
+
+	_, err = PurgeBastionResiduals(context.Background(), client, NewBastionPurgeSpec("example-owner", "example-approle", "example-pki"))
+	if err == nil || !strings.Contains(err.Error(), "disable auth") {
+		t.Fatalf("PurgeBastionResiduals error = %v, want error containing %q", err, "disable auth")
+	}
+}
+
+func TestPurgeBastionResiduals_PropagatesRoleDeleteError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet && r.URL.Path == "/v1/sys/auth" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{}})
+			return
+		}
+		if r.Method == http.MethodDelete && r.URL.Path == "/v1/example-pki/roles/example-owner-broken" {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	cfg := vaultapi.DefaultConfig()
+	cfg.Address = srv.URL
+	client, err := vaultapi.NewClient(cfg)
+	if err != nil {
+		t.Fatalf("vaultapi.NewClient: %v", err)
+	}
+	client.SetToken("test-token")
+
+	spec := PurgeSpec{
+		Prefix:        "example-owner-",
+		AppRoleMount:  "example-approle",
+		PKIMount:      "example-pki",
+		KnownPKIRoles: []string{"example-owner-broken"},
+	}
+	_, err = PurgeBastionResiduals(context.Background(), client, spec)
+	if err == nil || !strings.Contains(err.Error(), "delete example-pki/roles/example-owner-broken") {
+		t.Fatalf("PurgeBastionResiduals error = %v, want error containing %q", err, "delete example-pki/roles/example-owner-broken")
 	}
 }

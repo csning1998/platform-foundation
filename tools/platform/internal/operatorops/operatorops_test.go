@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -503,5 +504,34 @@ func TestPrepareTerraform_RejectsMissingTerraform(t *testing.T) {
 	}
 	if isPathPresent(f.marker) {
 		t.Error("PrepareTerraform fetched a JWT-SVID although terraform is absent")
+	}
+}
+
+func TestCurrentOwnerCode_ResolvesCurrentUnixUser(t *testing.T) {
+	u, err := user.Current()
+	if err != nil {
+		t.Fatalf("user.Current: %v", err)
+	}
+	want, wantErr := ResolveOwnerFromUser(u.Username)
+	got, err := CurrentOwnerCode()
+	if wantErr != nil {
+		if !errors.Is(err, ErrInvalidOwnerUser) {
+			t.Fatalf("CurrentOwnerCode error = %v, want ErrInvalidOwnerUser", err)
+		}
+		return
+	}
+	if err != nil || got != want {
+		t.Fatalf("CurrentOwnerCode() = %q, %v, want %q, nil", got, err, want)
+	}
+}
+
+func TestPrepareTerraform_PropagatesFetchJWTError(t *testing.T) {
+	f := newPrepareFixture(t, keycloakSubjectLocals)
+	if err := os.Remove(filepath.Join(f.cfg.WrapperDir, "spire-fetch-example-owner")); err != nil {
+		t.Fatalf("remove wrapper: %v", err)
+	}
+	_, err := PrepareTerraform(context.Background(), f.cfg, f.layerDir, []string{"plan"}, nil)
+	if !errors.Is(err, ErrWrapperMissing) {
+		t.Fatalf("PrepareTerraform error = %v, want ErrWrapperMissing", err)
 	}
 }
