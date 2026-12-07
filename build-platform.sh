@@ -63,5 +63,10 @@ remove_scanner
 readonly build_toolchain="go1.27.2"
 for binary in "${cli_binaries[@]}"; do
     GOTOOLCHAIN="${build_toolchain}" CGO_ENABLED=1 go build -C tools/"${cli_module}" -trimpath -ldflags='-s -w' -o ../../"${binary}" ./cmd/"${binary}"
-    echo "built: $(pwd)/${binary}"
+    built_go="$(go version "${binary}" | awk '{print $2}')"
+    if [ "${built_go}" != "${build_toolchain}" ]; then
+        echo "unexpected Go toolchain in ${binary}: got ${built_go}, want ${build_toolchain}" >&2
+        exit 1
+    fi
+    echo "built: $(pwd)/${binary} (${built_go})"
 done
