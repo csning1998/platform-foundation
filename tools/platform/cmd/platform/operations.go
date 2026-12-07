@@ -260,7 +260,26 @@ func (a *app) purgeAllInfrastructure(ctx context.Context) error {
 	if err := sshclientops.Purge(a.home, a.out); err != nil {
 		return err
 	}
+	if err := a.purgeBastionResiduals(ctx); err != nil {
+		return err
+	}
 	return a.purgeRemoteStates(ctx, token, states)
+}
+
+func (a *app) purgeBastionResiduals(ctx context.Context) error {
+	client, err := clusterops.NewBastionClient(os.Getenv)
+	if err != nil {
+		return err
+	}
+	a.out.Print(ui.Step, "Purging residual Bastion Vault objects...")
+	deleted, err := vaultops.PurgeBastionResiduals(ctx, client, vaultops.DefaultBastionPurgeSpec())
+	if err != nil {
+		return err
+	}
+	for _, path := range deleted {
+		a.out.Print(ui.OK, "Deleted Bastion Vault object: "+path)
+	}
+	return nil
 }
 
 // purgeRemoteStates lists states and deletes each listed state after a second confirmation.
