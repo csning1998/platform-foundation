@@ -2,11 +2,12 @@ package main
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
 
-	"platform/internal/ui"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/ui"
 )
 
 // TestTerraformCmd_PassesEveryArgumentToTerraform covers subcommand names such as clean, which would shadow terraform arguments.
@@ -126,6 +127,9 @@ func TestIsBootstrapRequired_IdentifiesCommandsRequiringBootstrap(t *testing.T) 
 		{"hosts sync", findSubcommand(a.hostsCmd, "sync"), false},
 		{"cluster shell", findSubcommand(a.clusterCmd, "shell"), false},
 		{"cluster status", findSubcommand(a.clusterCmd, "status"), false},
+		{"__complete", func(*testing.T) *cobra.Command { return &cobra.Command{Use: "__complete"} }, false},
+		{"__completeNoDesc", func(*testing.T) *cobra.Command { return &cobra.Command{Use: "__completeNoDesc"} }, false},
+		{"completion", func(*testing.T) *cobra.Command { return &cobra.Command{Use: "completion"} }, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -134,5 +138,55 @@ func TestIsBootstrapRequired_IdentifiesCommandsRequiringBootstrap(t *testing.T) 
 				t.Errorf("isBootstrapRequired(%s) = %v, want %v", c.name, got, c.want)
 			}
 		})
+	}
+}
+
+func TestPackerCmd_RegistersBaseCompletion(t *testing.T) {
+	a := &app{}
+	packer := a.packerCmd()
+
+	for _, sub := range []string{"build", "clean"} {
+		t.Run(sub, func(t *testing.T) {
+			cmd, _, err := packer.Find([]string{sub})
+			if err != nil || cmd.Name() != sub {
+				t.Fatalf("find %s: command %q, error %v", sub, cmd.Name(), err)
+			}
+			if cmd.ValidArgsFunction == nil {
+				t.Fatalf("packer %s ValidArgsFunction is nil, want embedded base completion", sub)
+			}
+		})
+	}
+}
+
+func TestCompletePackerBase_ListsEmbeddedBases(t *testing.T) {
+	got, directive := completePackerBase(nil, nil, "")
+	if directive != cobra.ShellCompDirectiveNoFileComp {
+		t.Errorf("directive = %v, want ShellCompDirectiveNoFileComp", directive)
+	}
+	if len(got) < 12 {
+		t.Errorf("got %d completions (%v), want at least 12 embedded bases", len(got), got)
+	}
+}
+
+func TestCompletePackerBase_FiltersByPrefix(t *testing.T) {
+	const prefix = "base-baremetal-"
+	got, directive := completePackerBase(nil, nil, prefix)
+	if directive != cobra.ShellCompDirectiveNoFileComp {
+		t.Errorf("directive = %v, want ShellCompDirectiveNoFileComp", directive)
+	}
+	if len(got) == 0 {
+		t.Fatalf("prefix filter %q returned empty, want matching embedded bases", prefix)
+	}
+	for _, item := range got {
+		if !strings.HasPrefix(item, prefix) {
+			t.Errorf("filtered item %q does not match prefix %q", item, prefix)
+		}
+	}
+}
+
+func TestCompletePackerBase_StopsAfterFirstArg(t *testing.T) {
+	got, directive := completePackerBase(nil, []string{"ubuntu-24-updated"}, "")
+	if len(got) != 0 || directive != cobra.ShellCompDirectiveNoFileComp {
+		t.Errorf("second arg completion = (%v, %v), want (nil, NoFileComp)", got, directive)
 	}
 }

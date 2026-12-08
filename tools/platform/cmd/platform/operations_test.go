@@ -14,9 +14,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"platform/internal/config"
-	"platform/internal/terraformops"
-	"platform/internal/ui"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/config"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/packerops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/terraformops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/ui"
 )
 
 func newOperationsApp(t *testing.T, input string) (*app, *bytes.Buffer) {
@@ -423,16 +424,13 @@ func TestBuildPackerImage_CleansAndBuildsAllWhenEmpty(t *testing.T) {
 	}
 }
 
-func TestBuildPackerImage_FailsWhenBaseVarFileMissing(t *testing.T) {
+func TestBuildPackerImage_FailsWhenEmbeddedSpecMissing(t *testing.T) {
 	t.Setenv("VAULT_ADDR", "https://127.0.0.1:18211")
 	a, _ := newOperationsApp(t, "")
-	if err := os.MkdirAll(filepath.Join(a.packerDir, "distro"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	a.env.Set(config.KeyAllPackerBases, "missing-base")
 	err := a.buildPackerImage(context.Background(), "all")
-	if err == nil || !strings.Contains(err.Error(), "var file not found") {
-		t.Fatalf("buildPackerImage(all, missing-base) = %v, want var file not found", err)
+	if !errors.Is(err, packerops.ErrEmbeddedSpecNotFound) {
+		t.Fatalf("buildPackerImage(all, missing-base) = %v, want ErrEmbeddedSpecNotFound", err)
 	}
 }
 

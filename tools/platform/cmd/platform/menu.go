@@ -5,11 +5,12 @@ import (
 	"path/filepath"
 	"strings"
 
-	"platform/internal/clusterops"
-	"platform/internal/config"
-	"platform/internal/packerops"
-	"platform/internal/ui"
-	"platform/internal/vaultops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/clusterops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/config"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/packerops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/ui"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/vaultops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/pkg/packerfactory"
 )
 
 type menuOption struct {
@@ -36,7 +37,11 @@ func (a *app) runMenu(ctx context.Context) error {
 	a.printEnvironmentBanner()
 	a.out.PrintDivider("")
 
-	env, err := config.BootstrapEnv(a.root, a.packerDir, a.terraform, a.out)
+	packerBases, err := packerops.ListAllEmbeddedBases()
+	if err != nil {
+		return err
+	}
+	env, err := config.BootstrapEnv(a.root, packerBases, a.terraform, a.out)
 	if err != nil {
 		return err
 	}
@@ -183,9 +188,9 @@ func (a *app) packerCategoryMenu(ctx context.Context, subDir, title string) (don
 
 func (a *app) resolveCategoryBases(subDir string) ([]string, error) {
 	if subDir == "distro" {
-		return packerops.ListDistroBases(a.packerDir)
+		return packerops.ListEmbeddedSpecs(packerfactory.StageDistro)
 	}
-	return packerops.ListServiceBases(a.packerDir)
+	return packerops.ListEmbeddedSpecs(packerfactory.StageServices)
 }
 
 func (a *app) buildCategoryPackerImages(ctx context.Context, subDir string, bases []string) error {
@@ -202,7 +207,7 @@ func (a *app) buildCategoryPackerImages(ctx context.Context, subDir string, base
 		if err := packerops.Clean(a.packerDir, b, nil, a.packerCache, a.out); err != nil {
 			return err
 		}
-		if err := packerops.Build(ctx, a.packerDir, b, env, a.out); err != nil {
+		if err := packerops.BuildEmbeddedSpec(ctx, a.root, b, env, a.out); err != nil {
 			return err
 		}
 	}
@@ -219,17 +224,17 @@ func (a *app) packerBuildAllMenu(ctx context.Context) error {
 		return err
 	}
 
-	distro, err := packerops.ListDistroBases(a.packerDir)
+	distro, err := packerops.ListEmbeddedSpecs(packerfactory.StageDistro)
 	if err != nil {
 		return err
 	}
-	services, err := packerops.ListServiceBases(a.packerDir)
+	services, err := packerops.ListEmbeddedSpecs(packerfactory.StageServices)
 	if err != nil {
 		return err
 	}
 
 	for _, b := range append(distro, services...) {
-		if err := packerops.Build(ctx, a.packerDir, b, env, a.out); err != nil {
+		if err := packerops.BuildEmbeddedSpec(ctx, a.root, b, env, a.out); err != nil {
 			return err
 		}
 	}

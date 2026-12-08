@@ -22,11 +22,11 @@ import (
 
 	"gitlab.com/csning1998-lab/terraform/terraform-provider-sshclient/sshops"
 
-	"platform/internal/clusterops"
-	"platform/internal/config"
-	"platform/internal/packerops"
-	"platform/internal/ui"
-	"platform/internal/vaultops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/clusterops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/config"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/packerops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/ui"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/vaultops"
 )
 
 func generateTestCACert(t *testing.T, targetPath string) {
@@ -457,5 +457,31 @@ func TestBuildPackerImage_DispatchesSpecFiles(t *testing.T) {
 				t.Fatalf("buildPackerImage(%s) error = %v, want %v", c.arg, err, c.wantErr)
 			}
 		})
+	}
+}
+
+func TestBuildPackerImage_UsesEmbeddedSpecWithoutPackerDir(t *testing.T) {
+	t.Setenv("VAULT_ADDR", "https://127.0.0.1:18211")
+	binDir := t.TempDir()
+	marker := filepath.Join(binDir, "packer-invoked")
+	fakePacker := filepath.Join(binDir, "packer")
+	script := "#!/bin/sh\necho \"$@\" >> \"" + marker + "\"\nexit 1\n"
+	if err := os.WriteFile(fakePacker, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	a, _ := newOperationsApp(t, "")
+	a.packerDir = filepath.Join(t.TempDir(), "nonexistent-packer")
+
+	err := a.buildPackerImage(context.Background(), "base-baremetal-vault")
+	if err == nil {
+		t.Fatal("buildPackerImage error = nil, want packer execution failure from fake binary")
+	}
+	if strings.Contains(err.Error(), "unknown Packer base") {
+		t.Fatalf("buildPackerImage failed with %q, want embedded spec resolution without packerDir", err)
+	}
+	if _, statErr := os.Stat(marker); statErr != nil {
+		t.Fatalf("fake packer was not invoked (err=%v, build err=%v)", statErr, err)
 	}
 }

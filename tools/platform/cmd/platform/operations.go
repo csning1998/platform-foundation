@@ -14,15 +14,15 @@ import (
 	vaultapi "github.com/hashicorp/vault/api"
 	"gitlab.com/csning1998-lab/terraform/terraform-provider-sshclient/sshops"
 
-	"platform/internal/ansibleops"
-	"platform/internal/clusterops"
-	"platform/internal/config"
-	"platform/internal/libvirtops"
-	"platform/internal/packerops"
-	"platform/internal/sshclientops"
-	"platform/internal/terraformops"
-	"platform/internal/ui"
-	"platform/internal/vaultops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/ansibleops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/clusterops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/config"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/libvirtops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/packerops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/sshclientops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/terraformops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/ui"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/vaultops"
 )
 
 // sshLogger adapts *ui.Printer to sshops.Logger because external modules cannot import internal UI packages.
@@ -153,11 +153,12 @@ func (a *app) buildPackerImage(ctx context.Context, base string) error {
 }
 
 func (a *app) buildAllPackerImages(ctx context.Context, env []string) error {
-	if err := packerops.Clean(a.packerDir, "all", getConfiguredPackerBases(a.env), a.packerCache, a.out); err != nil {
+	bases := getConfiguredPackerBases(a.env)
+	if err := packerops.Clean(a.packerDir, "all", bases, a.packerCache, a.out); err != nil {
 		return err
 	}
-	for _, b := range getConfiguredPackerBases(a.env) {
-		if err := packerops.Build(ctx, a.packerDir, b, env, a.out); err != nil {
+	for _, b := range bases {
+		if err := packerops.BuildEmbeddedSpec(ctx, a.root, b, env, a.out); err != nil {
 			return err
 		}
 	}
@@ -167,7 +168,7 @@ func (a *app) buildAllPackerImages(ctx context.Context, env []string) error {
 func (a *app) buildNamedPackerTarget(ctx context.Context, base string, env []string) error {
 	specFile := filepath.Join(a.packerDir, "specs", base+".yaml")
 	_, statErr := os.Stat(specFile)
-	if statErr != nil && !packerops.BaseExists(a.packerDir, base) {
+	if statErr != nil && !packerops.EmbeddedBaseExists(base) {
 		return fmt.Errorf("buildPackerImage: unknown Packer base %q", base)
 	}
 	if err := packerops.Clean(a.packerDir, base, nil, a.packerCache, a.out); err != nil {
@@ -176,7 +177,7 @@ func (a *app) buildNamedPackerTarget(ctx context.Context, base string, env []str
 	if statErr == nil {
 		return packerops.BuildFromSpec(ctx, a.root, specFile, env, a.out)
 	}
-	return packerops.Build(ctx, a.packerDir, base, env, a.out)
+	return packerops.BuildEmbeddedSpec(ctx, a.root, base, env, a.out)
 }
 
 func appendKVs(target map[string]string, kvs []string) {
