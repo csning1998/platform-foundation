@@ -181,6 +181,14 @@ func TestClean_SucceedsWithNonexistentCacheDir(t *testing.T) {
 	}
 }
 
+func TestBuildFromSpec_PropagatesMissingFile(t *testing.T) {
+	out := ui.New(discard{}, discard{})
+	err := BuildFromSpec(t.Context(), t.TempDir(), filepath.Join(t.TempDir(), "missing.yaml"), nil, out)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("BuildFromSpec(missing) = %v, want os.ErrNotExist", err)
+	}
+}
+
 type discard struct{}
 
 func (discard) Write(p []byte) (int, error) { return len(p), nil }

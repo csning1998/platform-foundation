@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"io"
 	"strings"
 	"testing"
 
@@ -188,5 +189,25 @@ func TestCompletePackerBase_StopsAfterFirstArg(t *testing.T) {
 	got, directive := completePackerBase(nil, []string{"ubuntu-24-updated"}, "")
 	if len(got) != 0 || directive != cobra.ShellCompDirectiveNoFileComp {
 		t.Errorf("second arg completion = (%v, %v), want (nil, NoFileComp)", got, directive)
+	}
+}
+
+func TestPackerCmd_ExecutesBuildAndClean(t *testing.T) {
+	a, _ := newOperationsApp(t, "")
+	cleanCmd := a.packerCmd()
+	cleanCmd.SetOut(io.Discard)
+	cleanCmd.SetErr(io.Discard)
+	cleanCmd.SetArgs([]string{"clean", "ubuntu-24-updated"})
+	if err := cleanCmd.Execute(); err != nil {
+		t.Fatalf("packer clean: %v", err)
+	}
+
+	t.Setenv("VAULT_ADDR", "")
+	buildCmd := a.packerCmd()
+	buildCmd.SetOut(io.Discard)
+	buildCmd.SetErr(io.Discard)
+	buildCmd.SetArgs([]string{"build", "ubuntu-24-updated"})
+	if err := buildCmd.Execute(); err == nil {
+		t.Fatal("packer build without VAULT_ADDR = nil, want error")
 	}
 }

@@ -250,3 +250,34 @@ func TestRunMenu_ExitsOnQuitOption(t *testing.T) {
 		t.Errorf("output missing exit message, got: %s", buf.String())
 	}
 }
+
+func TestBootstrapCommandEnv_PopulatesEmbeddedPackerBases(t *testing.T) {
+	dir := t.TempDir()
+	a := &app{
+		root:      dir,
+		home:      dir,
+		terraform: filepath.Join(dir, "terraform"),
+		out:       ui.New(io.Discard, io.Discard),
+	}
+	cmd := a.packerCmd()
+	if err := a.bootstrapCommandEnv(cmd); err != nil {
+		t.Fatalf("bootstrapCommandEnv: %v", err)
+	}
+	if a.env == nil || a.env.Get(config.KeyAllPackerBases) == "" {
+		t.Errorf("bootstrapCommandEnv did not populate ALL_PACKER_BASES: %v", a.env)
+	}
+}
+
+func TestBootstrapCommandEnv_PropagatesBootstrapError(t *testing.T) {
+	fileAsRoot := filepath.Join(t.TempDir(), "not-a-dir")
+	if err := os.WriteFile(fileAsRoot, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := &app{
+		root: fileAsRoot,
+		out:  ui.New(io.Discard, io.Discard),
+	}
+	if err := a.bootstrapCommandEnv(a.packerCmd()); err == nil {
+		t.Fatal("bootstrapCommandEnv with file root = nil, want error")
+	}
+}

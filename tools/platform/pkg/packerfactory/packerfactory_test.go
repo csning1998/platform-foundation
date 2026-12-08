@@ -72,7 +72,9 @@ func TestLoadImageSpecBytes_ParsesAndValidatesSpecs(t *testing.T) {
 		"distro missing iso_url":        strings.Replace(validDistroSpecYAML, "  iso_url: https://example.invalid/ubuntu-24.iso\n", "", 1),
 		"services missing source_image": strings.Replace(validServiceSpecYAML, "source_image: ../output/example-distro/example-distro.qcow2\n", "", 1),
 		"invalid vnc_port":              strings.Replace(validDistroSpecYAML, "vnc_port: 5990", "vnc_port: 80", 1),
+		"missing playbook":              strings.Replace(validDistroSpecYAML, "playbook: ansible/playbooks/provision_base_image.yaml\n", "", 1),
 		"zero cpus":                     strings.Replace(validDistroSpecYAML, "cpus: 2", "cpus: 0", 1),
+		"missing os distro":             strings.Replace(validDistroSpecYAML, "  distro: ubuntu\n", "", 1),
 		"invalid yaml":                  ":\n  - [\n",
 	}
 	for name, body := range invalid {
@@ -189,6 +191,13 @@ func TestMaterializeTemplates_RendersTemplatesForEachStage(t *testing.T) {
 func TestMaterializeTemplates_RejectsUnsupportedStage(t *testing.T) {
 	if err := MaterializeTemplates(ImageSpec{Stage: Stage("unknown")}, t.TempDir()); !errors.Is(err, ErrInvalidImageSpec) {
 		t.Fatalf("MaterializeTemplates(unknown) error = %v, want ErrInvalidImageSpec", err)
+	}
+	fileTarget := filepath.Join(t.TempDir(), "not-a-dir")
+	if err := os.WriteFile(fileTarget, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := MaterializeTemplates(ImageSpec{Stage: StageDistro}, fileTarget); err == nil {
+		t.Fatal("MaterializeTemplates(file target) = nil, want error")
 	}
 }
 
@@ -362,4 +371,117 @@ func TestReadGuestCredentialEnv_ReadsFieldsAndRedactsMissingFieldErrors(t *testi
 	if strings.Contains(err.Error(), "secret-value") {
 		t.Errorf("ReadGuestCredentialEnv error %q leaked credential value", err)
 	}
+
+	_, err = ReadGuestCredentialEnv(context.Background(), client, "nonexistent/path")
+	if err == nil {
+		t.Fatal("ReadGuestCredentialEnv on 404 path = nil, want error")
+	}
+}
+
+func TestBuildSpec_ErrorPaths(t *testing.T) {
+	if err := BuildSpec(t.Context(), t.TempDir(), ImageSpec{}, nil, noopLogger{}); !errors.Is(err, ErrInvalidImageSpec) {
+		t.Fatalf("BuildSpec(empty) error = %v, want ErrInvalidImageSpec", err)
+	}
+	if err := BuildFromSpec(t.Context(), t.TempDir(), filepath.Join(t.TempDir(), "missing.yaml"), nil, noopLogger{}); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("BuildFromSpec(missing) error = %v, want os.ErrNotExist", err)
+	}
+
+	spec, err := LoadImageSpecBytes([]byte(validDistroSpecYAML), "example-distro.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	binDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(binDir, "packer"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if err := BuildSpec(t.Context(), t.TempDir(), spec, os.Environ(), noopLogger{}); err == nil || !strings.Contains(err.Error(), "packer init") {
+		t.Fatalf("BuildSpec(failing packer) = %v, want packer init error", err)
+	}
+}
+
+func TestRenderSpecVarFile_ReportsWriteError(t *testing.T) {
+	spec, err := LoadImageSpecBytes([]byte(validDistroSpecYAML), "example-distro.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	missingParent := filepath.Join(t.TempDir(), "no-such-dir", "spec.auto.pkrvars.json")
+	if err := RenderSpecVarFile(spec, "/repo", "/repo/packer/output/example-distro", missingParent); err == nil {
+		t.Fatal("RenderSpecVarFile into missing dir = nil, want error")
+	}
+}
+
+func TestClean_HandlesAllTargetsAndEmptyBases(t *testing.T) {
+	outputRoot := t.TempDir()
+	for _, b := range []string{"base-a", "base-b", "keep-c"} {
+		if err := os.MkdirAll(filepath.Join(outputRoot, b), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Clean(outputRoot, "all", nil, "", noopLogger{}); err != nil {
+		t.Fatalf("Clean(all, nil): %v", err)
+	}
+	if err := Clean(outputRoot, "all", []string{"base-a", "base-b"}, "", noopLogger{}); err != nil {
+		t.Fatalf("Clean(all, bases): %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(outputRoot, "base-a")); !os.IsNotExist(err) {
+		t.Error("base-a should have been removed")
+	}
+	if _, err := os.Stat(filepath.Join(outputRoot, "keep-c")); err != nil {
+		t.Error("keep-c should have survived Clean(all)")
+	}
+}
+
+func TestGenerateQcow2Checksum_EdgeAndErrorCases(t *testing.T) {
+	if err := generateQcow2Checksum(filepath.Join(t.TempDir(), "missing"), noopLogger{}); err != nil {
+		t.Fatalf("missing outputDir = %v, want nil", err)
+	}
+	emptyDir := t.TempDir()
+	if err := generateQcow2Checksum(emptyDir, noopLogger{}); err != nil {
+		t.Fatalf("empty outputDir = %v, want nil", err)
+	}
+
+	if os.Geteuid() == 0 {
+		return
+	}
+	unreadableDir := t.TempDir()
+	imgPath := filepath.Join(unreadableDir, "img.qcow2")
+	if err := os.WriteFile(imgPath, []byte("qcow2"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	if err := generateQcow2Checksum(unreadableDir, noopLogger{}); err == nil {
+		t.Fatal("unreadable qcow2 = nil, want open error")
+	}
+
+	roDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(roDir, "img.qcow2"), []byte("qcow2"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(roDir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(roDir, 0o700) })
+	if err := generateQcow2Checksum(roDir, noopLogger{}); err == nil {
+		t.Fatal("read-only outputDir = nil, want write checksum error")
+	}
+}
+
+func TestSweepHostCache_LogsWhenEntryUnremovable(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("skipping read-only directory test when running as root")
+	}
+	cacheDir := t.TempDir()
+	locked := filepath.Join(cacheDir, "locked")
+	if err := os.MkdirAll(locked, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(locked, "inside"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(cacheDir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(cacheDir, 0o700) })
+
+	sweepHostCache(cacheDir, noopLogger{})
 }

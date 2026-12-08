@@ -95,6 +95,19 @@ func isBootstrapRequired(cmd *cobra.Command) bool {
 	return cmd.Parent() == nil || cmd.Parent().Name() != "completion"
 }
 
+func (a *app) bootstrapCommandEnv(cmd *cobra.Command) error {
+	packerBases, err := packerops.ListAllEmbeddedBases()
+	if err != nil {
+		return err
+	}
+	env, err := config.BootstrapEnv(a.root, packerBases, a.terraform, resolveBootstrapPrinter(cmd, a.out))
+	if err != nil {
+		return err
+	}
+	a.env = env
+	return nil
+}
+
 func execute() int {
 	out := ui.New(os.Stdout, os.Stderr)
 
@@ -136,16 +149,7 @@ func execute() int {
 				// runMenu bootstraps itself after printing the title banner.
 				return nil
 			}
-			packerBases, err := packerops.ListAllEmbeddedBases()
-			if err != nil {
-				return err
-			}
-			env, err := config.BootstrapEnv(a.root, packerBases, a.terraform, resolveBootstrapPrinter(cmd, a.out))
-			if err != nil {
-				return err
-			}
-			a.env = env
-			return nil
+			return a.bootstrapCommandEnv(cmd)
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.runMenu(cmd.Context())
