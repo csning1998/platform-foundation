@@ -530,3 +530,26 @@ func TestSweepHostCache_LogsWhenEntryUnremovable(t *testing.T) {
 
 	sweepHostCache(cacheDir, noopLogger{})
 }
+
+func TestBuildSpec_OutputDirAndTemplateDirErrors(t *testing.T) {
+	spec, err := LoadImageSpecBytes([]byte(validDistroSpecYAML), "example-distro.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	blockedRoot := t.TempDir()
+	if err := os.WriteFile(filepath.Join(blockedRoot, "packer"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := BuildSpec(t.Context(), blockedRoot, spec, nil, noopLogger{}); err == nil || !strings.Contains(err.Error(), "create output dir") {
+		t.Errorf("BuildSpec with blocked packer dir = %v, want create output dir error", err)
+	}
+
+	blockedTarget := t.TempDir()
+	if err := os.WriteFile(filepath.Join(blockedTarget, "http"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := MaterializeTemplates(spec, blockedTarget); err == nil {
+		t.Error("MaterializeTemplates with blocked http dir = nil, want error")
+	}
+}

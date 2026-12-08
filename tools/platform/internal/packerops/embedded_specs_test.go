@@ -102,3 +102,23 @@ func TestBuildEmbeddedSpec_RunsPackerUsingEmbeddedSpec(t *testing.T) {
 		t.Errorf("checksum missing at %s: %v", sumPath, err)
 	}
 }
+
+func TestEmbeddedSpecs_InvalidInputsAndErrorPaths(t *testing.T) {
+	for _, bad := range []string{"", "../bad", "a/b", "a\\b"} {
+		if EmbeddedBaseExists(bad) {
+			t.Errorf("EmbeddedBaseExists(%q) = true, want false", bad)
+		}
+		if _, err := LoadEmbeddedSpec(bad); !errors.Is(err, ErrEmbeddedSpecNotFound) {
+			t.Errorf("LoadEmbeddedSpec(%q) error = %v, want ErrEmbeddedSpecNotFound", bad, err)
+		}
+	}
+
+	if _, err := ListEmbeddedSpecs(packerfactory.Stage("unknown")); !errors.Is(err, ErrInvalidImageSpec) {
+		t.Errorf("ListEmbeddedSpecs(unknown) error = %v, want ErrInvalidImageSpec", err)
+	}
+
+	out := ui.New(discard{}, discard{})
+	if err := BuildEmbeddedSpec(t.Context(), t.TempDir(), "unknown-image", nil, out); !errors.Is(err, ErrEmbeddedSpecNotFound) {
+		t.Errorf("BuildEmbeddedSpec(unknown-image) error = %v, want ErrEmbeddedSpecNotFound", err)
+	}
+}
