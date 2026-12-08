@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -17,79 +16,49 @@ import (
 
 	"platform/internal/config"
 	"platform/internal/ui"
+	"platform/pkg/packerfactory"
 )
+
+type uiLogger struct{ p *ui.Printer }
+
+func (l uiLogger) Print(level packerfactory.Level, msg string) {
+	switch level {
+	case packerfactory.LevelStep:
+		l.p.Print(ui.Step, msg)
+	case packerfactory.LevelTask:
+		l.p.Print(ui.Task, msg)
+	case packerfactory.LevelWarn:
+		l.p.Print(ui.Warn, msg)
+	case packerfactory.LevelOK:
+		l.p.Print(ui.OK, msg)
+	default:
+		l.p.Print(ui.Info, msg)
+	}
+}
+
+func (l uiLogger) PrintDivider(char string) { l.p.PrintDivider(char) }
 
 var guestCredentialPath = config.ProjectCode + "/packer/guest-image"
 
-var guestCredentialFields = []string{"ssh_username", "ssh_password", "ssh_password_hash", "ssh_public_key_path"}
-
-var ErrGuestCredentialMissing = errors.New("packerops: the guest VM credentials lack a field")
+var (
+	// ErrGuestCredentialMissing reports a Vault guest-image secret missing one of the required SSH fields.
+	ErrGuestCredentialMissing = packerfactory.ErrGuestCredentialMissing
+	// ErrInvalidImageSpec reports an image specification missing required fields or violating value bounds.
+	ErrInvalidImageSpec = packerfactory.ErrInvalidImageSpec
+)
 
 // ReadGuestCredentialEnv omits credential values from returned errors, preventing guest SSH secrets from leaking into logs.
 func ReadGuestCredentialEnv(ctx context.Context, client *vaultapi.Client) ([]string, error) {
-	secret, err := client.KVv2("secret").Get(ctx, guestCredentialPath)
-	if err != nil {
-		return nil, fmt.Errorf("packerops: read secret/%s: %w", guestCredentialPath, err)
-	}
-	env := make([]string, 0, len(guestCredentialFields))
-	for _, field := range guestCredentialFields {
-		value, ok := secret.Data[field].(string)
-		if !ok || value == "" {
-			return nil, fmt.Errorf("%w: %s", ErrGuestCredentialMissing, field)
-		}
-		env = append(env, "PKR_VAR_"+field+"="+value)
-	}
-	return env, nil
+	return packerfactory.ReadGuestCredentialEnv(ctx, client, guestCredentialPath)
 }
 
 func Clean(packerDir, target string, allBases []string, cacheDir string, out *ui.Printer) error {
-	out.Print(ui.Step, "Cleaning Packer artifacts...")
-
-	for _, base := range resolveCleanTargets(target, allBases, out) {
-		out.Print(ui.Task, "Cleaning output for layer: "+base)
-		if err := os.RemoveAll(filepath.Join(packerDir, "output", base)); err != nil {
-			return fmt.Errorf("packerops: remove output for %s: %w", base, err)
-		}
-	}
-
-	sweepHostCache(cacheDir, out)
-	out.Print(ui.OK, "Packer artifact cleanup completed.")
-	out.PrintDivider("")
-	return nil
+	return packerfactory.Clean(filepath.Join(packerDir, "output"), target, allBases, cacheDir, uiLogger{out})
 }
 
-func resolveCleanTargets(target string, allBases []string, out *ui.Printer) []string {
-	if target != "all" {
-		return []string{target}
-	}
-	if len(allBases) == 0 {
-		out.Print(ui.Warn, "no discovered Packer bases; cannot clean 'all'.")
-		return nil
-	}
-	return allBases
-}
-
-func sweepHostCache(cacheDir string, out *ui.Printer) {
-	entries, err := os.ReadDir(cacheDir)
-	if err != nil {
-		return
-	}
-	out.Print(ui.Task, "Cleaning Packer cache on host (preserving ISOs)...")
-	for _, entry := range entries {
-		if strings.HasSuffix(entry.Name(), ".iso") {
-			continue
-		}
-		removeCacheEntry(filepath.Join(cacheDir, entry.Name()), out)
-	}
-}
-
-func removeCacheEntry(path string, out *ui.Printer) {
-	if err := os.RemoveAll(path); err == nil {
-		return
-	}
-	if err := exec.Command("sudo", "-n", "rm", "-rf", path).Run(); err != nil {
-		out.Print(ui.Warn, "could not remove cache entry "+path+": "+err.Error())
-	}
+// BuildFromSpec loads specPath and delegates image building to packerfactory.
+func BuildFromSpec(ctx context.Context, projectRoot, specPath string, env []string, out *ui.Printer) error {
+	return packerfactory.BuildFromSpec(ctx, projectRoot, specPath, env, uiLogger{out})
 }
 
 func resolveBaseCategoryDir(packerDir, base string) string {

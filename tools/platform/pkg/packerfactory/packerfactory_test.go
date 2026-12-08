@@ -92,26 +92,39 @@ func TestLoadImageSpec_ReportsMissingFile(t *testing.T) {
 	}
 }
 
-func TestMaterializeTemplates_RendersTemplatesForEachStageAndRejectsInvalidSpec(t *testing.T) {
-	distroSpec := ImageSpec{
-		Name:     "example-distro",
-		Stage:    StageDistro,
-		VNCPort:  5990,
-		Playbook: "ansible/playbooks/provision_base_image.yaml",
-		Common:   HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
-		OS:       OSSpec{Distro: "ubuntu", Version: "24", ISOURL: "https://example.invalid/ubuntu-24.iso", ISOChecksum: "sha256:abc"},
+func assertRenderedTemplates(t *testing.T, dir string, wantInFile, absentInFile map[string][]string) {
+	t.Helper()
+	for _, rel := range []string{filepath.Join("http", "user-data"), filepath.Join("http", "meta-data")} {
+		info, err := os.Stat(filepath.Join(dir, rel))
+		if err != nil || info.Size() == 0 {
+			t.Errorf("materialized %s = (%v, %v), want non-empty file", rel, info, err)
+		}
 	}
-	serviceSpec := ImageSpec{
-		Name:        "example-service",
-		Stage:       StageServices,
-		VNCPort:     5993,
-		SourceImage: "../output/example-distro/example-distro.qcow2",
-		Playbook:    "ansible/playbooks/provision_base_image.yaml",
-		ExtraVars:   map[string]string{"example_flag": "enabled"},
-		Common:      HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
-		OS:          OSSpec{Distro: "ubuntu", Version: "24"},
-	}
+	assertFileSubstrings(t, dir, wantInFile, true)
+	assertFileSubstrings(t, dir, absentInFile, false)
+}
 
+func assertFileSubstrings(t *testing.T, dir string, expected map[string][]string, wantPresent bool) {
+	t.Helper()
+	for file, subs := range expected {
+		raw, err := os.ReadFile(filepath.Join(dir, file))
+		if err != nil {
+			t.Fatalf("read %s: %v", file, err)
+		}
+		assertMatches(t, file, string(raw), subs, wantPresent)
+	}
+}
+
+func assertMatches(t *testing.T, file, content string, subs []string, wantPresent bool) {
+	t.Helper()
+	for _, sub := range subs {
+		if strings.Contains(content, sub) != wantPresent {
+			t.Errorf("%s contains(%q) = %v, want %v", file, sub, !wantPresent, wantPresent)
+		}
+	}
+}
+
+func TestMaterializeTemplates_RendersTemplatesForEachStage(t *testing.T) {
 	cases := []struct {
 		name        string
 		spec        ImageSpec
@@ -120,7 +133,14 @@ func TestMaterializeTemplates_RendersTemplatesForEachStageAndRejectsInvalidSpec(
 	}{
 		{
 			name: "distro",
-			spec: distroSpec,
+			spec: ImageSpec{
+				Name:     "example-distro",
+				Stage:    StageDistro,
+				VNCPort:  5990,
+				Playbook: "ansible/playbooks/provision_base_image.yaml",
+				Common:   HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
+				OS:       OSSpec{Distro: "ubuntu", Version: "24", ISOURL: "https://example.invalid/ubuntu-24.iso", ISOChecksum: "sha256:abc"},
+			},
 			wantInFile: map[string][]string{
 				"source.pkr.hcl":    {"boot_command", "http_directory"},
 				"build.pkr.hcl":     {"apt-get dist-upgrade", "{{ .Vars }}"},
@@ -133,7 +153,16 @@ func TestMaterializeTemplates_RendersTemplatesForEachStageAndRejectsInvalidSpec(
 		},
 		{
 			name: "services",
-			spec: serviceSpec,
+			spec: ImageSpec{
+				Name:        "example-service",
+				Stage:       StageServices,
+				VNCPort:     5993,
+				SourceImage: "../output/example-distro/example-distro.qcow2",
+				Playbook:    "ansible/playbooks/provision_base_image.yaml",
+				ExtraVars:   map[string]string{"example_flag": "enabled"},
+				Common:      HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
+				OS:          OSSpec{Distro: "ubuntu", Version: "24"},
+			},
 			wantInFile: map[string][]string{
 				"source.pkr.hcl":    {"disk_image   = true"},
 				"build.pkr.hcl":     {"example_flag=enabled"},
@@ -152,35 +181,12 @@ func TestMaterializeTemplates_RendersTemplatesForEachStageAndRejectsInvalidSpec(
 			if err := MaterializeTemplates(c.spec, dir); err != nil {
 				t.Fatalf("MaterializeTemplates(%s): %v", c.name, err)
 			}
-			for _, rel := range []string{filepath.Join("http", "user-data"), filepath.Join("http", "meta-data")} {
-				if info, err := os.Stat(filepath.Join(dir, rel)); err != nil || info.Size() == 0 {
-					t.Errorf("materialized %s = (%v, %v), want non-empty file", rel, info, err)
-				}
-			}
-			for file, wants := range c.wantInFile {
-				raw, err := os.ReadFile(filepath.Join(dir, file))
-				if err != nil {
-					t.Fatalf("read %s: %v", file, err)
-				}
-				for _, want := range wants {
-					if !strings.Contains(string(raw), want) {
-						t.Errorf("%s missing %q", file, want)
-					}
-				}
-			}
-			for file, absents := range c.absentInHCL {
-				raw, err := os.ReadFile(filepath.Join(dir, file))
-				if err != nil {
-					t.Fatalf("read %s: %v", file, err)
-				}
-				for _, absent := range absents {
-					if strings.Contains(string(raw), absent) {
-						t.Errorf("%s unexpectedly contains %q", file, absent)
-					}
-				}
-			}
+			assertRenderedTemplates(t, dir, c.wantInFile, c.absentInHCL)
 		})
 	}
+}
+
+func TestMaterializeTemplates_RejectsUnsupportedStage(t *testing.T) {
 	if err := MaterializeTemplates(ImageSpec{Stage: Stage("unknown")}, t.TempDir()); !errors.Is(err, ErrInvalidImageSpec) {
 		t.Fatalf("MaterializeTemplates(unknown) error = %v, want ErrInvalidImageSpec", err)
 	}
