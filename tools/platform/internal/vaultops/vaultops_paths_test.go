@@ -27,6 +27,6 @@ func TestPaths_ResolvesHelperPaths(t *testing.T) {
 
 	want := filepath.FromSlash("/tf/layers/" + config.DownstreamVaultLayer)
 	if got := p.resolveDownstreamLayerDir(); got != want {
-		t.Errorf("resolveconfig.DownstreamVaultLayerDir = %q, want %q", got, want)
+		t.Errorf("resolveDownstreamLayerDir = %q, want %q", got, want)
 	}
 }
