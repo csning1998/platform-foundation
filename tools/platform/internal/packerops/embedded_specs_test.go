@@ -82,7 +82,8 @@ func TestBuildEmbeddedSpec_RunsPackerUsingEmbeddedSpec(t *testing.T) {
 	binDir := t.TempDir()
 	fakePacker := "#!/bin/sh\nset -eu\n" +
 		"if [ \"$1\" = \"build\" ]; then\n" +
-		"  out_dir=$(sed -n 's/.*\"output_directory\": \"\\([^\"]*\\)\".*/\\1/p' spec.auto.pkrvars.json)\n" +
+		"  var_file=\"${2#-var-file=}\"\n" +
+		"  out_dir=$(sed -n 's/.*\"output_directory\": \"\\([^\"]*\\)\".*/\\1/p' \"$var_file\")\n" +
 		"  mkdir -p \"$out_dir\"\n" +
 		"  printf 'fake-qcow2' > \"$out_dir/" + target + ".qcow2\"\n" +
 		"fi\n"

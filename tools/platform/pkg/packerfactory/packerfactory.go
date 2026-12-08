@@ -293,18 +293,22 @@ func BuildSpec(ctx context.Context, projectRoot string, spec ImageSpec, env []st
 		return err
 	}
 
-	outputDir := filepath.Join(projectRoot, "packer", "output", spec.Name)
+	outputBaseDir := filepath.Join(projectRoot, "packer", "output")
+	if err := os.MkdirAll(outputBaseDir, 0o755); err != nil {
+		return fmt.Errorf("packerfactory: create output dir %s: %w", outputBaseDir, err)
+	}
+	outputDir := filepath.Join(outputBaseDir, spec.Name)
 	varFile := filepath.Join(tmpDir, "spec.auto.pkrvars.json")
-	if err := RenderSpecVarFile(spec, projectRoot, outputDir, varFile); err != nil {
+	if err := RenderSpecVarFile(spec, projectRoot, spec.Name, varFile); err != nil {
 		return err
 	}
 
-	for _, args := range [][]string{{"init", "."}, {"build", "."}} {
+	for _, args := range [][]string{{"init", tmpDir}, {"build", "-var-file=" + varFile, tmpDir}} {
 		cmd := exec.CommandContext(ctx, "packer", args...)
-		cmd.Dir, cmd.Env = tmpDir, env
+		cmd.Dir, cmd.Env = outputBaseDir, env
 		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 		if err := cmd.Run(); err != nil {
-			return fmt.Errorf("packerfactory: packer %s: %w", strings.Join(args, " "), err)
+			return fmt.Errorf("packerfactory: packer %s: %w", args[0], err)
 		}
 	}
 

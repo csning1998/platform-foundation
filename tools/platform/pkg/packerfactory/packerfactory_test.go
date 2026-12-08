@@ -231,9 +231,17 @@ func TestRenderSpecVarFile_WritesResolvedJSONVars(t *testing.T) {
 	}
 }
 
-func TestBuildFromSpec_RunsPackerInTempDirGeneratesChecksumAndCleansUp(t *testing.T) {
-	root := t.TempDir()
-	specPath := filepath.Join(root, "packer", "specs", "example-service.yaml")
+type fakePackerRecords struct {
+	logPath string
+	workDir string
+	tmpDir  string
+	outDir  string
+}
+
+func prepareFakeBuildWorkspace(t *testing.T) (root, specPath string) {
+	t.Helper()
+	root = t.TempDir()
+	specPath = filepath.Join(root, "packer", "specs", "example-service.yaml")
 	for _, dir := range []string{filepath.Dir(specPath), filepath.Join(root, "ansible", "playbooks")} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatalf("mkdir %s: %v", dir, err)
@@ -248,15 +256,28 @@ func TestBuildFromSpec_RunsPackerInTempDirGeneratesChecksumAndCleansUp(t *testin
 			t.Fatalf("write %s: %v", path, err)
 		}
 	}
+	return root, specPath
+}
 
+func installFakePacker(t *testing.T) fakePackerRecords {
+	t.Helper()
 	binDir := t.TempDir()
-	logPath := filepath.Join(t.TempDir(), "packer.log")
-	workDirRecord := filepath.Join(t.TempDir(), "workdir")
+	rec := fakePackerRecords{
+		logPath: filepath.Join(t.TempDir(), "packer.log"),
+		workDir: filepath.Join(t.TempDir(), "workdir"),
+		tmpDir:  filepath.Join(t.TempDir(), "tmpdir"),
+		outDir:  filepath.Join(t.TempDir(), "outdir"),
+	}
 	fakePacker := "#!/bin/sh\nset -eu\n" +
-		"pwd > \"" + workDirRecord + "\"\n" +
-		"echo \"$*\" >> \"" + logPath + "\"\n" +
+		"pwd > \"" + rec.workDir + "\"\n" +
+		"echo \"$*\" >> \"" + rec.logPath + "\"\n" +
+		"if [ \"$1\" = \"init\" ]; then\n" +
+		"  printf '%s' \"$2\" > \"" + rec.tmpDir + "\"\n" +
+		"fi\n" +
 		"if [ \"$1\" = \"build\" ]; then\n" +
-		"  out_dir=$(sed -n 's/.*\"output_directory\": \"\\([^\"]*\\)\".*/\\1/p' spec.auto.pkrvars.json)\n" +
+		"  var_file=\"${2#-var-file=}\"\n" +
+		"  out_dir=$(sed -n 's/.*\"output_directory\": \"\\([^\"]*\\)\".*/\\1/p' \"$var_file\")\n" +
+		"  printf '%s' \"$out_dir\" > \"" + rec.outDir + "\"\n" +
 		"  mkdir -p \"$out_dir\"\n" +
 		"  printf 'fake-qcow2' > \"$out_dir/example-service.qcow2\"\n" +
 		"fi\n"
@@ -264,29 +285,53 @@ func TestBuildFromSpec_RunsPackerInTempDirGeneratesChecksumAndCleansUp(t *testin
 		t.Fatalf("write fake packer: %v", err)
 	}
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return rec
+}
 
-	if err := BuildFromSpec(t.Context(), root, specPath, os.Environ(), noopLogger{}); err != nil {
-		t.Fatalf("BuildFromSpec: %v", err)
-	}
-
-	logBytes, err := os.ReadFile(logPath)
+func readTrimmedFile(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("read packer log: %v", err)
+		t.Fatalf("read %s: %v", path, err)
 	}
-	if !strings.Contains(string(logBytes), "init .") || !strings.Contains(string(logBytes), "build .") {
-		t.Errorf("packer log = %q, want both 'init .' and 'build .'", string(logBytes))
+	return strings.TrimSpace(string(b))
+}
+
+func assertBuildFromSpecArtifacts(t *testing.T, root string, rec fakePackerRecords) {
+	t.Helper()
+	wantWorkDir := filepath.Join(root, "packer", "output")
+	if got := readTrimmedFile(t, rec.workDir); got != wantWorkDir {
+		t.Errorf("packer workdir = %q, want %q (keeps QMP UNIX socket path under 108 bytes)", got, wantWorkDir)
+	}
+	if got := readTrimmedFile(t, rec.outDir); got != "example-service" {
+		t.Errorf("output_directory = %q, want relative %q", got, "example-service")
+	}
+	tmpDir := readTrimmedFile(t, rec.tmpDir)
+	if tmpDir == "" || tmpDir == "." {
+		t.Fatalf("init template dir = %q, want materialized temp dir path", tmpDir)
+	}
+	if _, err := os.Stat(tmpDir); !os.IsNotExist(err) {
+		t.Errorf("temporary template dir %s still exists after BuildFromSpec", tmpDir)
+	}
+	logText := readTrimmedFile(t, rec.logPath)
+	if !strings.Contains(logText, "init "+tmpDir) || !strings.Contains(logText, "build -var-file=") {
+		t.Errorf("packer log = %q, want 'init <tmpDir>' and 'build -var-file=...'", logText)
 	}
 	sumPath := filepath.Join(root, "packer", "output", "example-service", "example-service.qcow2.sha256")
 	if _, err := os.Stat(sumPath); err != nil {
 		t.Errorf("checksum missing at %s: %v", sumPath, err)
 	}
-	workDirBytes, err := os.ReadFile(workDirRecord)
-	if err != nil {
-		t.Fatalf("read workdir record: %v", err)
+}
+
+func TestBuildFromSpec_RunsPackerInTempDirGeneratesChecksumAndCleansUp(t *testing.T) {
+	root, specPath := prepareFakeBuildWorkspace(t)
+	rec := installFakePacker(t)
+
+	if err := BuildFromSpec(t.Context(), root, specPath, os.Environ(), noopLogger{}); err != nil {
+		t.Fatalf("BuildFromSpec: %v", err)
 	}
-	if _, err := os.Stat(strings.TrimSpace(string(workDirBytes))); !os.IsNotExist(err) {
-		t.Errorf("temporary template dir %s still exists after BuildFromSpec", strings.TrimSpace(string(workDirBytes)))
-	}
+
+	assertBuildFromSpecArtifacts(t, root, rec)
 }
 
 func serviceSpecBody() string {
