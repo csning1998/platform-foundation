@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"platform/internal/ui"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/ui"
 )
 
 // PackerNetConfig defines network interface parameters (PKR_VAR_NET_BRIDGE and PKR_VAR_NET_DEVICE)
@@ -36,7 +36,7 @@ func ComputePackerNetConfig(strategy string, out *ui.Printer) PackerNetConfig {
 
 // BootstrapEnv initializes or updates root/.env with default settings, host facts, and
 // dynamically discovered infrastructure layers.
-func BootstrapEnv(root, packerDir, terraformDir string, out *ui.Printer) (*Env, error) {
+func BootstrapEnv(root string, packerBases []string, terraformDir string, out *ui.Printer) (*Env, error) {
 	envPath := filepath.Join(root, ".env")
 	facts, err := DetectHostFacts()
 	if err != nil {
@@ -75,10 +75,6 @@ func BootstrapEnv(root, packerDir, terraformDir string, out *ui.Printer) (*Env, 
 		}
 	}
 
-	packerBases, err := DiscoverPackerBases(packerDir)
-	if err != nil {
-		return nil, err
-	}
 	e.Set(KeyAllPackerBases, strings.Join(packerBases, " "))
 
 	tfLayers, err := DiscoverTerraformLayers(terraformDir)
