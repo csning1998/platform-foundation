@@ -22,6 +22,7 @@ import (
 
 	"gitlab.com/csning1998-lab/terraform/terraform-provider-sshclient/sshops"
 
+	"platform/internal/clusterops"
 	"platform/internal/config"
 	"platform/internal/ui"
 	"platform/internal/vaultops"
@@ -364,14 +365,6 @@ func TestReadGuestCredentialEnvThroughProxy_ReadsCredentialsFromVault(t *testing
 	assertSingleEnvEntry(t, got, "PKR_VAR_ssh_public_key_path", "PKR_VAR_ssh_public_key_path=/tmp/id.pub")
 }
 
-func TestPurgeBastionResiduals_RequiresProxyEnv(t *testing.T) {
-	t.Setenv("VAULT_ADDR", "")
-	a, _ := newOperationsApp(t, "")
-	if err := a.purgeBastionResiduals(context.Background()); err == nil {
-		t.Fatal("purgeBastionResiduals without VAULT_ADDR: want error, got nil")
-	}
-}
-
 func TestPurgeBastionResiduals_DeletesMatchingMountsAndRoles(t *testing.T) {
 	spec := vaultops.DefaultBastionPurgeSpec()
 	mountName := spec.Prefix + "jwt-test"
@@ -399,8 +392,12 @@ func TestPurgeBastionResiduals_DeletesMatchingMountsAndRoles(t *testing.T) {
 	defer srv.Close()
 
 	setTestVaultProxyEnv(t, srv)
+	client, err := clusterops.NewBastionClient(os.Getenv)
+	if err != nil {
+		t.Fatalf("NewBastionClient: %v", err)
+	}
 	a, out := newOperationsApp(t, "")
-	if err := a.purgeBastionResiduals(context.Background()); err != nil {
+	if err := a.purgeBastionResiduals(context.Background(), client, spec); err != nil {
 		t.Fatalf("purgeBastionResiduals: %v", err)
 	}
 	wantLine := "Deleted Bastion Vault object: sys/auth/" + mountName
@@ -416,8 +413,12 @@ func TestPurgeBastionResiduals_PropagatesVaultError(t *testing.T) {
 	defer srv.Close()
 
 	setTestVaultProxyEnv(t, srv)
+	client, err := clusterops.NewBastionClient(os.Getenv)
+	if err != nil {
+		t.Fatalf("NewBastionClient: %v", err)
+	}
 	a, _ := newOperationsApp(t, "")
-	if err := a.purgeBastionResiduals(context.Background()); err == nil {
+	if err := a.purgeBastionResiduals(context.Background(), client, vaultops.DefaultBastionPurgeSpec()); err == nil {
 		t.Fatal("purgeBastionResiduals on 500 error: want error, got nil")
 	}
 }

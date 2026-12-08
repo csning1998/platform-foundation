@@ -39,6 +39,7 @@ func newOperationsApp(t *testing.T, input string) (*app, *bytes.Buffer) {
 		in:          bufio.NewReader(strings.NewReader(input)),
 
 		readGuestCredentialEnv: fakeGuestCredentialEnv,
+		resolveOwnerCode:       func() (string, error) { return "example-owner", nil },
 	}
 	return a, &out
 }
@@ -59,6 +60,7 @@ func TestBuildPackerExecutionEnv_DoesNotDuplicateNetVars(t *testing.T) {
 		env:                    env,
 		out:                    ui.New(io.Discard, io.Discard),
 		readGuestCredentialEnv: fakeGuestCredentialEnv,
+		resolveOwnerCode:       func() (string, error) { return "example-owner", nil },
 	}
 
 	got, err := buildPackerExecutionEnv(context.Background(), a)
@@ -253,6 +255,9 @@ func TestPurgeLibvirtResources_AbortsWhenNotConfirmed(t *testing.T) {
 }
 
 func TestPurgeAllInfrastructure_AbortsWhenNotConfirmed(t *testing.T) {
+	srv := httptest.NewTLSServer(http.NotFoundHandler())
+	defer srv.Close()
+	setTestVaultProxyEnv(t, srv)
 	t.Setenv("TF_HTTP_PASSWORD", "test-token")
 	a, out := newOperationsApp(t, "n\n")
 	if err := os.MkdirAll(filepath.Join(a.terraform, "layers"), 0o755); err != nil {
@@ -297,6 +302,27 @@ func TestPurgeAllInfrastructure_RequiresTheStateBaseBeforeConfirmation(t *testin
 	}
 	if strings.Contains(out.String(), confirmExecutionPrompt) || strings.Contains(strings.ToLower(out.String()), "libvirt") {
 		t.Errorf("purgeAllInfrastructure reached the confirmation or libvirt without the state base: %q", out.String())
+	}
+}
+
+func TestPurgeAllInfrastructure_RequiresVaultProxyEnvBeforeConfirmation(t *testing.T) {
+	t.Setenv("TF_HTTP_PASSWORD", "test-token")
+	t.Setenv("GITLAB_TERRAFORM_STATE_BASE", testStateBase)
+	t.Setenv("VAULT_ADDR", "")
+	a, out := newOperationsApp(t, "n\n")
+	dir := filepath.Join(a.terraform, "layers", "example-a")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatalf("mkdir example-a: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "providers.tf"), []byte(testBackendBlock), 0o644); err != nil {
+		t.Fatalf("write example-a: %v", err)
+	}
+
+	if err := a.purgeAllInfrastructure(context.Background()); err == nil {
+		t.Fatal("purgeAllInfrastructure without VAULT_ADDR = nil, want Vault Proxy env error before confirmation")
+	}
+	if strings.Contains(out.String(), confirmExecutionPrompt) || strings.Contains(strings.ToLower(out.String()), "libvirt") {
+		t.Errorf("purgeAllInfrastructure reached confirmation or libvirt without VAULT_ADDR: %q", out.String())
 	}
 }
 

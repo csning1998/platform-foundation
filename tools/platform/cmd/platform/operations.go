@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/apenella/go-ansible/v2/pkg/playbook"
+	vaultapi "github.com/hashicorp/vault/api"
 	"gitlab.com/csning1998-lab/terraform/terraform-provider-sshclient/sshops"
 
 	"platform/internal/ansibleops"
@@ -241,6 +242,18 @@ func (a *app) purgeAllInfrastructure(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	bastionClient, err := clusterops.NewBastionClient(os.Getenv)
+	if err != nil {
+		return err
+	}
+	purgeSpec := vaultops.DefaultBastionPurgeSpec()
+	a.out.Print(ui.Step, "Bastion Vault objects to purge (prefix "+purgeSpec.Prefix+"):")
+	for _, role := range purgeSpec.KnownAppRoles {
+		a.out.Print(ui.Task, "auth/"+purgeSpec.AppRoleMount+"/role/"+role)
+	}
+	for _, role := range purgeSpec.KnownPKIRoles {
+		a.out.Print(ui.Task, purgeSpec.PKIMount+"/roles/"+role)
+	}
 	if !a.confirmExecution() {
 		return nil
 	}
@@ -253,19 +266,15 @@ func (a *app) purgeAllInfrastructure(ctx context.Context) error {
 	if err := sshclientops.Purge(a.home, a.out); err != nil {
 		return err
 	}
-	if err := a.purgeBastionResiduals(ctx); err != nil {
+	if err := a.purgeBastionResiduals(ctx, bastionClient, purgeSpec); err != nil {
 		return err
 	}
 	return a.purgeRemoteStates(ctx, token, states)
 }
 
-func (a *app) purgeBastionResiduals(ctx context.Context) error {
-	client, err := clusterops.NewBastionClient(os.Getenv)
-	if err != nil {
-		return err
-	}
+func (a *app) purgeBastionResiduals(ctx context.Context, client *vaultapi.Client, spec vaultops.PurgeSpec) error {
 	a.out.Print(ui.Step, "Purging residual Bastion Vault objects...")
-	deleted, err := vaultops.PurgeBastionResiduals(ctx, client, vaultops.DefaultBastionPurgeSpec())
+	deleted, err := vaultops.PurgeBastionResiduals(ctx, client, spec)
 	if err != nil {
 		return err
 	}
