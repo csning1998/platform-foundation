@@ -1,11 +1,6 @@
-
-# This file defines all variables for the data-driven Packer build.
-
-# Build Control Variables
-
 variable "build_name" {
   type        = string
-  description = "The name of the build, derived from the var-file name."
+  description = "The name of the build, derived from the image specification."
 }
 
 variable "vnc_port" {
@@ -13,7 +8,25 @@ variable "vnc_port" {
   description = "VNC port for the build."
 }
 
-# Common Variables, from *.pkrvars.hcl or command line
+variable "output_directory" {
+  type        = string
+  description = "Absolute output directory for the built qcow2 artifact."
+}
+
+variable "playbook_file" {
+  type        = string
+  description = "Absolute path to the Ansible playbook."
+}
+
+variable "ansible_dir" {
+  type        = string
+  description = "Absolute path to the Ansible inventory directory."
+}
+
+variable "ansible_config" {
+  type        = string
+  description = "Absolute path to ansible.cfg."
+}
 
 variable "common_spec" {
   type = object({
@@ -24,6 +37,17 @@ variable "common_spec" {
   description = "Defines common hardware parameters shareable across any OS."
 }
 
+<%- if eq .Stage "distro" %>
+variable "os_spec" {
+  type = object({
+    distro       = string
+    version      = string
+    iso_url      = string
+    iso_checksum = string
+  })
+  description = "Defines OS-specific metadata (ISO, distro, version)."
+}
+<%- else %>
 variable "os_spec" {
   type = object({
     distro  = string
@@ -34,13 +58,14 @@ variable "os_spec" {
 
 variable "source_image" {
   type        = string
-  description = "Relative path to the backing qcow2 image produced by the distro build stage."
+  description = "Path to the backing qcow2 image produced by the distro build stage."
 }
 
 variable "source_image_checksum" {
   type    = string
   default = "none"
 }
+<%- end %>
 
 variable "net_bridge" {
   type    = string
@@ -52,7 +77,6 @@ variable "net_device" {
   default = "virtio-net"
 }
 
-# The platform CLI reads the guest VM credentials and passes each field as PKR_VAR_<name>.
 variable "ssh_username" {
   description = "Login name of the guest VM."
   type        = string
@@ -73,4 +97,10 @@ variable "ssh_password_hash" {
 variable "ssh_public_key_path" {
   description = "Path of the public key which the image authorizes for the guest VM login."
   type        = string
+}
+
+variable "extra_vars" {
+  description = "Additional Ansible --extra-vars argument pairs passed via JSON auto-vars."
+  type        = list(string)
+  default     = []
 }

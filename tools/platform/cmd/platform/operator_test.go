@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"platform/internal/operatorops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/operatorops"
 )
 
 func TestRunLayerTerraform_PropagatesPrepareError(t *testing.T) {

@@ -22,10 +22,11 @@ import (
 
 	"gitlab.com/csning1998-lab/terraform/terraform-provider-sshclient/sshops"
 
-	"platform/internal/clusterops"
-	"platform/internal/config"
-	"platform/internal/ui"
-	"platform/internal/vaultops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/clusterops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/config"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/packerops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/ui"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/vaultops"
 )
 
 func generateTestCACert(t *testing.T, targetPath string) {
@@ -429,5 +430,149 @@ func TestBuildPackerImage_PropagatesEnvError(t *testing.T) {
 	err := a.buildPackerImage(context.Background(), "all")
 	if !errors.Is(err, errVaultProxyEnvironmentMissing) {
 		t.Fatalf("buildPackerImage error = %v, want errVaultProxyEnvironmentMissing", err)
+	}
+}
+
+func TestBuildPackerImage_DispatchesSpecFiles(t *testing.T) {
+	cases := []struct {
+		name    string
+		arg     string
+		wantErr error
+	}{
+		{"explicit yaml path", "missing.yaml", os.ErrNotExist},
+		{"named spec under packer/specs", "example-service", packerops.ErrInvalidImageSpec},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv("VAULT_ADDR", "https://127.0.0.1:18211")
+			a, _ := newOperationsApp(t, "")
+			specDir := filepath.Join(a.packerDir, "specs")
+			if err := os.MkdirAll(specDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(specDir, "example-service.yaml"), []byte("name: example-service\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := a.buildPackerImage(context.Background(), c.arg); !errors.Is(err, c.wantErr) {
+				t.Fatalf("buildPackerImage(%s) error = %v, want %v", c.arg, err, c.wantErr)
+			}
+		})
+	}
+}
+
+func TestBuildPackerImage_UsesEmbeddedSpecWithoutPackerDir(t *testing.T) {
+	t.Setenv("VAULT_ADDR", "https://127.0.0.1:18211")
+	binDir := t.TempDir()
+	marker := filepath.Join(binDir, "packer-invoked")
+	fakePacker := filepath.Join(binDir, "packer")
+	script := "#!/bin/sh\necho \"$@\" >> \"" + marker + "\"\nexit 1\n"
+	if err := os.WriteFile(fakePacker, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	a, _ := newOperationsApp(t, "")
+	a.packerDir = filepath.Join(t.TempDir(), "nonexistent-packer")
+
+	err := a.buildPackerImage(context.Background(), "base-baremetal-vault")
+	if err == nil {
+		t.Fatal("buildPackerImage error = nil, want packer execution failure from fake binary")
+	}
+	if strings.Contains(err.Error(), "unknown Packer base") {
+		t.Fatalf("buildPackerImage failed with %q, want embedded spec resolution without packerDir", err)
+	}
+	if _, statErr := os.Stat(marker); statErr != nil {
+		t.Fatalf("fake packer was not invoked (err=%v, build err=%v)", statErr, err)
+	}
+}
+
+func installRecordingPacker(t *testing.T) string {
+	t.Helper()
+	binDir := t.TempDir()
+	orderFile := filepath.Join(binDir, "build-order")
+	script := "#!/bin/sh\nset -eu\n" +
+		"if [ \"$1\" = \"build\" ]; then\n" +
+		"  var_file=\"${2#-var-file=}\"\n" +
+		"  sed -n 's/.*\"build_name\": \"\\([^\"]*\\)\".*/\\1/p' \"$var_file\" >> \"" + orderFile + "\"\n" +
+		"fi\n"
+	if err := os.WriteFile(filepath.Join(binDir, "packer"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return orderFile
+}
+
+func TestBuildPackerImage_AllBuildsDistroBeforeServices(t *testing.T) {
+	t.Setenv("VAULT_ADDR", "https://127.0.0.1:18211")
+	orderFile := installRecordingPacker(t)
+
+	a, _ := newOperationsApp(t, "")
+	a.env.Set(config.KeyAllPackerBases, "base-baremetal-etcd ubuntu-24-updated")
+
+	if err := a.buildPackerImage(context.Background(), "all"); err != nil {
+		t.Fatalf("buildPackerImage(all): %v", err)
+	}
+
+	raw, err := os.ReadFile(orderFile)
+	if err != nil {
+		t.Fatalf("read build order: %v", err)
+	}
+	got := strings.Fields(string(raw))
+	want := "ubuntu-24-updated base-baremetal-etcd"
+	if strings.Join(got, " ") != want {
+		t.Fatalf("build order = %q, want %q (distro MUST build before services)", strings.Join(got, " "), want)
+	}
+}
+
+func TestBuildPackerImage_ExplicitYAMLSpecCleansOutputBeforeBuild(t *testing.T) {
+	t.Setenv("VAULT_ADDR", "https://127.0.0.1:18211")
+	installRecordingPacker(t)
+
+	a, _ := newOperationsApp(t, "")
+	staleFile := filepath.Join(a.packerDir, "output", "example-yaml-service", "stale.qcow2")
+	if err := os.MkdirAll(filepath.Dir(staleFile), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(staleFile, []byte("stale"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	specPath := filepath.Join(t.TempDir(), "custom.yaml")
+	specYAML := "name: example-yaml-service\nstage: services\nvnc_port: 5993\nsource_image: packer/output/ubuntu-24-updated/ubuntu-24-updated.qcow2\nplaybook: ansible/playbooks/provision_base_image.yaml\ncommon_spec:\n  cpus: 2\n  memory: 4096\n  disk_size: 20480\nos_spec:\n  distro: ubuntu\n  version: \"24\"\n"
+	if err := os.WriteFile(specPath, []byte(specYAML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := a.buildPackerImage(context.Background(), specPath); err != nil {
+		t.Fatalf("buildPackerImage(%s): %v", specPath, err)
+	}
+	if _, err := os.Stat(staleFile); !os.IsNotExist(err) {
+		t.Errorf("stale artifact %s still exists after explicit YAML build; want Clean before build", staleFile)
+	}
+}
+
+func TestBuildPackerImage_InvalidYAMLSpecPreservesExistingOutput(t *testing.T) {
+	t.Setenv("VAULT_ADDR", "https://127.0.0.1:18211")
+	a, _ := newOperationsApp(t, "")
+	specDir := filepath.Join(a.packerDir, "specs")
+	staleFile := filepath.Join(a.packerDir, "output", "example-service", "stale.qcow2")
+	for _, dir := range []string{specDir, filepath.Dir(staleFile)} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(specDir, "example-service.yaml"), []byte("name: example-service\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(staleFile, []byte("stale"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	err := a.buildPackerImage(context.Background(), "example-service")
+	if !errors.Is(err, packerops.ErrInvalidImageSpec) {
+		t.Fatalf("buildPackerImage(invalid named spec) = %v, want ErrInvalidImageSpec", err)
+	}
+	if _, statErr := os.Stat(staleFile); statErr != nil {
+		t.Errorf("stale artifact %s was deleted before validating spec: %v", staleFile, statErr)
 	}
 }

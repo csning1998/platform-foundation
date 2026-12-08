@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"testing"
 
-	"platform/internal/ui"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/ui"
 )
 
 func TestComputePackerNetConfig_ContainerStrategy(t *testing.T) {
@@ -38,11 +38,10 @@ func TestComputePackerNetConfig_NativeAndUnknownStrategy(t *testing.T) {
 
 func TestBootstrapEnv_FirstRunInitializesDefaults(t *testing.T) {
 	root := t.TempDir()
-	packerDir := filepath.Join(root, "packer")
 	terraformDir := filepath.Join(root, "terraform")
 	out := ui.New(io.Discard, io.Discard)
 
-	e, err := BootstrapEnv(root, packerDir, terraformDir, out)
+	e, err := BootstrapEnv(root, nil, terraformDir, out)
 	if err != nil {
 		t.Fatalf("BootstrapEnv: %v", err)
 	}
@@ -81,14 +80,13 @@ func TestBootstrapEnv_FirstRunInitializesDefaults(t *testing.T) {
 
 func TestBootstrapEnv_SecondRunPreservesCustomStrategyAndKeys(t *testing.T) {
 	root := t.TempDir()
-	packerDir := filepath.Join(root, "packer")
 	terraformDir := filepath.Join(root, "terraform")
 	envPath := filepath.Join(root, ".env")
 
 	mustWriteFile(t, envPath, "ENVIRONMENT_STRATEGY=\"container\"\nCUSTOM_KEY=\"custom-value\"\n")
 
 	out := ui.New(io.Discard, io.Discard)
-	e, err := BootstrapEnv(root, packerDir, terraformDir, out)
+	e, err := BootstrapEnv(root, nil, terraformDir, out)
 	if err != nil {
 		t.Fatalf("BootstrapEnv: %v", err)
 	}
@@ -125,14 +123,13 @@ func TestBootstrapEnv_SecondRunPreservesCustomStrategyAndKeys(t *testing.T) {
 
 func TestBootstrapEnv_BackfillsMissingStrategyOnExistingFile(t *testing.T) {
 	root := t.TempDir()
-	packerDir := filepath.Join(root, "packer")
 	terraformDir := filepath.Join(root, "terraform")
 	envPath := filepath.Join(root, ".env")
 
 	mustWriteFile(t, envPath, "SOME_OTHER_KEY=\"value\"\n")
 
 	out := ui.New(io.Discard, io.Discard)
-	e, err := BootstrapEnv(root, packerDir, terraformDir, out)
+	e, err := BootstrapEnv(root, nil, terraformDir, out)
 	if err != nil {
 		t.Fatalf("BootstrapEnv: %v", err)
 	}
@@ -147,7 +144,7 @@ func TestBootstrapEnv_BackfillsMissingStrategyOnExistingFile(t *testing.T) {
 func TestBootstrapEnv_LeavesUpstreamDefaultsOutOfEnv(t *testing.T) {
 	root := t.TempDir()
 	out := ui.New(io.Discard, io.Discard)
-	e, err := BootstrapEnv(root, filepath.Join(root, "packer"), filepath.Join(root, "terraform"), out)
+	e, err := BootstrapEnv(root, nil, filepath.Join(root, "terraform"), out)
 	if err != nil {
 		t.Fatalf("BootstrapEnv: %v", err)
 	}

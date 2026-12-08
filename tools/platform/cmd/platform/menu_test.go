@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -10,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"platform/internal/ui"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/ui"
 )
 
 func TestPrintEnvironmentBanner_ToleratesUnreadableEnvFile(t *testing.T) {
@@ -84,5 +85,87 @@ func TestPrintVaultStatusBanner_ToleratesNilEnvWithoutTenantOutputs(t *testing.T
 	case <-done:
 	case <-time.After(10 * time.Second):
 		t.Fatal("printVaultStatusBanner did not return within bound (nil a.env must not hang or panic)")
+	}
+}
+
+func TestResolveCategoryBases_ListsEmbeddedSpecs(t *testing.T) {
+	a := &app{}
+
+	distro, err := a.resolveCategoryBases("distro")
+	if err != nil {
+		t.Fatalf("resolveCategoryBases(distro): %v", err)
+	}
+	if len(distro) == 0 {
+		t.Error("resolveCategoryBases(distro) returned empty, want at least 1 base")
+	}
+
+	services, err := a.resolveCategoryBases("services")
+	if err != nil {
+		t.Fatalf("resolveCategoryBases(services): %v", err)
+	}
+	if len(services) < 11 {
+		t.Errorf("resolveCategoryBases(services) returned %d bases, want at least 11", len(services))
+	}
+}
+
+func TestBuildCategoryPackerImages_PropagatesEnvErrorAndInvokesPacker(t *testing.T) {
+	t.Setenv("VAULT_ADDR", "")
+	a, _ := newOperationsApp(t, "")
+	if err := a.buildCategoryPackerImages(context.Background(), "distro", []string{"ubuntu-24-updated"}); !errors.Is(err, errVaultProxyEnvironmentMissing) {
+		t.Fatalf("buildCategoryPackerImages without VAULT_ADDR = %v, want errVaultProxyEnvironmentMissing", err)
+	}
+
+	t.Setenv("VAULT_ADDR", "https://127.0.0.1:18211")
+	binDir := t.TempDir()
+	marker := filepath.Join(binDir, "packer-invoked")
+	script := "#!/bin/sh\necho \"$@\" >> \"" + marker + "\"\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(binDir, "packer"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	if err := a.buildCategoryPackerImages(context.Background(), "distro", []string{"ubuntu-24-updated"}); err != nil {
+		t.Fatalf("buildCategoryPackerImages = %v, want nil", err)
+	}
+	if _, statErr := os.Stat(marker); statErr != nil {
+		t.Fatalf("fake packer was not invoked: %v", statErr)
+	}
+
+	if err := os.WriteFile(filepath.Join(binDir, "packer"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.buildCategoryPackerImages(context.Background(), "distro", []string{"ubuntu-24-updated"}); err == nil {
+		t.Fatal("buildCategoryPackerImages with failing packer = nil, want error")
+	}
+}
+
+func TestPackerBuildAllMenu_PropagatesEnvErrorAndInvokesPacker(t *testing.T) {
+	t.Setenv("VAULT_ADDR", "")
+	a, _ := newOperationsApp(t, "")
+	if err := a.packerBuildAllMenu(context.Background()); !errors.Is(err, errVaultProxyEnvironmentMissing) {
+		t.Fatalf("packerBuildAllMenu without VAULT_ADDR = %v, want errVaultProxyEnvironmentMissing", err)
+	}
+
+	t.Setenv("VAULT_ADDR", "https://127.0.0.1:18211")
+	binDir := t.TempDir()
+	marker := filepath.Join(binDir, "packer-invoked")
+	script := "#!/bin/sh\necho \"$@\" >> \"" + marker + "\"\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(binDir, "packer"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	if err := a.packerBuildAllMenu(context.Background()); err != nil {
+		t.Fatalf("packerBuildAllMenu = %v, want nil", err)
+	}
+	if _, statErr := os.Stat(marker); statErr != nil {
+		t.Fatalf("fake packer was not invoked: %v", statErr)
+	}
+
+	if err := os.WriteFile(filepath.Join(binDir, "packer"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.packerBuildAllMenu(context.Background()); err == nil {
+		t.Fatal("packerBuildAllMenu with failing packer = nil, want error")
 	}
 }

@@ -14,15 +14,16 @@ import (
 	vaultapi "github.com/hashicorp/vault/api"
 	"gitlab.com/csning1998-lab/terraform/terraform-provider-sshclient/sshops"
 
-	"platform/internal/ansibleops"
-	"platform/internal/clusterops"
-	"platform/internal/config"
-	"platform/internal/libvirtops"
-	"platform/internal/packerops"
-	"platform/internal/sshclientops"
-	"platform/internal/terraformops"
-	"platform/internal/ui"
-	"platform/internal/vaultops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/ansibleops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/clusterops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/config"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/libvirtops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/packerops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/sshclientops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/terraformops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/ui"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/vaultops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/pkg/packerfactory"
 )
 
 // sshLogger adapts *ui.Printer to sshops.Logger because external modules cannot import internal UI packages.
@@ -143,26 +144,64 @@ func (a *app) buildPackerImage(ctx context.Context, base string) error {
 	if err != nil {
 		return err
 	}
-
 	if base == "all" {
-		if err := packerops.Clean(a.packerDir, "all", getConfiguredPackerBases(a.env), a.packerCache, a.out); err != nil {
+		return a.buildAllPackerImages(ctx, env)
+	}
+	if strings.HasSuffix(base, ".yaml") || strings.HasSuffix(base, ".yml") {
+		return a.buildPackerSpecFile(ctx, base, env)
+	}
+	return a.buildNamedPackerTarget(ctx, base, env)
+}
+
+func (a *app) buildPackerSpecFile(ctx context.Context, specPath string, env []string) error {
+	spec, err := packerfactory.LoadImageSpec(specPath)
+	if err != nil {
+		return err
+	}
+	if err := packerops.Clean(a.packerDir, spec.Name, nil, a.packerCache, a.out); err != nil {
+		return err
+	}
+	return packerops.BuildSpec(ctx, a.root, spec, env, a.out)
+}
+
+func orderPackerBasesByStage(bases []string) []string {
+	var distro, rest []string
+	for _, b := range bases {
+		spec, err := packerops.LoadEmbeddedSpec(b)
+		if err == nil && spec.Stage == packerfactory.StageDistro {
+			distro = append(distro, b)
+			continue
+		}
+		rest = append(rest, b)
+	}
+	return append(distro, rest...)
+}
+
+func (a *app) buildAllPackerImages(ctx context.Context, env []string) error {
+	bases := getConfiguredPackerBases(a.env)
+	if err := packerops.Clean(a.packerDir, "all", bases, a.packerCache, a.out); err != nil {
+		return err
+	}
+	for _, b := range orderPackerBasesByStage(bases) {
+		if err := packerops.BuildEmbeddedSpec(ctx, a.root, b, env, a.out); err != nil {
 			return err
 		}
-		for _, b := range getConfiguredPackerBases(a.env) {
-			if err := packerops.Build(ctx, a.packerDir, b, env, a.out); err != nil {
-				return err
-			}
-		}
-		return nil
 	}
+	return nil
+}
 
-	if !packerops.BaseExists(a.packerDir, base) {
+func (a *app) buildNamedPackerTarget(ctx context.Context, base string, env []string) error {
+	specFile := filepath.Join(a.packerDir, "specs", base+".yaml")
+	if _, statErr := os.Stat(specFile); statErr == nil {
+		return a.buildPackerSpecFile(ctx, specFile, env)
+	}
+	if !packerops.EmbeddedBaseExists(base) {
 		return fmt.Errorf("buildPackerImage: unknown Packer base %q", base)
 	}
 	if err := packerops.Clean(a.packerDir, base, nil, a.packerCache, a.out); err != nil {
 		return err
 	}
-	return packerops.Build(ctx, a.packerDir, base, env, a.out)
+	return packerops.BuildEmbeddedSpec(ctx, a.root, base, env, a.out)
 }
 
 func appendKVs(target map[string]string, kvs []string) {

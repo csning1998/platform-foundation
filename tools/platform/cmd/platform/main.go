@@ -13,9 +13,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"platform/internal/config"
-	"platform/internal/operatorops"
-	"platform/internal/ui"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/config"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/operatorops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/packerops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/ui"
 )
 
 // app maintains filesystem paths and bootstrapped environment configuration for CLI operations.
@@ -68,10 +69,10 @@ func resolveProjectRoot(start string) (string, error) {
 }
 
 // annotationSkipBootstrap marks a command which runs inside a layer directory and leaves .env untouched.
-const annotationSkipBootstrap = "platform/skip-bootstrap"
+const annotationSkipBootstrap = "gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/skip-bootstrap"
 
 // annotationStdoutPayload marks a command whose standard output contains a value which a caller captures.
-const annotationStdoutPayload = "platform/stdout-payload"
+const annotationStdoutPayload = "gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/stdout-payload"
 
 // resolveBootstrapPrinter returns the printer of the .env bootstrap of cmd, which writes to the error stream when
 // the standard output of cmd contains a payload.
@@ -84,7 +85,27 @@ func resolveBootstrapPrinter(cmd *cobra.Command, out *ui.Printer) *ui.Printer {
 
 // isBootstrapRequired reports whether cmd needs the .env bootstrap before the run of cmd.
 func isBootstrapRequired(cmd *cobra.Command) bool {
-	return cmd.Annotations[annotationSkipBootstrap] != "true"
+	if cmd.Annotations[annotationSkipBootstrap] == "true" {
+		return false
+	}
+	switch cmd.Name() {
+	case "__complete", "__completeNoDesc", "completion":
+		return false
+	}
+	return cmd.Parent() == nil || cmd.Parent().Name() != "completion"
+}
+
+func (a *app) bootstrapCommandEnv(cmd *cobra.Command) error {
+	packerBases, err := packerops.ListAllEmbeddedBases()
+	if err != nil {
+		return err
+	}
+	env, err := config.BootstrapEnv(a.root, packerBases, a.terraform, resolveBootstrapPrinter(cmd, a.out))
+	if err != nil {
+		return err
+	}
+	a.env = env
+	return nil
 }
 
 func execute() int {
@@ -128,12 +149,7 @@ func execute() int {
 				// runMenu bootstraps itself after printing the title banner.
 				return nil
 			}
-			env, err := config.BootstrapEnv(a.root, a.packerDir, a.terraform, resolveBootstrapPrinter(cmd, a.out))
-			if err != nil {
-				return err
-			}
-			a.env = env
-			return nil
+			return a.bootstrapCommandEnv(cmd)
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.runMenu(cmd.Context())

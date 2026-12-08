@@ -24,8 +24,8 @@ import (
 	"testing"
 	"time"
 
-	"platform/internal/operatorops"
-	"platform/internal/terraformops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/operatorops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/terraformops"
 )
 
 const testStateBase = "https://gitlab.example/api/v4/projects/7/terraform/state"

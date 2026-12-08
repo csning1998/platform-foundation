@@ -20,8 +20,8 @@ import (
 	"testing"
 	"time"
 
-	"platform/internal/clusterops"
-	"platform/internal/operatorops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/clusterops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/operatorops"
 )
 
 func bastionOperator(service, component string) map[string]any {

@@ -2,8 +2,6 @@ package packerops
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -15,8 +13,8 @@ import (
 
 	vaultapi "github.com/hashicorp/vault/api"
 
-	"platform/internal/config"
-	"platform/internal/ui"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/config"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/ui"
 )
 
 func newGuestCredentialClient(t *testing.T, data map[string]any) *vaultapi.Client {
@@ -68,79 +66,6 @@ func TestReadGuestCredentialEnv_NamesTheMissingFieldWithoutValues(t *testing.T) 
 	}
 	if strings.Contains(err.Error(), "secret-value") {
 		t.Errorf("ReadGuestCredentialEnv error %q contains a credential value", err)
-	}
-}
-
-func TestResolveBaseCategoryDir_PrefersDistro(t *testing.T) {
-	dir := t.TempDir()
-	mustMkdirAll(t, filepath.Join(dir, "distro"))
-	mustMkdirAll(t, filepath.Join(dir, "services"))
-	mustWriteFile(t, filepath.Join(dir, "distro", "ubuntu-24.pkrvars.hcl"), "")
-
-	if got := resolveBaseCategoryDir(dir, "ubuntu-24"); got != "distro" {
-		t.Errorf("resolveBaseCategoryDir() = %q, want distro", got)
-	}
-	if got := resolveBaseCategoryDir(dir, "not-a-distro-base"); got != "services" {
-		t.Errorf("resolveBaseCategoryDir() for unknown base = %q, want services", got)
-	}
-}
-
-func TestBaseExists_VerifiesExistenceAcrossCategories(t *testing.T) {
-	dir := t.TempDir()
-	mustMkdirAll(t, filepath.Join(dir, "distro"))
-	mustMkdirAll(t, filepath.Join(dir, "services"))
-	mustWriteFile(t, filepath.Join(dir, "distro", "ubuntu-24.pkrvars.hcl"), "")
-	mustWriteFile(t, filepath.Join(dir, "services", "base-docker-harbor.pkrvars.hcl"), "")
-
-	cases := map[string]bool{
-		"ubuntu-24":          true,
-		"base-docker-harbor": true,
-		"ubuntu-25":          false,
-		"":                   false,
-		"Ubuntu-24":          false,
-		"ubuntu-24 ":         false,
-	}
-	for base, want := range cases {
-		if got := BaseExists(dir, base); got != want {
-			t.Errorf("BaseExists(%q) = %v, want %v", base, got, want)
-		}
-	}
-}
-
-func TestBaseExists_ReturnsTrueWhenBothCategoriesPresent(t *testing.T) {
-	dir := t.TempDir()
-	mustMkdirAll(t, filepath.Join(dir, "distro"))
-	mustMkdirAll(t, filepath.Join(dir, "services"))
-	mustWriteFile(t, filepath.Join(dir, "distro", "shared-base.pkrvars.hcl"), "")
-	mustWriteFile(t, filepath.Join(dir, "services", "shared-base.pkrvars.hcl"), "")
-
-	if !BaseExists(dir, "shared-base") {
-		t.Error("BaseExists(shared-base) = false, want true when present in both categories")
-	}
-}
-
-func TestBaseExists_ReturnsFalseOnNonexistentPackerDir(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "does-not-exist")
-	if BaseExists(dir, "anything") {
-		t.Error("BaseExists on a nonexistent packerDir = true, want false")
-	}
-}
-
-func TestListBases_SortsAndFiltersSuffix(t *testing.T) {
-	dir := t.TempDir()
-	sub := filepath.Join(dir, "distro")
-	mustMkdirAll(t, sub)
-	mustWriteFile(t, filepath.Join(sub, "ubuntu-24.pkrvars.hcl"), "")
-	mustWriteFile(t, filepath.Join(sub, "fedora-44.pkrvars.hcl"), "")
-	mustWriteFile(t, filepath.Join(sub, "README.md"), "")
-
-	got, err := listBases(dir, "distro")
-	if err != nil {
-		t.Fatalf("listBases: %v", err)
-	}
-	want := []string{"fedora-44", "ubuntu-24"}
-	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
-		t.Errorf("listBases = %v, want %v", got, want)
 	}
 }
 
@@ -256,168 +181,11 @@ func TestClean_SucceedsWithNonexistentCacheDir(t *testing.T) {
 	}
 }
 
-func TestBuild_ReturnsErrorWhenVarFileMissing(t *testing.T) {
-	dir := t.TempDir()
-	mustMkdirAll(t, filepath.Join(dir, "distro"))
-	mustMkdirAll(t, filepath.Join(dir, "services"))
-
+func TestBuildFromSpec_PropagatesMissingFile(t *testing.T) {
 	out := ui.New(discard{}, discard{})
-	err := Build(t.Context(), dir, "no-such-base", nil, out)
-	if err == nil {
-		t.Fatal("Build with missing var file: want error, got nil")
-	}
-	wantPath := filepath.Join(dir, "services", "no-such-base.pkrvars.hcl")
-	if !strings.Contains(err.Error(), "var file not found") || !strings.Contains(err.Error(), wantPath) {
-		t.Errorf("Build error = %q, want it to contain %q and %q", err.Error(), "var file not found", wantPath)
-	}
-}
-
-func TestResolveBaseCategoryDir_PrefersDistroWhenBothCategoriesPresent(t *testing.T) {
-	dir := t.TempDir()
-	mustMkdirAll(t, filepath.Join(dir, "distro"))
-	mustMkdirAll(t, filepath.Join(dir, "services"))
-	mustWriteFile(t, filepath.Join(dir, "distro", "shared-base.pkrvars.hcl"), "")
-	mustWriteFile(t, filepath.Join(dir, "services", "shared-base.pkrvars.hcl"), "")
-
-	if got := resolveBaseCategoryDir(dir, "shared-base"); got != "distro" {
-		t.Errorf("resolveBaseCategoryDir() with base in both = %q, want distro", got)
-	}
-}
-
-func TestResolveBaseCategoryDir_DefaultsToServicesOnNonexistentPackerDir(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "does-not-exist")
-
-	if got := resolveBaseCategoryDir(dir, "any-base"); got != "services" {
-		t.Errorf("resolveBaseCategoryDir() with nonexistent packerDir = %q, want services", got)
-	}
-}
-
-func TestListBases_ListsDistroAndServiceBases(t *testing.T) {
-	dir := t.TempDir()
-	mustMkdirAll(t, filepath.Join(dir, "distro"))
-	mustMkdirAll(t, filepath.Join(dir, "services"))
-	mustWriteFile(t, filepath.Join(dir, "distro", "ubuntu-24.pkrvars.hcl"), "")
-	mustWriteFile(t, filepath.Join(dir, "services", "nginx.pkrvars.hcl"), "")
-
-	distro, err := ListDistroBases(dir)
-	if err != nil {
-		t.Fatalf("ListDistroBases: %v", err)
-	}
-	if len(distro) != 1 || distro[0] != "ubuntu-24" {
-		t.Errorf("ListDistroBases() = %v, want [ubuntu-24]", distro)
-	}
-
-	services, err := ListServiceBases(dir)
-	if err != nil {
-		t.Fatalf("ListServiceBases: %v", err)
-	}
-	if len(services) != 1 || services[0] != "nginx" {
-		t.Errorf("ListServiceBases() = %v, want [nginx]", services)
-	}
-}
-
-func TestGenerateQcow2Checksum_ReturnsNilWhenOutputDirMissing(t *testing.T) {
-	missingDir := filepath.Join(t.TempDir(), "does-not-exist")
-	out := ui.New(discard{}, discard{})
-	if err := generateQcow2Checksum(missingDir, out); err != nil {
-		t.Errorf("generateQcow2Checksum on missing outputDir = %v, want nil", err)
-	}
-}
-
-func TestGenerateQcow2Checksum_WritesNothingWhenOutputDirEmpty(t *testing.T) {
-	dir := t.TempDir()
-	out := ui.New(discard{}, discard{})
-	if err := generateQcow2Checksum(dir, out); err != nil {
-		t.Errorf("generateQcow2Checksum on empty outputDir = %v, want nil", err)
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatalf("ReadDir: %v", err)
-	}
-	if len(entries) != 0 {
-		t.Errorf("generateQcow2Checksum on empty outputDir must not create files, got %v", entries)
-	}
-}
-
-func TestGenerateQcow2Checksum_WritesExactSha256Line(t *testing.T) {
-	dir := t.TempDir()
-	content := "fake-qcow2-image-bytes"
-	mustWriteFile(t, filepath.Join(dir, "image.qcow2"), content)
-
-	out := ui.New(discard{}, discard{})
-	if err := generateQcow2Checksum(dir, out); err != nil {
-		t.Fatalf("generateQcow2Checksum: %v", err)
-	}
-
-	sum := sha256.Sum256([]byte(content))
-	want := hex.EncodeToString(sum[:]) + "  image.qcow2\n"
-
-	got, err := os.ReadFile(filepath.Join(dir, "image.qcow2.sha256"))
-	if err != nil {
-		t.Fatalf("read .sha256: %v", err)
-	}
-	if string(got) != want {
-		t.Errorf("checksum file content = %q, want %q", string(got), want)
-	}
-}
-
-func TestGenerateQcow2Checksum_OnlyChecksumsQcow2AmongOtherFileTypes(t *testing.T) {
-	dir := t.TempDir()
-	mustWriteFile(t, filepath.Join(dir, "notes.txt"), "not an image")
-	mustWriteFile(t, filepath.Join(dir, "build.log"), "log output")
-	mustWriteFile(t, filepath.Join(dir, "image.qcow2"), "the actual image")
-
-	out := ui.New(discard{}, discard{})
-	if err := generateQcow2Checksum(dir, out); err != nil {
-		t.Fatalf("generateQcow2Checksum: %v", err)
-	}
-
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatalf("ReadDir: %v", err)
-	}
-	sumCount := 0
-	for _, e := range entries {
-		if filepath.Ext(e.Name()) == ".sha256" {
-			sumCount++
-		}
-	}
-	if sumCount != 1 {
-		t.Errorf("expected exactly one .sha256 file, got %d among %v", sumCount, entries)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "image.qcow2.sha256")); err != nil {
-		t.Error("image.qcow2.sha256 should exist")
-	}
-}
-
-func TestGenerateQcow2Checksum_ChecksumsAlphabeticallyFirstWhenMultipleQcow2(t *testing.T) {
-	dir := t.TempDir()
-	mustWriteFile(t, filepath.Join(dir, "a-image.qcow2"), "content-a")
-	mustWriteFile(t, filepath.Join(dir, "z-image.qcow2"), "content-z")
-
-	out := ui.New(discard{}, discard{})
-	if err := generateQcow2Checksum(dir, out); err != nil {
-		t.Fatalf("generateQcow2Checksum with two .qcow2 files: %v", err)
-	}
-
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatalf("ReadDir: %v", err)
-	}
-	sumCount := 0
-	for _, e := range entries {
-		if filepath.Ext(e.Name()) == ".sha256" {
-			sumCount++
-		}
-	}
-	if sumCount != 1 {
-		t.Errorf("expected exactly one .sha256 file when two .qcow2 images present, got %d among %v", sumCount, entries)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "a-image.qcow2.sha256")); err != nil {
-		t.Error("expected a-image.qcow2.sha256 (alphabetically first entry from os.ReadDir) to be the one checksummed")
-	}
-	if _, err := os.Stat(filepath.Join(dir, "z-image.qcow2.sha256")); err == nil {
-		t.Error("z-image.qcow2.sha256 should not exist; only the first match should be checksummed")
+	err := BuildFromSpec(t.Context(), t.TempDir(), filepath.Join(t.TempDir(), "missing.yaml"), nil, out)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("BuildFromSpec(missing) = %v, want os.ErrNotExist", err)
 	}
 }
 

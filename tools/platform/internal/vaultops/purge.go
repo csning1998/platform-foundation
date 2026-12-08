@@ -11,7 +11,7 @@ import (
 
 	vaultapi "github.com/hashicorp/vault/api"
 
-	"platform/internal/config"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/config"
 )
 
 // ErrInvalidPurgePrefix guards against an empty prefix matching unrelated Vault mounts and roles.

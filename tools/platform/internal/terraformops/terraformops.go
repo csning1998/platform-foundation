@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"platform/internal/ui"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/ui"
 )
 
 // ReportCleanupStatus reports which of the specified Terraform layers, or of all configured layers, have a directory.

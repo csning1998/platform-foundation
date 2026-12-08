@@ -11,3 +11,15 @@ linters:
     - errcheck
     - ineffassign
     - unused
+    - gocognit
+  settings:
+    gocognit:
+      min-complexity: 15
+  exclusions:
+    rules:
+      - path: internal/config/hostfacts\.go$
+        linters:
+          - gocognit
+      - path: internal/libvirtops/libvirtops\.go$
+        linters:
+          - gocognit

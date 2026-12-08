@@ -1,12 +1,14 @@
 package main
 
 import (
+	"strings"
+
 	"github.com/spf13/cobra"
 
-	"platform/internal/config"
-	"platform/internal/libvirtops"
-	"platform/internal/packerops"
-	"platform/internal/terraformops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/config"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/libvirtops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/packerops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/terraformops"
 )
 
 func (a *app) vaultCmd() *cobra.Command {
@@ -66,21 +68,40 @@ func (a *app) envCmd() *cobra.Command {
 	return cmd
 }
 
+func completePackerBase(_ *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+	if len(args) > 0 {
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
+	bases, err := packerops.ListAllEmbeddedBases()
+	if err != nil {
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
+	var matches []string
+	for _, candidate := range append(bases, "all") {
+		if strings.HasPrefix(candidate, toComplete) {
+			matches = append(matches, candidate)
+		}
+	}
+	return matches, cobra.ShellCompDirectiveNoFileComp
+}
+
 func (a *app) packerCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "packer", Short: "Packer image build management"}
 
 	cmd.AddCommand(&cobra.Command{
-		Use:   "build <base>",
-		Short: "Clean and build one Packer base (or 'all')",
-		Args:  cobra.ExactArgs(1),
+		Use:               "build <base>",
+		Short:             "Clean and build one Packer base (or 'all')",
+		Args:              cobra.ExactArgs(1),
+		ValidArgsFunction: completePackerBase,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.buildPackerImage(cmd.Context(), args[0])
 		},
 	})
 	cmd.AddCommand(&cobra.Command{
-		Use:   "clean <base|all>",
-		Short: "Clean Packer output artifacts and host cache",
-		Args:  cobra.ExactArgs(1),
+		Use:               "clean <base|all>",
+		Short:             "Clean Packer output artifacts and host cache",
+		Args:              cobra.ExactArgs(1),
+		ValidArgsFunction: completePackerBase,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return packerops.Clean(a.packerDir, args[0], getConfiguredPackerBases(a.env), a.packerCache, a.out)
 		},

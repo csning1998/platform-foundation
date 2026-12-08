@@ -1,0 +1,12 @@
+name: base-baremetal-minio
+stage: services
+vnc_port: 5996
+source_image: packer/output/ubuntu-24-updated/ubuntu-24-updated.qcow2
+playbook: ansible/playbooks/provision_base_image.yaml
+common_spec:
+  cpus: 2
+  memory: 4096
+  disk_size: 20480
+os_spec:
+  distro: ubuntu
+  version: "24"
