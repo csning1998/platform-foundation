@@ -485,3 +485,41 @@ func TestBuildPackerImage_UsesEmbeddedSpecWithoutPackerDir(t *testing.T) {
 		t.Fatalf("fake packer was not invoked (err=%v, build err=%v)", statErr, err)
 	}
 }
+
+func installRecordingPacker(t *testing.T) string {
+	t.Helper()
+	binDir := t.TempDir()
+	orderFile := filepath.Join(binDir, "build-order")
+	script := "#!/bin/sh\nset -eu\n" +
+		"if [ \"$1\" = \"build\" ]; then\n" +
+		"  var_file=\"${2#-var-file=}\"\n" +
+		"  sed -n 's/.*\"build_name\": \"\\([^\"]*\\)\".*/\\1/p' \"$var_file\" >> \"" + orderFile + "\"\n" +
+		"fi\n"
+	if err := os.WriteFile(filepath.Join(binDir, "packer"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return orderFile
+}
+
+func TestBuildPackerImage_AllBuildsDistroBeforeServices(t *testing.T) {
+	t.Setenv("VAULT_ADDR", "https://127.0.0.1:18211")
+	orderFile := installRecordingPacker(t)
+
+	a, _ := newOperationsApp(t, "")
+	a.env.Set(config.KeyAllPackerBases, "base-baremetal-etcd ubuntu-24-updated")
+
+	if err := a.buildPackerImage(context.Background(), "all"); err != nil {
+		t.Fatalf("buildPackerImage(all): %v", err)
+	}
+
+	raw, err := os.ReadFile(orderFile)
+	if err != nil {
+		t.Fatalf("read build order: %v", err)
+	}
+	got := strings.Fields(string(raw))
+	want := "ubuntu-24-updated base-baremetal-etcd"
+	if strings.Join(got, " ") != want {
+		t.Fatalf("build order = %q, want %q (distro MUST build before services)", strings.Join(got, " "), want)
+	}
+}

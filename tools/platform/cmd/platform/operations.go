@@ -23,6 +23,7 @@ import (
 	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/terraformops"
 	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/ui"
 	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/vaultops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/pkg/packerfactory"
 )
 
 // sshLogger adapts *ui.Printer to sshops.Logger because external modules cannot import internal UI packages.
@@ -152,12 +153,25 @@ func (a *app) buildPackerImage(ctx context.Context, base string) error {
 	return a.buildNamedPackerTarget(ctx, base, env)
 }
 
+func orderPackerBasesByStage(bases []string) []string {
+	var distro, rest []string
+	for _, b := range bases {
+		spec, err := packerops.LoadEmbeddedSpec(b)
+		if err == nil && spec.Stage == packerfactory.StageDistro {
+			distro = append(distro, b)
+			continue
+		}
+		rest = append(rest, b)
+	}
+	return append(distro, rest...)
+}
+
 func (a *app) buildAllPackerImages(ctx context.Context, env []string) error {
 	bases := getConfiguredPackerBases(a.env)
 	if err := packerops.Clean(a.packerDir, "all", bases, a.packerCache, a.out); err != nil {
 		return err
 	}
-	for _, b := range bases {
+	for _, b := range orderPackerBasesByStage(bases) {
 		if err := packerops.BuildEmbeddedSpec(ctx, a.root, b, env, a.out); err != nil {
 			return err
 		}
