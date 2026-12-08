@@ -16,17 +16,12 @@ const (
 	talosconfigName = "talosconfig"
 )
 
-// Workstation contains the facts of the operator workstation which a cluster session reads.
 type Workstation struct {
-	// TenantsLayerDir is the directory of layer security-vault-downstream-tenants.
 	TenantsLayerDir string
-	// Operator locates the JWT-SVID wrappers of the Terraform operators.
-	Operator operatorops.Config
-	// Getenv reads the Vault Proxy environment and XDG_RUNTIME_DIR.
-	Getenv func(string) string
+	Operator        operatorops.Config
+	Getenv          func(string) string
 }
 
-// Session is the directory of the session files of one target and the node addresses which the API server reported.
 type Session struct {
 	Target   operatorops.OperatorSubject
 	Dir      string
@@ -34,10 +29,8 @@ type Session struct {
 	NodesErr error
 }
 
-// KubeconfigPath returns the path of the kubeconfig of the session.
 func (s Session) KubeconfigPath() string { return filepath.Join(s.Dir, kubeconfigName) }
 
-// OpenSession reads the cluster-config of the target which arg names and writes the files of a new session.
 func (w Workstation) OpenSession(ctx context.Context, arg string) (Session, error) {
 	target, err := ParseTarget(arg)
 	if err != nil {
@@ -54,8 +47,7 @@ func (w Workstation) OpenSession(ctx context.Context, arg string) (Session, erro
 	return w.CreateSession(ctx, target, cred)
 }
 
-// ReadTargetCredential reads the cluster-config of target from the Vault which the coordinates name. The Downstream
-// token remains inside this process, and the session receives the files alone.
+// ReadTargetCredential keeps the Downstream Vault token scoped to this process, exposing only the rendered cluster files to the operator session.
 func (w Workstation) ReadTargetCredential(ctx context.Context, coordinates Coordinates, target operatorops.OperatorSubject) (Credential, error) {
 	op, err := coordinates.ResolveOperator(target)
 	if err != nil {
@@ -68,20 +60,19 @@ func (w Workstation) ReadTargetCredential(ctx context.Context, coordinates Coord
 	return ReadCredential(ctx, client, op.ClusterConfig)
 }
 
-// loginClusterVault returns a client of the Vault which stores the cluster-config of target.
 func (w Workstation) loginClusterVault(ctx context.Context, coordinates Coordinates, target operatorops.OperatorSubject, op Operator) (*vaultapi.Client, error) {
 	if op.ClusterConfig.Vault == "bastion" {
 		return NewBastionClient(w.Getenv)
 	}
-	jwt, err := operatorops.FetchJWT(ctx, operatorops.ResolveWrapperPath(w.Operator, target))
+	jwt, err := operatorops.FetchJWT(ctx, operatorops.ResolveWrapperPath(w.Operator, target),
+		"-spiffeID", operatorops.FormatOperatorSPIFFEPath(w.Operator.OwnerCode, target))
 	if err != nil {
 		return nil, err
 	}
 	return LoginDownstream(ctx, coordinates.Address, coordinates.CACertPath, op, jwt)
 }
 
-// CreateSession writes the kubeconfig and the talosconfig of target into a new session directory, and removes the
-// directory when a write fails. An unreachable API server leaves the talosconfig without endpoints.
+// CreateSession proceeds without node endpoints when the Kubernetes API is unreachable, allowing direct talosctl recovery against the cluster.
 func (w Workstation) CreateSession(ctx context.Context, target operatorops.OperatorSubject, cred Credential) (Session, error) {
 	dir, err := CreateSessionDir(ResolveRuntimeDir(w.Getenv))
 	if err != nil {
@@ -94,7 +85,6 @@ func (w Workstation) CreateSession(ctx context.Context, target operatorops.Opera
 	return session, nil
 }
 
-// writeSessionFiles writes the kubeconfig, resolves the nodes through the kubeconfig, and writes the talosconfig.
 func writeSessionFiles(ctx context.Context, session Session, cred Credential) (Session, error) {
 	_, err := WriteSessionFile(session.Dir, kubeconfigName, cred.Kubeconfig)
 	if err != nil {

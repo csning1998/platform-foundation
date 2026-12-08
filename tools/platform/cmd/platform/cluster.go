@@ -12,21 +12,23 @@ import (
 	"strings"
 
 	"platform/internal/clusterops"
-	"platform/internal/libvirtops"
+	"platform/internal/config"
 	"platform/internal/operatorops"
 	"platform/internal/ui"
 )
 
-// newWorkstation returns the cluster workstation of the repository and of the process environment.
-func (a *app) newWorkstation() clusterops.Workstation {
-	return clusterops.Workstation{
-		TenantsLayerDir: filepath.Join(a.terraform, "layers", "security-vault-downstream-tenants"),
-		Operator:        operatorops.Config{WrapperDir: operatorops.DefaultWrapperDir, OwnerCode: libvirtops.ProjectCode},
-		Getenv:          os.Getenv,
+func (a *app) newWorkstation() (clusterops.Workstation, error) {
+	ownerCode, err := a.currentOwnerCode()
+	if err != nil {
+		return clusterops.Workstation{}, err
 	}
+	return clusterops.Workstation{
+		TenantsLayerDir: filepath.Join(a.terraform, "layers", config.DownstreamVaultTenantsLayer),
+		Operator:        operatorops.Config{WrapperDir: operatorops.DefaultWrapperDir, OwnerCode: ownerCode},
+		Getenv:          os.Getenv,
+	}, nil
 }
 
-// reportSession prints the nodes of session, and warns when the talosconfig lacks endpoints.
 func (a *app) reportSession(session clusterops.Session) {
 	if session.NodesErr != nil {
 		a.out.Print(ui.Warn, "The talosconfig lacks endpoints, pass talosctl --endpoints: "+session.NodesErr.Error())
@@ -35,9 +37,12 @@ func (a *app) reportSession(session clusterops.Session) {
 		cmp.Or(strings.Join(session.Nodes, " "), "unresolved")))
 }
 
-// openClusterShell opens a shell whose KUBECONFIG and TALOSCONFIG point at the session files of the target of arg.
 func (a *app) openClusterShell(ctx context.Context, arg string) error {
-	session, err := a.newWorkstation().OpenSession(ctx, arg)
+	ws, err := a.newWorkstation()
+	if err != nil {
+		return err
+	}
+	session, err := ws.OpenSession(ctx, arg)
 	if err != nil {
 		return err
 	}
@@ -47,9 +52,11 @@ func (a *app) openClusterShell(ctx context.Context, arg string) error {
 	return clusterops.RunSession(ctx, session.Dir, env, a.runClusterShell)
 }
 
-// reportClusterStatus prints the nodes and the pods of the target of arg, or of every target for all.
 func (a *app) reportClusterStatus(ctx context.Context, arg string) error {
-	ws := a.newWorkstation()
+	ws, err := a.newWorkstation()
+	if err != nil {
+		return err
+	}
 	coordinates, err := clusterops.ReadCoordinates(ctx, ws.TenantsLayerDir)
 	if err != nil {
 		return err
@@ -74,7 +81,6 @@ func (a *app) reportClusterStatus(ctx context.Context, arg string) error {
 	return nil
 }
 
-// printClusterStatus prints the nodes and the pods of target through temporary session files.
 func (a *app) printClusterStatus(ctx context.Context, ws clusterops.Workstation, coordinates clusterops.Coordinates, target operatorops.OperatorSubject) error {
 	a.out.PrintDivider("=")
 	a.out.Print(ui.Step, fmt.Sprintf("Cluster %s/%s", target.Service, target.Component))
@@ -100,8 +106,7 @@ func (a *app) printClusterStatus(ctx context.Context, ws clusterops.Workstation,
 	})
 }
 
-// runClusterShell runs $SHELL with env and reports the exit status of the shell as information.
-// A caught SIGINT keeps platform alive for the removal of the session files, while exec resets the SIGINT disposition inside the shell.
+// Intercepting SIGINT keeps the parent process alive to remove temporary session files after the child shell exits.
 func (a *app) runClusterShell(ctx context.Context, env []string) error {
 	interrupts := make(chan os.Signal, 1)
 	signal.Notify(interrupts, os.Interrupt)

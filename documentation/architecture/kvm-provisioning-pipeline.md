@@ -372,7 +372,7 @@ Location: `terraform/layers/platform-spire-parent`.
 
 ### Item A. Remote State and Authentication Configuration
 
-1. The `data.tf` file MUST declare `terraform_remote_state` data sources named `foundation_libvirt_resources` and `foundation_vault_bastion`, and every layer SHALL read the outputs through `local.state.<layer directory name with underscores>`. The file SHALL declare a `vault_generic_secret.guest_vm` data source reading `secret/platform-foundation/guest_vm`.
+1. The `data.tf` file MUST declare `terraform_remote_state` data sources named `foundation_libvirt_resources` and `foundation_vault_bastion`, and every layer SHALL read the outputs through `local.state.<layer directory name with underscores>`. The file SHALL declare a `vault_generic_secret.guest_vm` data source reading `secret/platform-foundation/packer/guest-image`.
 2. The `providers.tf` file MUST authenticate the default `vault` provider via `auth/approle/login` using the `platform-foundation` tenant AppRole, read from the objects `bastion_vault_tenant` and `bastion_vault_tenant_credential` that `foundation-vault-bastion` exports.
 
 ### Item B. Context and Middleware Invocation

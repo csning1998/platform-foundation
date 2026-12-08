@@ -21,20 +21,19 @@ import (
 	"time"
 
 	"platform/internal/clusterops"
+	"platform/internal/operatorops"
 )
 
-// bastionOperator returns one entry of output downstream_vault_operators whose leaf resides on the Bastion Vault.
 func bastionOperator(service, component string) map[string]any {
 	return map[string]any{
 		"auth_mount": "spire-parent-jwt-svid-provider",
-		"role_name":  "example-platform-terraform-operator-" + service + "-" + component,
+		"role_name":  "example-owner-terraform-operator-" + service + "-" + component,
 		"cluster_config": map[string]any{
-			"vault": "bastion", "kv_mount": "secret", "kv_path": "example-platform/" + service + "/" + component + "/cluster-config",
+			"vault": "bastion", "kv_mount": "secret", "kv_path": "example-owner/" + service + "/" + component + "/cluster-config",
 		},
 	}
 }
 
-// writeFakeBin writes an executable script below dir.
 func writeFakeBin(t *testing.T, dir, name, body string) {
 	t.Helper()
 	err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body+"\n"), 0o700)
@@ -43,7 +42,6 @@ func writeFakeBin(t *testing.T, dir, name, body string) {
 	}
 }
 
-// writeClientCertificate writes a self-signed client certificate and its key below dir, and returns both paths.
 func writeClientCertificate(t *testing.T, dir string) (certFile, keyFile string) {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -52,7 +50,7 @@ func writeClientCertificate(t *testing.T, dir string) (certFile, keyFile string)
 	}
 	template := &x509.Certificate{
 		SerialNumber: big.NewInt(1),
-		Subject:      pkix.Name{CommonName: "operator-platform-foundation"},
+		Subject:      pkix.Name{CommonName: "operator-example-owner"},
 		NotBefore:    time.Now().Add(-time.Hour),
 		NotAfter:     time.Now().Add(time.Hour),
 		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
@@ -80,8 +78,6 @@ func writeClientCertificate(t *testing.T, dir string) (certFile, keyFile string)
 
 const testStateBase = "https://gitlab.example/api/v4/projects/7/terraform/state"
 
-// newClusterEnvironment starts a Bastion Vault double which stores the leaf of vault-downstream/frontend alone, and
-// points terraform, kubectl, the Vault Proxy environment, and XDG_RUNTIME_DIR of the process at test doubles.
 func newClusterEnvironment(t *testing.T) string {
 	t.Helper()
 	leaf := map[string]any{
@@ -91,7 +87,7 @@ func newClusterEnvironment(t *testing.T) string {
 		"talos_client_key_b64":         "a2V5",
 	}
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/v1/secret/data/example-platform/vault-downstream/frontend/cluster-config" || r.Header.Get("X-Vault-Token") != "s.tenant" {
+		if r.URL.Path != "/v1/secret/data/example-owner/vault-downstream/frontend/cluster-config" || r.Header.Get("X-Vault-Token") != "s.tenant" {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
@@ -195,7 +191,6 @@ func TestReportClusterStatus_RejectsInvalidTarget(t *testing.T) {
 	}
 }
 
-// TestOpenClusterShell_PassesSessionEnvironment covers the exit status of the last command in the shell, which says nothing about the session.
 func TestOpenClusterShell_PassesSessionEnvironment(t *testing.T) {
 	runtime := newClusterEnvironment(t)
 	dump := filepath.Join(t.TempDir(), "kubeconfig-of-shell")
@@ -224,5 +219,28 @@ func TestOpenClusterShell_RejectsInvalidTarget(t *testing.T) {
 	err := a.openClusterShell(context.Background(), "keycloak")
 	if !errors.Is(err, clusterops.ErrInvalidTarget) {
 		t.Errorf("openClusterShell error = %v, want ErrInvalidTarget", err)
+	}
+}
+
+func TestClusterOperations_RejectsInvalidOwnerUser(t *testing.T) {
+	cases := []struct {
+		name string
+		run  func(*app) error
+	}{
+		{"reportClusterStatus", func(a *app) error { return a.reportClusterStatus(context.Background(), "vault-downstream/frontend") }},
+		{"openClusterShell", func(a *app) error { return a.openClusterShell(context.Background(), "vault-downstream/frontend") }},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			newClusterEnvironment(t)
+			t.Setenv("SHELL", "/bin/true")
+			a, _ := newOperationsApp(t, "")
+			a.resolveOwnerCode = func() (string, error) {
+				return operatorops.ResolveOwnerFromUser("gitlab_runner")
+			}
+			if err := c.run(a); !errors.Is(err, operatorops.ErrInvalidOwnerUser) {
+				t.Fatalf("%s error = %v, want ErrInvalidOwnerUser", c.name, err)
+			}
+		})
 	}
 }

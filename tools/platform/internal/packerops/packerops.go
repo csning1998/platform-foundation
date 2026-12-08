@@ -1,4 +1,3 @@
-// Package packerops provides Packer artifact cleanup and image build execution.
 package packerops
 
 import (
@@ -20,17 +19,13 @@ import (
 	"platform/internal/ui"
 )
 
-// guestCredentialPath is the KV v2 path, under mount secret, of the guest VM credentials of this repository.
-var guestCredentialPath = config.ProjectCode + "/guest_vm"
+var guestCredentialPath = config.ProjectCode + "/packer/guest-image"
 
-// guestCredentialFields lists the fields of the guest VM credentials, each equal to the Packer variable name.
 var guestCredentialFields = []string{"ssh_username", "ssh_password", "ssh_password_hash", "ssh_public_key_path"}
 
-// ErrGuestCredentialMissing reports a guest VM credential leaf without a field which the templates read.
 var ErrGuestCredentialMissing = errors.New("packerops: the guest VM credentials lack a field")
 
-// ReadGuestCredentialEnv reads the guest VM credentials through client and returns one PKR_VAR_ entry per field.
-// An error names a field and never a value.
+// ReadGuestCredentialEnv omits credential values from returned errors, preventing guest SSH secrets from leaking into logs.
 func ReadGuestCredentialEnv(ctx context.Context, client *vaultapi.Client) ([]string, error) {
 	secret, err := client.KVv2("secret").Get(ctx, guestCredentialPath)
 	if err != nil {
@@ -47,7 +42,6 @@ func ReadGuestCredentialEnv(ctx context.Context, client *vaultapi.Client) ([]str
 	return env, nil
 }
 
-// Clean removes output directories for specified targets and cleans non-ISO files from the host cache.
 func Clean(packerDir, target string, allBases []string, cacheDir string, out *ui.Printer) error {
 	out.Print(ui.Step, "Cleaning Packer artifacts...")
 
@@ -105,14 +99,12 @@ func resolveBaseCategoryDir(packerDir, base string) string {
 	return "services"
 }
 
-// BaseExists reports whether base has a var file in either the distro or services category.
 func BaseExists(packerDir, base string) bool {
 	sub := resolveBaseCategoryDir(packerDir, base)
 	_, err := os.Stat(filepath.Join(packerDir, sub, base+".pkrvars.hcl"))
 	return err == nil
 }
 
-// Build initializes and executes a Packer build for the specified base, generating a SHA-256 checksum upon completion.
 func Build(ctx context.Context, packerDir, base string, env []string, out *ui.Printer) error {
 	sub := resolveBaseCategoryDir(packerDir, base)
 	varFile := filepath.Join(packerDir, sub, base+".pkrvars.hcl")
@@ -189,10 +181,8 @@ func generateQcow2Checksum(outputDir string, out *ui.Printer) error {
 	return nil
 }
 
-// ListDistroBases returns all discovered Packer base configuration names in the distro directory.
 func ListDistroBases(packerDir string) ([]string, error) { return listBases(packerDir, "distro") }
 
-// ListServiceBases returns all discovered Packer base configuration names in the services directory.
 func ListServiceBases(packerDir string) ([]string, error) { return listBases(packerDir, "services") }
 
 func listBases(packerDir, sub string) ([]string, error) {

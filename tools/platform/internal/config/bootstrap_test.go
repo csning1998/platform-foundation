@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"testing"
 
 	"platform/internal/ui"
@@ -116,7 +115,6 @@ func TestBootstrapEnv_SecondRunPreservesCustomStrategyAndKeys(t *testing.T) {
 	if got := e.Get(KeyLibvirtGID); got != strconv.Itoa(facts.LibvirtGID) {
 		t.Errorf("LIBVIRT_GID = %q, want %q (must be refreshed)", got, strconv.Itoa(facts.LibvirtGID))
 	}
-	// Container strategy forces PKR_VAR_NET_BRIDGE to empty regardless of host bridge state.
 	if got := e.Get(KeyPKRVarNetBridge); got != "" {
 		t.Errorf("PKR_VAR_NET_BRIDGE = %q, want empty under container strategy", got)
 	}
@@ -131,8 +129,6 @@ func TestBootstrapEnv_BackfillsMissingStrategyOnExistingFile(t *testing.T) {
 	terraformDir := filepath.Join(root, "terraform")
 	envPath := filepath.Join(root, ".env")
 
-	// An existing file with ENVIRONMENT_STRATEGY absent entirely still takes the
-	// "else" branch (os.Stat succeeds), exercising the empty-strategy backfill.
 	mustWriteFile(t, envPath, "SOME_OTHER_KEY=\"value\"\n")
 
 	out := ui.New(io.Discard, io.Discard)
@@ -155,13 +151,9 @@ func TestBootstrapEnv_LeavesUpstreamDefaultsOutOfEnv(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BootstrapEnv: %v", err)
 	}
-	for _, key := range []string{KeyBastionVaultAddr, KeyBastionVaultCACert} {
+	for _, key := range []string{"BASTION_VAULT_ADDR", "BASTION_VAULT_CACERT"} {
 		if v, ok := e.values[key]; ok {
 			t.Errorf("BootstrapEnv wrote %s = %q, want the key absent", key, v)
 		}
-	}
-	want := strings.Replace(DefaultBastionVaultCACert, "${PROJECT_ROOT}", root, 1)
-	if got := e.GetExpandedOrDefault(KeyBastionVaultCACert, DefaultBastionVaultCACert); got != want {
-		t.Errorf("default BASTION_VAULT_CACERT = %q, want %q", got, want)
 	}
 }

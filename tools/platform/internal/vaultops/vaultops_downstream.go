@@ -19,26 +19,19 @@ import (
 	"platform/internal/ui"
 )
 
-// DownstreamLayer names the layer which renders the inventory and the unseal variables of the Downstream Vault.
-const DownstreamLayer = "platform-vault-downstream-frontend"
-
 var (
-	// ErrProxyEnvironmentMissing reports a shell without the environment of the platform-foundation Vault Proxy.
-	ErrProxyEnvironmentMissing = errors.New("vaultops: VAULT_ADDR, VAULT_CACERT, VAULT_TOKEN, VAULT_CLIENT_CERT, or VAULT_CLIENT_KEY is empty, allow the .envrc with direnv allow or run eval \"$(vault-proxy-env " + config.VaultProxyIdentity + ")\"")
-	// ErrDownstreamInventoryMissing reports a Downstream Vault without the inventory of the VM runtime.
-	ErrDownstreamInventoryMissing = errors.New("vaultops: the Downstream Vault has no VM runtime inventory, apply " + DownstreamLayer + " first, and the Talos runtime unseals through transit without this command")
+	ErrProxyEnvironmentMissing    = errors.New("vaultops: VAULT_ADDR, VAULT_CACERT, VAULT_TOKEN, VAULT_CLIENT_CERT, or VAULT_CLIENT_KEY is empty, allow the .envrc with direnv allow or run eval \"$(vault-proxy-env " + config.VaultProxyIdentity + ")\"")
+	ErrDownstreamInventoryMissing = errors.New("vaultops: the Downstream Vault has no VM runtime inventory, apply " + config.DownstreamVaultLayer + " first, and the Talos runtime unseals through transit without this command")
 )
 
-// proxyEnvironmentKeys lists the variables which the ambient login of utils_vault_operator_login and group_vars read.
+// proxyEnvironmentKeys matches the ambient Vault Proxy variables required by Ansible utils_vault_operator_login and group_vars.
 var proxyEnvironmentKeys = []string{"VAULT_ADDR", "VAULT_CACERT", "VAULT_TOKEN", "VAULT_CLIENT_CERT", "VAULT_CLIENT_KEY"}
 
-// DownstreamInventory is the inventory and the unseal variables file which the Downstream layer rendered.
 type DownstreamInventory struct {
 	Inventory  string
 	UnsealVars string
 }
 
-// genericClusterOutput is the subset of the generic_cluster output of the Downstream layer which the unseal reads.
 type genericClusterOutput struct {
 	Enabled        bool   `json:"enabled"`
 	InventoryPath  string `json:"ansible_inventory_path"`
@@ -46,10 +39,9 @@ type genericClusterOutput struct {
 }
 
 func (p Paths) resolveDownstreamLayerDir() string {
-	return filepath.Join(p.TerraformDir, "layers", DownstreamLayer)
+	return filepath.Join(p.TerraformDir, "layers", config.DownstreamVaultLayer)
 }
 
-// ReadDownstreamInventory runs terraform output -json generic_cluster in layerDir and decodes the result.
 func ReadDownstreamInventory(ctx context.Context, layerDir string) (DownstreamInventory, error) {
 	backendEnv, err := terraformops.BuildLayerBackendEnv(os.Getenv(terraformops.StateBaseEnvKey), layerDir)
 	if err != nil {
@@ -66,7 +58,6 @@ func ReadDownstreamInventory(ctx context.Context, layerDir string) (DownstreamIn
 	return DecodeDownstreamInventory(stdout.Bytes())
 }
 
-// DecodeDownstreamInventory returns the inventory and the unseal variables file which the generic_cluster output names.
 func DecodeDownstreamInventory(data []byte) (DownstreamInventory, error) {
 	var out genericClusterOutput
 	if err := json.Unmarshal(data, &out); err != nil {
@@ -84,8 +75,6 @@ func DecodeDownstreamInventory(data []byte) (DownstreamInventory, error) {
 	return inv, nil
 }
 
-// UnsealDownstream runs the vault-unseal tag of playbook_platform.yaml against the Downstream Vault nodes,
-// which read the unseal keys from the Bastion Vault through the platform-foundation Vault Proxy.
 func UnsealDownstream(ctx context.Context, p Paths, getenv func(string) string, out *ui.Printer) error {
 	for _, key := range proxyEnvironmentKeys {
 		if getenv(key) == "" {

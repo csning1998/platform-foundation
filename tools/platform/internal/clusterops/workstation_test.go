@@ -13,9 +13,8 @@ import (
 	"platform/internal/operatorops"
 )
 
-const keycloakWrapper = "spire-fetch-example-platform-terraform-operator-keycloak-frontend"
+const keycloakWrapper = "spire-fetch-example-owner"
 
-// workstationFixture is a workstation whose terraform, kubectl, JWT-SVID wrapper, and Vault are test doubles.
 type workstationFixture struct {
 	ws      Workstation
 	vault   *vaultFixture
@@ -23,18 +22,16 @@ type workstationFixture struct {
 	env     map[string]string
 }
 
-// operatorEntry returns one entry of output downstream_vault_operators.
 func operatorEntry(service, component, vault string) map[string]any {
 	return map[string]any{
 		"auth_mount": "spire-parent-jwt-svid-provider",
-		"role_name":  "example-platform-terraform-operator-" + service + "-" + component,
+		"role_name":  "example-owner-terraform-operator-" + service + "-" + component,
 		"cluster_config": map[string]any{
-			"vault": vault, "kv_mount": "secret", "kv_path": "example-platform/" + service + "/" + component + "/cluster-config",
+			"vault": vault, "kv_mount": "secret", "kv_path": "example-owner/" + service + "/" + component + "/cluster-config",
 		},
 	}
 }
 
-// writeTenantsOutput writes the output of terraform output -json which points at the Vault double.
 func writeTenantsOutput(t *testing.T, address, caFile string) string {
 	t.Helper()
 	outputs := map[string]any{
@@ -62,19 +59,19 @@ func newWorkstationFixture(t *testing.T, kubectlBody string) *workstationFixture
 	t.Helper()
 	f := &workstationFixture{
 		vault: newVaultFixture(t, map[string]map[string]any{
-			"example-platform/keycloak/frontend/cluster-config":         clusterConfigSecret(),
-			"example-platform/vault-downstream/frontend/cluster-config": clusterConfigSecret(),
+			"example-owner/keycloak/frontend/cluster-config":         clusterConfigSecret(),
+			"example-owner/vault-downstream/frontend/cluster-config": clusterConfigSecret(),
 		}),
 		runtime: t.TempDir(),
 	}
 	bin, wrappers := t.TempDir(), t.TempDir()
 	writeExecutable(t, bin, "terraform", `cat "`+writeTenantsOutput(t, f.vault.server.URL, f.vault.caFile)+`"`)
 	writeExecutable(t, bin, "kubectl", kubectlBody)
-	writeExecutable(t, wrappers, keycloakWrapper, `printf '{"jwt":"eyJ.keycloak.sig"}'`)
+	writeExecutable(t, wrappers, keycloakWrapper, `[ "$1" = "-spiffeID" ] && [ "$2" = "/example-owner/terraform-operator/keycloak/frontend" ] || exit 1; printf '{"jwt":"eyJ.keycloak.sig"}'`)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("GITLAB_TERRAFORM_STATE_BASE", testStateBase)
 
-	certFile, keyFile := writeClientCertificate(t, "operator-platform-foundation")
+	certFile, keyFile := writeClientCertificate(t, "operator-example-owner")
 	f.env = map[string]string{
 		"XDG_RUNTIME_DIR":   f.runtime,
 		"VAULT_ADDR":        f.vault.server.URL,
@@ -84,8 +81,8 @@ func newWorkstationFixture(t *testing.T, kubectlBody string) *workstationFixture
 		"VAULT_CLIENT_KEY":  keyFile,
 	}
 	f.ws = Workstation{
-		TenantsLayerDir: "/repo/terraform/layers/security-vault-downstream-tenants",
-		Operator:        operatorops.Config{WrapperDir: wrappers, OwnerCode: "example-platform"},
+		TenantsLayerDir: "/example-repo/terraform/layers/security-vault-downstream-tenants",
+		Operator:        operatorops.Config{WrapperDir: wrappers, OwnerCode: "example-owner"},
 		Getenv:          func(key string) string { return f.env[key] },
 	}
 	return f
@@ -93,7 +90,6 @@ func newWorkstationFixture(t *testing.T, kubectlBody string) *workstationFixture
 
 const reportNodes = `printf '172.16.130.200 '`
 
-// assertRuntimeEmpty fails when a session directory remains below the runtime directory.
 func (f *workstationFixture) assertRuntimeEmpty(t *testing.T) {
 	t.Helper()
 	entries, err := os.ReadDir(f.runtime)
@@ -115,10 +111,10 @@ func TestOpenSession_AuthenticatesOnDownstreamVault(t *testing.T) {
 	assertFileContains(t, session.KubeconfigPath(), "kind: Config")
 	assertFileContains(t, filepath.Join(session.Dir, "talosconfig"), "endpoints: [172.16.130.200]")
 
-	// The login request omits a token. The tenant token of the Bastion Vault therefore never reaches the Downstream Vault.
+	// Verifies the Downstream Vault login request omits the X-Vault-Token header, preventing Bastion tenant tokens from leaking across Vault boundaries.
 	for _, want := range []string{
 		"PUT /v1/auth/spire-parent-jwt-svid-provider/login token=",
-		"GET /v1/secret/data/example-platform/keycloak/frontend/cluster-config token=s.downstream",
+		"GET /v1/secret/data/example-owner/keycloak/frontend/cluster-config token=s.downstream",
 	} {
 		if !slices.Contains(f.vault.recorded(), want) {
 			t.Errorf("requests = %q, want %q", f.vault.recorded(), want)
@@ -133,7 +129,7 @@ func TestOpenSession_AuthenticatesOnBastionVault(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenSession: %v", err)
 	}
-	want := []string{"GET /v1/secret/data/example-platform/vault-downstream/frontend/cluster-config token=s.tenant"}
+	want := []string{"GET /v1/secret/data/example-owner/vault-downstream/frontend/cluster-config token=s.tenant"}
 	if !slices.Equal(f.vault.recorded(), want) {
 		t.Errorf("requests = %q, want %q alone", f.vault.recorded(), want)
 	}
@@ -183,8 +179,8 @@ func TestOpenSession_FailsWithoutSessionFiles(t *testing.T) {
 	}
 }
 
-// TestCreateSession_RemovesDirectoryOnWriteFailure covers a talosconfig which already exists in the session directory.
 func TestCreateSession_RemovesDirectoryOnWriteFailure(t *testing.T) {
+	// Pre-creating talosconfig inside the kubectl stub forces an O_EXCL write failure after kubeconfig succeeds, exercising partial-write cleanup.
 	f := newWorkstationFixture(t, `touch "$(dirname "$2")/talosconfig"; printf '10.0.0.1 '`)
 
 	_, err := f.ws.CreateSession(context.Background(), operatorops.OperatorSubject{Service: "keycloak", Component: "frontend"},

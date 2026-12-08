@@ -1,5 +1,3 @@
-// Package operatorops prepares the terraform invocation of a layer, which receives the JWT-SVID of the Terraform operator
-// of its component when the Vault provider of the layer logs in with one.
 package operatorops
 
 import (
@@ -10,7 +8,9 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -20,51 +20,41 @@ import (
 	"github.com/zclconf/go-cty/cty"
 )
 
-// DefaultWrapperDir is the directory where the play of provision-spire-parent installs the JWT-SVID wrappers.
 const DefaultWrapperDir = "/usr/local/bin"
 
-// JWTEnvKey is the variable which the Vault provider reads for block auth_login_jwt.
 const JWTEnvKey = "TERRAFORM_VAULT_AUTH_JWT"
 
-// SubjectLocal is the local which a layer of JWT-SVID login declares in place of a name parse of the layer.
 const SubjectLocal = "terraform_operator_subject"
 
 var (
-	// ErrInvalidOperatorSubject reports a terraform_operator_subject other than one literal of service and component.
 	ErrInvalidOperatorSubject = errors.New("operatorops: terraform_operator_subject MUST be one object literal of string literals service and component")
-	// ErrWrapperMissing reports an absent or non-executable JWT-SVID wrapper.
-	ErrWrapperMissing = errors.New("operatorops: JWT-SVID wrapper is missing, apply provision-spire-parent first")
-	// ErrJWTMissing reports a wrapper output without a non-empty jwt field.
-	ErrJWTMissing = errors.New("operatorops: wrapper output lacks a jwt field")
+	ErrWrapperMissing         = errors.New("operatorops: JWT-SVID wrapper is missing, apply provision-spire-parent first")
+	ErrJWTMissing             = errors.New("operatorops: wrapper output lacks a jwt field")
+	ErrInvalidOwnerUser       = errors.New("operatorops: unix username cannot derive a valid owner code")
 )
 
-// OperatorSubject is the catalog service and component of a local Terraform operator.
 type OperatorSubject struct {
 	Service   string
 	Component string
 }
 
-// Config contains the wrapper directory and the owner code which the wrapper names include.
 type Config struct {
 	WrapperDir string
 	OwnerCode  string
 }
 
-// Invocation is the program, the argument vector, and the environment which replace the current process.
 type Invocation struct {
 	Path string
 	Args []string
 	Env  []string
 }
 
-// subjectDeclaration is one terraform_operator_subject attribute and the file which declares it.
 type subjectDeclaration struct {
 	file string
 	expr hclsyntax.Expression
 }
 
-// ReadOperatorSubject returns the terraform_operator_subject of the layer at layerDir, and false when the layer
-// declares none. The parse remains static because an evaluation would need the remote state of the layer.
+// ReadOperatorSubject parses terraform_operator_subject statically because dynamic HCL evaluation requires initialized remote state.
 func ReadOperatorSubject(layerDir string) (OperatorSubject, bool, error) {
 	files, err := filepath.Glob(filepath.Join(layerDir, "*.tf"))
 	if err != nil {
@@ -95,7 +85,6 @@ func ReadOperatorSubject(layerDir string) (OperatorSubject, bool, error) {
 	}
 }
 
-// findSubjectDeclarations returns every terraform_operator_subject which a locals block of file declares.
 func findSubjectDeclarations(parser *hclparse.Parser, file string) ([]subjectDeclaration, error) {
 	parsed, diags := parser.ParseHCLFile(file)
 	if diags.HasErrors() {
@@ -115,7 +104,6 @@ func findSubjectDeclarations(parser *hclparse.Parser, file string) ([]subjectDec
 	return declarations, nil
 }
 
-// decodeOperatorSubject returns the subject of expr, which MUST be an object of exactly two non-empty string literals.
 func decodeOperatorSubject(expr hclsyntax.Expression) (OperatorSubject, error) {
 	object, ok := expr.(*hclsyntax.ObjectConsExpr)
 	if !ok {
@@ -124,7 +112,7 @@ func decodeOperatorSubject(expr hclsyntax.Expression) (OperatorSubject, error) {
 	fields := map[string]string{}
 	for _, item := range object.Items {
 		key := hcl.ExprAsKeyword(item.KeyExpr)
-		// A nil evaluation context rejects every reference and function call, which admits literals alone.
+		// Passing a nil evaluation context rejects variable references and function calls, restricting values to literals.
 		value, diags := item.ValueExpr.Value(nil)
 		if diags.HasErrors() || value.Type() != cty.String || value.IsNull() || value.AsString() == "" {
 			return OperatorSubject{}, fmt.Errorf("field %q is not a non-empty string literal", key)
@@ -142,23 +130,47 @@ func decodeOperatorSubject(expr hclsyntax.Expression) (OperatorSubject, error) {
 	return OperatorSubject{Service: service, Component: component}, nil
 }
 
-// ResolveWrapperPath returns the path of the JWT-SVID wrapper of subject below cfg.WrapperDir. The name follows the
-// identity string of the operator, which provision-spire-parent composes from the same fields.
-func ResolveWrapperPath(cfg Config, subject OperatorSubject) string {
-	return filepath.Join(cfg.WrapperDir,
-		"spire-fetch-"+cfg.OwnerCode+"-terraform-operator-"+subject.Service+"-"+subject.Component)
+var ownerCodeRe = regexp.MustCompile("^[a-z0-9]+(-[a-z0-9]+)*$")
+
+func ResolveOwnerFromUser(username string) (string, error) {
+	owner := username
+	switch {
+	case strings.HasPrefix(owner, "operator-"):
+		owner = strings.TrimPrefix(owner, "operator-")
+	case strings.HasPrefix(owner, "op-"):
+		owner = strings.TrimPrefix(owner, "op-")
+	}
+	if !ownerCodeRe.MatchString(owner) {
+		return "", fmt.Errorf("%w: %q", ErrInvalidOwnerUser, username)
+	}
+	return owner, nil
 }
 
-// FetchJWT runs the wrapper at wrapperPath and returns the jwt field of its JSON output.
-// An error contains the stderr of the wrapper alone because the stdout MAY contain a token.
-func FetchJWT(ctx context.Context, wrapperPath string) (string, error) {
+func CurrentOwnerCode() (string, error) {
+	u, err := user.Current()
+	if err != nil {
+		return "", fmt.Errorf("operatorops: lookup current unix user: %w", err)
+	}
+	return ResolveOwnerFromUser(u.Username)
+}
+
+func FormatOperatorSPIFFEPath(ownerCode string, subject OperatorSubject) string {
+	return "/" + ownerCode + "/terraform-operator/" + subject.Service + "/" + subject.Component
+}
+
+func ResolveWrapperPath(cfg Config, _ OperatorSubject) string {
+	return filepath.Join(cfg.WrapperDir, "spire-fetch-"+cfg.OwnerCode)
+}
+
+// FetchJWT excludes wrapper stdout from returned errors, preventing raw JWT-SVID tokens from leaking into logs on parse failures.
+func FetchJWT(ctx context.Context, wrapperPath string, args ...string) (string, error) {
 	info, err := os.Stat(wrapperPath)
 	if err != nil || info.IsDir() || info.Mode().Perm()&0o111 == 0 {
 		return "", fmt.Errorf("%w: %s", ErrWrapperMissing, wrapperPath)
 	}
 
 	var stdout, stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, wrapperPath)
+	cmd := exec.CommandContext(ctx, wrapperPath, args...)
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err = cmd.Run()
 	if err != nil {
@@ -181,20 +193,17 @@ func FetchJWT(ctx context.Context, wrapperPath string) (string, error) {
 	return *output.JWT, nil
 }
 
-// BuildTerraformEnv returns base with JWTEnvKey set to jwt.
 func BuildTerraformEnv(base []string, jwt string) []string {
 	return append(removeJWTEnv(base), JWTEnvKey+"="+jwt)
 }
 
-// removeJWTEnv returns a copy of base without JWTEnvKey.
 func removeJWTEnv(base []string) []string {
 	return slices.DeleteFunc(slices.Clone(base), func(kv string) bool {
 		return strings.HasPrefix(kv, JWTEnvKey+"=")
 	})
 }
 
-// PrepareTerraform returns the terraform invocation of the layer at layerDir, with the JWT-SVID of its operator
-// when the layer logs in with one. Resolution of terraform precedes the wrapper run, hence a JWT-SVID never reaches an unstartable run.
+// PrepareTerraform resolves the terraform executable prior to fetching a JWT-SVID, preventing credential issuance when terraform is absent from PATH.
 func PrepareTerraform(ctx context.Context, cfg Config, layerDir string, args, environ []string) (Invocation, error) {
 	terraform, err := exec.LookPath("terraform")
 	if err != nil {
@@ -213,7 +222,7 @@ func PrepareTerraform(ctx context.Context, cfg Config, layerDir string, args, en
 	if !found {
 		return inv, nil
 	}
-	jwt, err := FetchJWT(ctx, ResolveWrapperPath(cfg, subject))
+	jwt, err := FetchJWT(ctx, ResolveWrapperPath(cfg, subject), "-spiffeID", FormatOperatorSPIFFEPath(cfg.OwnerCode, subject))
 	if err != nil {
 		return Invocation{}, err
 	}

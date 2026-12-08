@@ -930,7 +930,7 @@ packer/
 
 為了符合資安規範，設定流程中的 Guest OS 資訊（如帳號、密碼與 SSH 公鑰）會收斂到 HashiCorp Vault 進行動態存取。其中
 
-1. `platform` CLI 經 Vault Proxy 讀取 `secret/platform-foundation/guest_vm`，並把每個欄位以 `PKR_VAR_<欄位>` 環境變數傳給 Packer。範本本身不呼叫 `vault()`，原因是 Packer 1.16.1 以 Go 1.26 建置，無法驗證 Vault Proxy 的 ML-DSA-87 憑證鏈。
+1. `platform` CLI 經 Vault Proxy 讀取 `secret/platform-foundation/packer/guest-image`，並把每個欄位以 `PKR_VAR_<欄位>` 環境變數傳給 Packer。範本本身不呼叫 `vault()`，原因是 Packer 1.16.1 以 Go 1.26 建置，無法驗證 Vault Proxy 的 ML-DSA-87 憑證鏈。
 
     ```hcl
     locals {

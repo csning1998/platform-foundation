@@ -161,28 +161,30 @@ func TestResolveProjectRoot_FailsWithoutGitDirectory(t *testing.T) {
 }
 
 func TestResolveBastionVaultAddr_PrioritizesInjectedAddress(t *testing.T) {
-	env := loadTestEnv(t, `BASTION_VAULT_ADDR="https://from-env:8200"`+"\n")
-	a := &app{bastionVaultAddr: "https://from-injection:8200", env: env}
+	t.Setenv("VAULT_ADDR", "https://from-proxy:8211")
+	a := &app{bastionVaultAddr: "https://from-injection:8200"}
 
 	if got := a.resolveBastionVaultAddr(); got != "https://from-injection:8200" {
 		t.Errorf("resolveBastionVaultAddr() = %q, want https://from-injection:8200", got)
 	}
 }
 
-func TestResolveBastionVaultAddr_FallsBackToEnvironmentVariable(t *testing.T) {
-	env := loadTestEnv(t, `BASTION_VAULT_ADDR="https://staging-bastion:8200"`+"\n")
+func TestResolveBastionVaultAddr_ReadsProxyVaultAddr(t *testing.T) {
+	t.Setenv("VAULT_ADDR", "https://127.0.0.1:8211")
+	env := loadTestEnv(t, `BASTION_VAULT_ADDR="https://legacy-env:8200"`+"\n")
 	a := &app{env: env}
 
-	if got := a.resolveBastionVaultAddr(); got != "https://staging-bastion:8200" {
-		t.Errorf("resolveBastionVaultAddr() = %q, want https://staging-bastion:8200", got)
+	if got := a.resolveBastionVaultAddr(); got != "https://127.0.0.1:8211" {
+		t.Errorf("resolveBastionVaultAddr() = %q, want https://127.0.0.1:8211", got)
 	}
 }
 
-func TestResolveBastionVaultAddr_FallsBackToUpstreamDefaultWhenUnset(t *testing.T) {
+func TestResolveBastionVaultAddr_ReturnsEmptyWhenUnset(t *testing.T) {
+	t.Setenv("VAULT_ADDR", "")
 	a := &app{}
 
-	if got := a.resolveBastionVaultAddr(); got != config.DefaultBastionVaultAddr {
-		t.Errorf("resolveBastionVaultAddr() = %q, want %q", got, config.DefaultBastionVaultAddr)
+	if got := a.resolveBastionVaultAddr(); got != "" {
+		t.Errorf("resolveBastionVaultAddr() = %q, want empty string", got)
 	}
 }
 
@@ -224,9 +226,6 @@ func TestNewVaultPaths_InitializesFromAppFields(t *testing.T) {
 	}
 }
 
-// TestRunMenu_Quit drives runMenu with "Quit" selected (option 10, the last entry) via an
-// in-memory reader, matching the one selection whose dispatch (chosen.run == nil) requires
-// no real infrastructure.
 func TestRunMenu_ExitsOnQuitOption(t *testing.T) {
 	var buf bytes.Buffer
 	dir := t.TempDir()

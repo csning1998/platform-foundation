@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"platform/internal/config"
 	"platform/internal/terraformops"
 )
 
@@ -66,12 +67,12 @@ func TestReadDownstreamInventory_PassesTheBackendAddressOfTheLayer(t *testing.T)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("GITLAB_TERRAFORM_STATE_BASE", testStateBase)
 
-	_, _ = ReadDownstreamInventory(context.Background(), "/repo/terraform/layers/"+DownstreamLayer)
+	_, _ = ReadDownstreamInventory(context.Background(), "/repo/terraform/layers/"+config.DownstreamVaultLayer)
 	backend, err := os.ReadFile(backendFile)
 	if err != nil {
 		t.Fatalf("read terraform backend environment: %v", err)
 	}
-	state := testStateBase + "/" + DownstreamLayer
+	state := testStateBase + "/" + config.DownstreamVaultLayer
 	want := state + "\n" + state + "/lock\n" + state + "/lock\n"
 	if string(backend) != want {
 		t.Errorf("terraform backend environment = %q, want %q", backend, want)
@@ -80,7 +81,7 @@ func TestReadDownstreamInventory_PassesTheBackendAddressOfTheLayer(t *testing.T)
 
 func TestReadDownstreamInventory_RequiresTheStateBase(t *testing.T) {
 	t.Setenv("GITLAB_TERRAFORM_STATE_BASE", "")
-	_, err := ReadDownstreamInventory(context.Background(), "/repo/terraform/layers/"+DownstreamLayer)
+	_, err := ReadDownstreamInventory(context.Background(), "/repo/terraform/layers/"+config.DownstreamVaultLayer)
 	if !errors.Is(err, terraformops.ErrStateBaseMissing) {
 		t.Errorf("ReadDownstreamInventory error = %v, want ErrStateBaseMissing", err)
 	}
@@ -137,7 +138,6 @@ func mapGetenv(env map[string]string) func(string) string {
 	return func(key string) string { return env[key] }
 }
 
-// installFakeAnsiblePlaybook places a recorder of the arguments and the configuration variables first on PATH.
 func installFakeAnsiblePlaybook(t *testing.T) string {
 	t.Helper()
 	bin := t.TempDir()
@@ -152,7 +152,6 @@ func installFakeAnsiblePlaybook(t *testing.T) string {
 	return record
 }
 
-// installFakeTerraform places first on PATH a terraform which prints stdout and exits with code.
 func installFakeTerraform(t *testing.T, stdout string, code int) {
 	t.Helper()
 	bin := t.TempDir()

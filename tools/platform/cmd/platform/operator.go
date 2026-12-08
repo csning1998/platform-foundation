@@ -6,17 +6,20 @@ import (
 	"os"
 	"syscall"
 
-	"platform/internal/libvirtops"
 	"platform/internal/operatorops"
 )
 
-// runLayerTerraform replaces the process with terraform, which withholds the JWT-SVID from every child but terraform.
+// Replacing the current process via exec ensures the JWT-SVID in the environment is exposed to terraform alone.
 func (a *app) runLayerTerraform(ctx context.Context, args []string) error {
 	layerDir, err := os.Getwd()
 	if err != nil {
 		return fmt.Errorf("terraform: %w", err)
 	}
-	cfg := operatorops.Config{WrapperDir: operatorops.DefaultWrapperDir, OwnerCode: libvirtops.ProjectCode}
+	ownerCode, err := a.currentOwnerCode()
+	if err != nil {
+		return fmt.Errorf("terraform: %w", err)
+	}
+	cfg := operatorops.Config{WrapperDir: operatorops.DefaultWrapperDir, OwnerCode: ownerCode}
 	inv, err := operatorops.PrepareTerraform(ctx, cfg, layerDir, args, os.Environ())
 	if err != nil {
 		return err

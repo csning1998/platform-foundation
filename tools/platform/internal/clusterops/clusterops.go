@@ -1,5 +1,3 @@
-// Package clusterops opens an operator session on a Talos cluster of the service catalog, with the kubeconfig and the
-// talosconfig which the platform layer of the cluster writes into the Vault.
 package clusterops
 
 import (
@@ -26,41 +24,32 @@ import (
 )
 
 var (
-	// ErrInvalidTarget reports an argument other than <service>/<component> of catalog words.
-	ErrInvalidTarget = errors.New("clusterops: the target MUST be <service>/<component> of lowercase words joined by single hyphens")
-	// ErrUnknownTarget reports a target without a Terraform operator on the Downstream Vault.
-	ErrUnknownTarget = errors.New("clusterops: the target has no Terraform operator")
-	// ErrClusterConfigMissing reports a cluster without a cluster-config leaf, for example a cluster of the VM runtime.
-	ErrClusterConfigMissing = errors.New("clusterops: the Vault lacks the cluster-config of the target")
-	// ErrProxyEnvironmentMissing reports a shell without the environment of the platform-foundation Vault Proxy.
+	ErrInvalidTarget           = errors.New("clusterops: the target MUST be <service>/<component> of lowercase words joined by single hyphens")
+	ErrUnknownTarget           = errors.New("clusterops: the target has no Terraform operator")
+	ErrClusterConfigMissing    = errors.New("clusterops: the Vault lacks the cluster-config of the target")
 	ErrProxyEnvironmentMissing = errors.New("clusterops: VAULT_ADDR, VAULT_TOKEN, VAULT_CLIENT_CERT, or VAULT_CLIENT_KEY is empty, allow the .envrc with direnv allow or run eval \"$(vault-proxy-env " + config.VaultProxyIdentity + ")\"")
 )
 
-// catalogWordsRe matches a service or component name of the service catalog.
 var catalogWordsRe = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
-// ClusterConfig is the Vault instance, the KV v2 mount, and the KV path of the cluster-config leaf.
 type ClusterConfig struct {
 	Vault   string
 	KVMount string
 	KVPath  string
 }
 
-// Operator contains the JWT login coordinates of the Terraform operator of one component and its cluster-config leaf.
 type Operator struct {
 	AuthMount     string
 	RoleName      string
 	ClusterConfig ClusterConfig
 }
 
-// Coordinates contains the Downstream Vault address, its CA chain, and the operators keyed by service and component.
 type Coordinates struct {
 	Address    string
 	CACertPath string
 	Operators  map[string]map[string]Operator
 }
 
-// Credential contains the decoded kubeconfig and the base64 Talos client credentials of a cluster.
 type Credential struct {
 	Kubeconfig []byte
 	TalosCA    string
@@ -68,7 +57,6 @@ type Credential struct {
 	TalosKey   string
 }
 
-// ParseTarget returns the subject of arg, which MUST be <service>/<component>.
 func ParseTarget(arg string) (operatorops.OperatorSubject, error) {
 	service, component, found := strings.Cut(arg, "/")
 	if !found || !catalogWordsRe.MatchString(service) || !catalogWordsRe.MatchString(component) {
@@ -77,12 +65,10 @@ func ParseTarget(arg string) (operatorops.OperatorSubject, error) {
 	return operatorops.OperatorSubject{Service: service, Component: component}, nil
 }
 
-// formatTarget returns <service>/<component> of target.
 func formatTarget(target operatorops.OperatorSubject) string {
 	return target.Service + "/" + target.Component
 }
 
-// operatorOutput is one entry of output downstream_vault_operators.
 type operatorOutput struct {
 	AuthMount     string `json:"auth_mount"`
 	RoleName      string `json:"role_name"`
@@ -93,16 +79,14 @@ type operatorOutput struct {
 	} `json:"cluster_config"`
 }
 
-// terraformOutputs maps each output name of terraform output -json to its raw value.
 type terraformOutputs map[string]struct {
 	Value json.RawMessage `json:"value"`
 }
 
-// decode unmarshals the value of output name into target, and rejects an absent or null output.
 func (o terraformOutputs) decode(name string, target any) error {
 	output, ok := o[name]
 	if !ok || len(output.Value) == 0 || string(output.Value) == "null" {
-		return fmt.Errorf("clusterops: terraform output lacks %s, apply security-vault-downstream-tenants first", name)
+		return fmt.Errorf("clusterops: terraform output lacks %s, apply %s first", name, config.DownstreamVaultTenantsLayer)
 	}
 	err := json.Unmarshal(output.Value, target)
 	if err != nil {
@@ -111,7 +95,6 @@ func (o terraformOutputs) decode(name string, target any) error {
 	return nil
 }
 
-// DecodeCoordinates returns the coordinates of the output of terraform output -json of security-vault-downstream-tenants.
 func DecodeCoordinates(outputJSON []byte) (Coordinates, error) {
 	var outputs terraformOutputs
 	err := json.Unmarshal(outputJSON, &outputs)
@@ -149,7 +132,6 @@ func DecodeCoordinates(outputJSON []byte) (Coordinates, error) {
 	return c, nil
 }
 
-// convertOperator returns the operator of one output entry, rejecting an entry without its login or its leaf.
 func convertOperator(target string, op operatorOutput) (Operator, error) {
 	if op.AuthMount == "" || op.RoleName == "" {
 		return Operator{}, fmt.Errorf("clusterops: operator %s lacks its auth mount or role", target)
@@ -168,7 +150,6 @@ func convertOperator(target string, op operatorOutput) (Operator, error) {
 	}, nil
 }
 
-// ReadCoordinates runs terraform output -json in tenantsLayerDir and returns the coordinates of the output.
 func ReadCoordinates(ctx context.Context, tenantsLayerDir string) (Coordinates, error) {
 	backendEnv, err := terraformops.BuildLayerBackendEnv(os.Getenv(terraformops.StateBaseEnvKey), tenantsLayerDir)
 	if err != nil {
@@ -186,7 +167,6 @@ func ReadCoordinates(ctx context.Context, tenantsLayerDir string) (Coordinates, 
 	return DecodeCoordinates(stdout.Bytes())
 }
 
-// ResolveOperator returns the operator of target.
 func (c Coordinates) ResolveOperator(target operatorops.OperatorSubject) (Operator, error) {
 	op, ok := c.Operators[target.Service][target.Component]
 	if !ok {
@@ -200,7 +180,6 @@ func (c Coordinates) ResolveOperator(target operatorops.OperatorSubject) (Operat
 	return op, nil
 }
 
-// ListTargets returns every target of the coordinates, ordered by service and component.
 func (c Coordinates) ListTargets() []operatorops.OperatorSubject {
 	var targets []operatorops.OperatorSubject
 	for _, service := range slices.Sorted(maps.Keys(c.Operators)) {
@@ -211,15 +190,14 @@ func (c Coordinates) ListTargets() []operatorops.OperatorSubject {
 	return targets
 }
 
-// newVaultClient returns a client of address which trusts caCertPath alone. The client drops the token and the
-// namespace which the Vault SDK reads from the environment, keeping the Proxy placeholder token off another Vault.
+// newVaultClient strips ambient Vault SDK token, namespace, and client-certificate defaults,
+// preventing Vault Proxy credentials from leaking to a Downstream Vault listener.
 func newVaultClient(address string, tlsConfig vaultapi.TLSConfig) (*vaultapi.Client, error) {
 	cfg := vaultapi.DefaultConfig()
 	if cfg.Error != nil {
 		return nil, fmt.Errorf("clusterops: Vault client configuration: %w", cfg.Error)
 	}
 	cfg.Address = address
-	// DefaultConfig loads VAULT_CLIENT_CERT of the process, which the Downstream Vault MUST NOT receive.
 	cfg.HttpClient.Transport.(*http.Transport).TLSClientConfig.GetClientCertificate = nil
 	err := cfg.ConfigureTLS(&tlsConfig)
 	if err != nil {
@@ -234,7 +212,6 @@ func newVaultClient(address string, tlsConfig vaultapi.TLSConfig) (*vaultapi.Cli
 	return client, nil
 }
 
-// LoginDownstream logs in to the Downstream Vault at address with jwt, verifying the listener against caCertPath.
 func LoginDownstream(ctx context.Context, address, caCertPath string, op Operator, jwt string) (*vaultapi.Client, error) {
 	client, err := newVaultClient(address, vaultapi.TLSConfig{CACert: caCertPath})
 	if err != nil {
@@ -254,8 +231,7 @@ func LoginDownstream(ctx context.Context, address, caCertPath string, op Operato
 	return client, nil
 }
 
-// NewBastionClient returns a Bastion Vault client of the Vault Proxy environment which getenv reads.
-// The Proxy listener admits a request with the client certificate of the identity alone.
+// NewBastionClient requires mTLS client credentials from getenv because the Vault Proxy listener rejects requests without the identity certificate.
 func NewBastionClient(getenv func(string) string) (*vaultapi.Client, error) {
 	address, token := getenv("VAULT_ADDR"), getenv("VAULT_TOKEN")
 	clientCert, clientKey := getenv("VAULT_CLIENT_CERT"), getenv("VAULT_CLIENT_KEY")
@@ -270,7 +246,7 @@ func NewBastionClient(getenv func(string) string) (*vaultapi.Client, error) {
 	return client, nil
 }
 
-// ReadCredential reads the cluster-config leaf of cc through client. An error names a field and never a value.
+// ReadCredential omits secret values from returned errors, preventing cluster credentials from leaking into terminal output or logs.
 func ReadCredential(ctx context.Context, client *vaultapi.Client, cc ClusterConfig) (Credential, error) {
 	secret, err := client.KVv2(cc.KVMount).Get(ctx, cc.KVPath)
 	if errors.Is(err, vaultapi.ErrSecretNotFound) {
@@ -304,7 +280,6 @@ func ReadCredential(ctx context.Context, client *vaultapi.Client, cc ClusterConf
 	}, nil
 }
 
-// RenderTalosconfig returns the talosconfig of target with nodes as both endpoints and nodes.
 func RenderTalosconfig(target operatorops.OperatorSubject, nodes []string, cred Credential) string {
 	name := formatTarget(target)
 	var b strings.Builder
@@ -331,8 +306,7 @@ func RenderTalosconfig(target operatorops.OperatorSubject, nodes []string, cred 
 	return b.String()
 }
 
-// ListNodeAddresses returns the InternalIP of every node which the API server behind kubeconfigPath reports.
-// The cluster itself supplies the addresses, hence no second source supplies the Talos endpoints.
+// ListNodeAddresses queries live node InternalIPs from the cluster API, avoiding a second source of truth for Talos endpoints.
 func ListNodeAddresses(ctx context.Context, kubeconfigPath string) ([]string, error) {
 	var stdout, stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, "kubectl", "--kubeconfig", kubeconfigPath, "--request-timeout=10s",
@@ -345,7 +319,6 @@ func ListNodeAddresses(ctx context.Context, kubeconfigPath string) ([]string, er
 	return strings.Fields(stdout.String()), nil
 }
 
-// ResolveRuntimeDir returns XDG_RUNTIME_DIR, or the temporary directory when XDG_RUNTIME_DIR is empty.
 func ResolveRuntimeDir(getenv func(string) string) string {
 	dir := getenv("XDG_RUNTIME_DIR")
 	if dir == "" {
@@ -354,8 +327,7 @@ func ResolveRuntimeDir(getenv func(string) string) string {
 	return dir
 }
 
-// CreateSessionDir creates a private directory of one session below baseDir. The random name keeps concurrent
-// sessions apart and leaves no predictable path in a shared temporary directory.
+// CreateSessionDir allocates a randomized directory name, isolating concurrent sessions and preventing predictable paths in shared temporary directories.
 func CreateSessionDir(baseDir string) (string, error) {
 	dir, err := os.MkdirTemp(baseDir, "platform-cluster-")
 	if err != nil {
@@ -364,7 +336,6 @@ func CreateSessionDir(baseDir string) (string, error) {
 	return dir, nil
 }
 
-// WriteSessionFile writes content to name below the session directory dir with owner-only permissions.
 func WriteSessionFile(dir, name string, content []byte) (string, error) {
 	if name == "" || name == "." || name == ".." || name != filepath.Base(name) {
 		return "", fmt.Errorf("clusterops: session file name %q leaves the session directory", name)
@@ -382,7 +353,6 @@ func WriteSessionFile(dir, name string, content []byte) (string, error) {
 	return path, nil
 }
 
-// BuildShellEnv returns base with KUBECONFIG, TALOSCONFIG, and PLATFORM_CLUSTER of the session in dir.
 func BuildShellEnv(base []string, dir string, target operatorops.OperatorSubject) []string {
 	env := slices.DeleteFunc(slices.Clone(base), func(kv string) bool {
 		return strings.HasPrefix(kv, "KUBECONFIG=") || strings.HasPrefix(kv, "TALOSCONFIG=") || strings.HasPrefix(kv, "PLATFORM_CLUSTER=")
@@ -394,7 +364,6 @@ func BuildShellEnv(base []string, dir string, target operatorops.OperatorSubject
 	)
 }
 
-// RunSession runs run with env and removes the session directory dir afterwards, whatever run returns.
 func RunSession(ctx context.Context, dir string, env []string, run func(context.Context, []string) error) error {
 	runErr := run(ctx, env)
 	removeErr := os.RemoveAll(dir)
