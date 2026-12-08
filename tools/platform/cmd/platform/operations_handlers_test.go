@@ -24,6 +24,7 @@ import (
 
 	"platform/internal/clusterops"
 	"platform/internal/config"
+	"platform/internal/packerops"
 	"platform/internal/ui"
 	"platform/internal/vaultops"
 )
@@ -429,5 +430,32 @@ func TestBuildPackerImage_PropagatesEnvError(t *testing.T) {
 	err := a.buildPackerImage(context.Background(), "all")
 	if !errors.Is(err, errVaultProxyEnvironmentMissing) {
 		t.Fatalf("buildPackerImage error = %v, want errVaultProxyEnvironmentMissing", err)
+	}
+}
+
+func TestBuildPackerImage_DispatchesSpecFiles(t *testing.T) {
+	cases := []struct {
+		name    string
+		arg     string
+		wantErr error
+	}{
+		{"explicit yaml path", "missing.yaml", os.ErrNotExist},
+		{"named spec under packer/specs", "example-service", packerops.ErrInvalidImageSpec},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv("VAULT_ADDR", "https://127.0.0.1:18211")
+			a, _ := newOperationsApp(t, "")
+			specDir := filepath.Join(a.packerDir, "specs")
+			if err := os.MkdirAll(specDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(specDir, "example-service.yaml"), []byte("name: example-service\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := a.buildPackerImage(context.Background(), c.arg); !errors.Is(err, c.wantErr) {
+				t.Fatalf("buildPackerImage(%s) error = %v, want %v", c.arg, err, c.wantErr)
+			}
+		})
 	}
 }

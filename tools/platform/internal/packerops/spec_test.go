@@ -73,6 +73,9 @@ func TestLoadImageSpec_RejectsInvalidSpecs(t *testing.T) {
 		"services missing source_image": strings.Replace(validServiceSpecYAML, "source_image: ../output/example-distro/example-distro.qcow2\n", "", 1),
 		"invalid vnc_port":              strings.Replace(validDistroSpecYAML, "vnc_port: 5990", "vnc_port: 80", 1),
 		"zero cpus":                     strings.Replace(validDistroSpecYAML, "cpus: 2", "cpus: 0", 1),
+		"missing playbook":              strings.Replace(validDistroSpecYAML, "playbook: ansible/playbooks/provision_base_image.yaml\n", "", 1),
+		"missing os distro":             strings.Replace(validDistroSpecYAML, "  distro: ubuntu\n", "", 1),
+		"invalid yaml syntax":           ":\n  - [\n",
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -83,6 +86,13 @@ func TestLoadImageSpec_RejectsInvalidSpecs(t *testing.T) {
 				t.Errorf("LoadImageSpec(%s) error = %v, want ErrInvalidImageSpec", name, err)
 			}
 		})
+	}
+}
+
+func TestLoadImageSpec_ReportsMissingFile(t *testing.T) {
+	_, err := LoadImageSpec(filepath.Join(t.TempDir(), "absent.yaml"))
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("LoadImageSpec(absent) error = %v, want os.ErrNotExist", err)
 	}
 }
 
@@ -109,14 +119,23 @@ func TestMaterializeTemplates_ExtractsEmbeddedTemplatesForEachStage(t *testing.T
 	}
 }
 
+func TestMaterializeTemplates_RejectsUnsupportedStage(t *testing.T) {
+	err := MaterializeTemplates(Stage("unknown"), t.TempDir())
+	if !errors.Is(err, ErrInvalidImageSpec) {
+		t.Fatalf("MaterializeTemplates(unknown) error = %v, want ErrInvalidImageSpec", err)
+	}
+}
+
 func TestRenderSpecVarFile_WritesResolvedJSONVars(t *testing.T) {
 	spec := ImageSpec{
-		Name:     "example-service",
-		Stage:    StageServices,
-		VNCPort:  5993,
-		Playbook: "ansible/playbooks/provision_base_image.yaml",
-		Common:   HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
-		OS:       OSSpec{Distro: "ubuntu", Version: "24"},
+		Name:                "example-service",
+		Stage:               StageServices,
+		VNCPort:             5993,
+		SourceImage:         "/abs/source.qcow2",
+		SourceImageChecksum: "sha256:abcd",
+		Playbook:            "ansible/playbooks/provision_base_image.yaml",
+		Common:              HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
+		OS:                  OSSpec{Distro: "ubuntu", Version: "24"},
 	}
 	outPath := filepath.Join(t.TempDir(), "spec.auto.pkrvars.json")
 	if err := RenderSpecVarFile(spec, "/repo", "/repo/packer/output/example-service", outPath); err != nil {
@@ -130,10 +149,13 @@ func TestRenderSpecVarFile_WritesResolvedJSONVars(t *testing.T) {
 	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatalf("unmarshal rendered var file: %v", err)
 	}
-	for _, key := range []string{"build_name", "vnc_port", "output_directory", "playbook_file", "ansible_dir", "common_spec", "os_spec"} {
+	for _, key := range []string{"build_name", "vnc_port", "output_directory", "playbook_file", "ansible_dir", "common_spec", "os_spec", "source_image", "source_image_checksum"} {
 		if _, ok := got[key]; !ok {
 			t.Errorf("rendered var file lacks %q: %v", key, got)
 		}
+	}
+	if got["source_image"] != "/abs/source.qcow2" || got["source_image_checksum"] != "sha256:abcd" {
+		t.Errorf("source_image/checksum = (%v, %v), want (/abs/source.qcow2, sha256:abcd)", got["source_image"], got["source_image_checksum"])
 	}
 }
 
@@ -189,5 +211,47 @@ func TestBuildFromSpec_RunsPackerInTempDirAndCleansUp(t *testing.T) {
 	workDir := strings.TrimSpace(string(workDirBytes))
 	if _, err := os.Stat(workDir); !os.IsNotExist(err) {
 		t.Errorf("temporary template dir %s still exists after BuildFromSpec", workDir)
+	}
+}
+
+func TestBuildFromSpec_PropagatesErrors(t *testing.T) {
+	cases := []struct {
+		name      string
+		setupSpec func(t *testing.T, root string) string
+		wantErr   string
+	}{
+		{
+			name: "invalid spec",
+			setupSpec: func(t *testing.T, root string) string {
+				return filepath.Join(root, "missing.yaml")
+			},
+			wantErr: "read image spec",
+		},
+		{
+			name: "packer command failure",
+			setupSpec: func(t *testing.T, root string) string {
+				specPath := filepath.Join(root, "packer", "specs", "example-service.yaml")
+				mustMkdirAll(t, filepath.Dir(specPath))
+				mustWriteFile(t, specPath, validServiceSpecYAML)
+				binDir := t.TempDir()
+				if err := os.WriteFile(filepath.Join(binDir, "packer"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+					t.Fatalf("write fake packer: %v", err)
+				}
+				t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+				return specPath
+			},
+			wantErr: "packer init .",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			root := t.TempDir()
+			specPath := c.setupSpec(t, root)
+			out := ui.New(discard{}, discard{})
+			err := BuildFromSpec(t.Context(), root, specPath, os.Environ(), out)
+			if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+				t.Fatalf("BuildFromSpec(%s) error = %v, want error containing %q", c.name, err, c.wantErr)
+			}
+		})
 	}
 }

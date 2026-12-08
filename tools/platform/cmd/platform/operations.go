@@ -143,35 +143,38 @@ func (a *app) buildPackerImage(ctx context.Context, base string) error {
 	if err != nil {
 		return err
 	}
-
 	if base == "all" {
-		if err := packerops.Clean(a.packerDir, "all", getConfiguredPackerBases(a.env), a.packerCache, a.out); err != nil {
-			return err
-		}
-		for _, b := range getConfiguredPackerBases(a.env) {
-			if err := packerops.Build(ctx, a.packerDir, b, env, a.out); err != nil {
-				return err
-			}
-		}
-		return nil
+		return a.buildAllPackerImages(ctx, env)
 	}
-
 	if strings.HasSuffix(base, ".yaml") || strings.HasSuffix(base, ".yml") {
 		return packerops.BuildFromSpec(ctx, a.root, base, env, a.out)
 	}
-	specFile := filepath.Join(a.packerDir, "specs", base+".yaml")
-	if _, statErr := os.Stat(specFile); statErr == nil {
-		if err := packerops.Clean(a.packerDir, base, nil, a.packerCache, a.out); err != nil {
+	return a.buildNamedPackerTarget(ctx, base, env)
+}
+
+func (a *app) buildAllPackerImages(ctx context.Context, env []string) error {
+	if err := packerops.Clean(a.packerDir, "all", getConfiguredPackerBases(a.env), a.packerCache, a.out); err != nil {
+		return err
+	}
+	for _, b := range getConfiguredPackerBases(a.env) {
+		if err := packerops.Build(ctx, a.packerDir, b, env, a.out); err != nil {
 			return err
 		}
-		return packerops.BuildFromSpec(ctx, a.root, specFile, env, a.out)
 	}
+	return nil
+}
 
-	if !packerops.BaseExists(a.packerDir, base) {
+func (a *app) buildNamedPackerTarget(ctx context.Context, base string, env []string) error {
+	specFile := filepath.Join(a.packerDir, "specs", base+".yaml")
+	_, statErr := os.Stat(specFile)
+	if statErr != nil && !packerops.BaseExists(a.packerDir, base) {
 		return fmt.Errorf("buildPackerImage: unknown Packer base %q", base)
 	}
 	if err := packerops.Clean(a.packerDir, base, nil, a.packerCache, a.out); err != nil {
 		return err
+	}
+	if statErr == nil {
+		return packerops.BuildFromSpec(ctx, a.root, specFile, env, a.out)
 	}
 	return packerops.Build(ctx, a.packerDir, base, env, a.out)
 }
