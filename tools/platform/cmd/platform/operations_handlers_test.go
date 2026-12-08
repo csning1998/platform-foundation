@@ -523,3 +523,56 @@ func TestBuildPackerImage_AllBuildsDistroBeforeServices(t *testing.T) {
 		t.Fatalf("build order = %q, want %q (distro MUST build before services)", strings.Join(got, " "), want)
 	}
 }
+
+func TestBuildPackerImage_ExplicitYAMLSpecCleansOutputBeforeBuild(t *testing.T) {
+	t.Setenv("VAULT_ADDR", "https://127.0.0.1:18211")
+	installRecordingPacker(t)
+
+	a, _ := newOperationsApp(t, "")
+	staleFile := filepath.Join(a.packerDir, "output", "example-yaml-service", "stale.qcow2")
+	if err := os.MkdirAll(filepath.Dir(staleFile), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(staleFile, []byte("stale"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	specPath := filepath.Join(t.TempDir(), "custom.yaml")
+	specYAML := "name: example-yaml-service\nstage: services\nvnc_port: 5993\nsource_image: packer/output/ubuntu-24-updated/ubuntu-24-updated.qcow2\nplaybook: ansible/playbooks/provision_base_image.yaml\ncommon_spec:\n  cpus: 2\n  memory: 4096\n  disk_size: 20480\nos_spec:\n  distro: ubuntu\n  version: \"24\"\n"
+	if err := os.WriteFile(specPath, []byte(specYAML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := a.buildPackerImage(context.Background(), specPath); err != nil {
+		t.Fatalf("buildPackerImage(%s): %v", specPath, err)
+	}
+	if _, err := os.Stat(staleFile); !os.IsNotExist(err) {
+		t.Errorf("stale artifact %s still exists after explicit YAML build; want Clean before build", staleFile)
+	}
+}
+
+func TestBuildPackerImage_InvalidYAMLSpecPreservesExistingOutput(t *testing.T) {
+	t.Setenv("VAULT_ADDR", "https://127.0.0.1:18211")
+	a, _ := newOperationsApp(t, "")
+	specDir := filepath.Join(a.packerDir, "specs")
+	staleFile := filepath.Join(a.packerDir, "output", "example-service", "stale.qcow2")
+	for _, dir := range []string{specDir, filepath.Dir(staleFile)} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(specDir, "example-service.yaml"), []byte("name: example-service\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(staleFile, []byte("stale"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	err := a.buildPackerImage(context.Background(), "example-service")
+	if !errors.Is(err, packerops.ErrInvalidImageSpec) {
+		t.Fatalf("buildPackerImage(invalid named spec) = %v, want ErrInvalidImageSpec", err)
+	}
+	if _, statErr := os.Stat(staleFile); statErr != nil {
+		t.Errorf("stale artifact %s was deleted before validating spec: %v", staleFile, statErr)
+	}
+}

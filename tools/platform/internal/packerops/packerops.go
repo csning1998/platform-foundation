@@ -52,3 +52,8 @@ func Clean(packerDir, target string, allBases []string, cacheDir string, out *ui
 func BuildFromSpec(ctx context.Context, projectRoot, specPath string, env []string, out *ui.Printer) error {
 	return packerfactory.BuildFromSpec(ctx, projectRoot, specPath, env, uiLogger{out})
 }
+
+// BuildSpec delegates image building for a validated spec to packerfactory.
+func BuildSpec(ctx context.Context, projectRoot string, spec packerfactory.ImageSpec, env []string, out *ui.Printer) error {
+	return packerfactory.BuildSpec(ctx, projectRoot, spec, env, uiLogger{out})
+}

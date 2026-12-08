@@ -148,9 +148,20 @@ func (a *app) buildPackerImage(ctx context.Context, base string) error {
 		return a.buildAllPackerImages(ctx, env)
 	}
 	if strings.HasSuffix(base, ".yaml") || strings.HasSuffix(base, ".yml") {
-		return packerops.BuildFromSpec(ctx, a.root, base, env, a.out)
+		return a.buildPackerSpecFile(ctx, base, env)
 	}
 	return a.buildNamedPackerTarget(ctx, base, env)
+}
+
+func (a *app) buildPackerSpecFile(ctx context.Context, specPath string, env []string) error {
+	spec, err := packerfactory.LoadImageSpec(specPath)
+	if err != nil {
+		return err
+	}
+	if err := packerops.Clean(a.packerDir, spec.Name, nil, a.packerCache, a.out); err != nil {
+		return err
+	}
+	return packerops.BuildSpec(ctx, a.root, spec, env, a.out)
 }
 
 func orderPackerBasesByStage(bases []string) []string {
@@ -181,15 +192,14 @@ func (a *app) buildAllPackerImages(ctx context.Context, env []string) error {
 
 func (a *app) buildNamedPackerTarget(ctx context.Context, base string, env []string) error {
 	specFile := filepath.Join(a.packerDir, "specs", base+".yaml")
-	_, statErr := os.Stat(specFile)
-	if statErr != nil && !packerops.EmbeddedBaseExists(base) {
+	if _, statErr := os.Stat(specFile); statErr == nil {
+		return a.buildPackerSpecFile(ctx, specFile, env)
+	}
+	if !packerops.EmbeddedBaseExists(base) {
 		return fmt.Errorf("buildPackerImage: unknown Packer base %q", base)
 	}
 	if err := packerops.Clean(a.packerDir, base, nil, a.packerCache, a.out); err != nil {
 		return err
-	}
-	if statErr == nil {
-		return packerops.BuildFromSpec(ctx, a.root, specFile, env, a.out)
 	}
 	return packerops.BuildEmbeddedSpec(ctx, a.root, base, env, a.out)
 }
