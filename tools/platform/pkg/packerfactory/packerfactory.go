@@ -99,16 +99,6 @@ var (
 	guestCredentialFields = []string{"ssh_username", "ssh_password", "ssh_password_hash", "ssh_public_key_path"}
 )
 
-type extraVarPair struct {
-	Key   string
-	Value string
-}
-
-type templateContext struct {
-	ImageSpec
-	SortedExtraVars []extraVarPair
-}
-
 func emit(log Logger, level Level, msg string) {
 	if log != nil {
 		log.Print(level, msg)
@@ -142,9 +132,13 @@ func LoadImageSpec(specPath string) (ImageSpec, error) {
 	return LoadImageSpecBytes(raw, specPath)
 }
 
+func isUnsafePathSegment(name string) bool {
+	return name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`)
+}
+
 func validateImageSpec(spec ImageSpec) error {
-	if spec.Name == "" {
-		return fmt.Errorf("%w: name is required", ErrInvalidImageSpec)
+	if isUnsafePathSegment(spec.Name) {
+		return fmt.Errorf("%w: name %q must be a non-empty single path segment", ErrInvalidImageSpec, spec.Name)
 	}
 	if spec.Stage != StageDistro && spec.Stage != StageServices {
 		return fmt.Errorf("%w: unsupported stage %q", ErrInvalidImageSpec, spec.Stage)
@@ -158,8 +152,8 @@ func validateImageSpec(spec ImageSpec) error {
 	if spec.Common.CPUs <= 0 || spec.Common.Memory <= 0 || spec.Common.DiskSize <= 0 {
 		return fmt.Errorf("%w: common_spec cpus, memory, and disk_size must be positive", ErrInvalidImageSpec)
 	}
-	if spec.OS.Distro == "" || spec.OS.Version == "" {
-		return fmt.Errorf("%w: os_spec distro and version are required", ErrInvalidImageSpec)
+	if isUnsafePathSegment(spec.OS.Distro) || isUnsafePathSegment(spec.OS.Version) {
+		return fmt.Errorf("%w: os_spec distro and version must be non-empty single path segments", ErrInvalidImageSpec)
 	}
 	if spec.Stage == StageDistro && (spec.OS.ISOURL == "" || spec.OS.ISOChecksum == "") {
 		return fmt.Errorf("%w: distro stage requires os_spec.iso_url and os_spec.iso_checksum", ErrInvalidImageSpec)
@@ -179,7 +173,6 @@ func MaterializeTemplates(spec ImageSpec, targetDir string) error {
 		return fmt.Errorf("packerfactory: create template dir %s: %w", targetDir, err)
 	}
 
-	ctxData := buildTemplateContext(spec)
 	for _, name := range []string{"source.pkr.hcl", "build.pkr.hcl", "variables.pkr.hcl"} {
 		raw, err := embeddedTemplates.ReadFile(path.Join("templates", name+".tmpl"))
 		if err != nil {
@@ -190,7 +183,7 @@ func MaterializeTemplates(spec ImageSpec, targetDir string) error {
 			return fmt.Errorf("packerfactory: parse template %s: %w", name, err)
 		}
 		var buf bytes.Buffer
-		if err := tmpl.Execute(&buf, ctxData); err != nil {
+		if err := tmpl.Execute(&buf, spec); err != nil {
 			return fmt.Errorf("packerfactory: render template %s: %w", name, err)
 		}
 		if err := os.WriteFile(filepath.Join(targetDir, name), buf.Bytes(), 0o600); err != nil {
@@ -198,19 +191,6 @@ func MaterializeTemplates(spec ImageSpec, targetDir string) error {
 		}
 	}
 	return copyEmbeddedDir("templates/http", filepath.Join(targetDir, "http"))
-}
-
-func buildTemplateContext(spec ImageSpec) templateContext {
-	keys := make([]string, 0, len(spec.ExtraVars))
-	for k := range spec.ExtraVars {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	pairs := make([]extraVarPair, 0, len(keys))
-	for _, k := range keys {
-		pairs = append(pairs, extraVarPair{Key: k, Value: spec.ExtraVars[k]})
-	}
-	return templateContext{ImageSpec: spec, SortedExtraVars: pairs}
 }
 
 func copyEmbeddedDir(embedDir, destDir string) error {
@@ -243,23 +223,43 @@ func resolveSpecPath(baseDir, rawPath string) string {
 	return filepath.Join(baseDir, rawPath)
 }
 
+func encodeExtraVarArgs(extraVars map[string]string) []string {
+	keys := make([]string, 0, len(extraVars))
+	for k := range extraVars {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	args := make([]string, 0, len(keys)*2)
+	for _, k := range keys {
+		args = append(args, "--extra-vars", k+"="+extraVars[k])
+	}
+	return args
+}
+
 // RenderSpecVarFile writes spec and resolved paths into varFilePath as Packer auto-vars JSON.
 func RenderSpecVarFile(spec ImageSpec, projectRoot, outputDir, varFilePath string) error {
-	ansibleDir := filepath.Join(projectRoot, "ansible")
+	absRoot, err := filepath.Abs(projectRoot)
+	if err != nil {
+		return fmt.Errorf("packerfactory: resolve project root %s: %w", projectRoot, err)
+	}
+	ansibleDir := filepath.Join(absRoot, "ansible")
 	vars := map[string]any{
 		"build_name":       spec.Name,
 		"vnc_port":         spec.VNCPort,
 		"output_directory": outputDir,
-		"playbook_file":    resolveSpecPath(projectRoot, spec.Playbook),
+		"playbook_file":    resolveSpecPath(absRoot, spec.Playbook),
 		"ansible_dir":      ansibleDir,
 		"ansible_config":   filepath.Join(ansibleDir, "ansible.cfg"),
 		"common_spec":      spec.Common,
 		"os_spec":          spec.OS,
 	}
+	if len(spec.ExtraVars) > 0 {
+		vars["extra_vars"] = encodeExtraVarArgs(spec.ExtraVars)
+	}
 	if spec.Stage == StageServices {
-		sourceBase := projectRoot
+		sourceBase := absRoot
 		if strings.HasPrefix(spec.SourceImage, "..") {
-			sourceBase = filepath.Join(projectRoot, "packer", "services")
+			sourceBase = filepath.Join(absRoot, "packer", "services")
 		}
 		vars["source_image"] = resolveSpecPath(sourceBase, spec.SourceImage)
 		if spec.SourceImageChecksum != "" {
@@ -281,6 +281,10 @@ func BuildSpec(ctx context.Context, projectRoot string, spec ImageSpec, env []st
 	if err := validateImageSpec(spec); err != nil {
 		return err
 	}
+	absRoot, err := filepath.Abs(projectRoot)
+	if err != nil {
+		return fmt.Errorf("packerfactory: resolve project root %s: %w", projectRoot, err)
+	}
 	emit(log, LevelStep, fmt.Sprintf("Starting new Packer build for [%s] from spec [%s]...", spec.Name, spec.Stage))
 
 	tmpDir, err := os.MkdirTemp("", "platform-packer-*")
@@ -293,13 +297,13 @@ func BuildSpec(ctx context.Context, projectRoot string, spec ImageSpec, env []st
 		return err
 	}
 
-	outputBaseDir := filepath.Join(projectRoot, "packer", "output")
+	outputBaseDir := filepath.Join(absRoot, "packer", "output")
 	if err := os.MkdirAll(outputBaseDir, 0o755); err != nil {
 		return fmt.Errorf("packerfactory: create output dir %s: %w", outputBaseDir, err)
 	}
 	outputDir := filepath.Join(outputBaseDir, spec.Name)
 	varFile := filepath.Join(tmpDir, "spec.auto.pkrvars.json")
-	if err := RenderSpecVarFile(spec, projectRoot, spec.Name, varFile); err != nil {
+	if err := RenderSpecVarFile(spec, absRoot, spec.Name, varFile); err != nil {
 		return err
 	}
 
@@ -332,8 +336,14 @@ func BuildFromSpec(ctx context.Context, projectRoot, specPath string, env []stri
 
 // Clean removes Packer output directories under outputRoot and sweeps non-ISO entries from cacheDir.
 func Clean(outputRoot, target string, allBases []string, cacheDir string, log Logger) error {
+	targets := resolveCleanTargets(target, allBases, log)
+	for _, base := range targets {
+		if isUnsafePathSegment(base) {
+			return fmt.Errorf("packerfactory: invalid clean target %q", base)
+		}
+	}
 	emit(log, LevelStep, "Cleaning Packer artifacts...")
-	for _, base := range resolveCleanTargets(target, allBases, log) {
+	for _, base := range targets {
 		emit(log, LevelTask, "Cleaning output for layer: "+base)
 		if err := os.RemoveAll(filepath.Join(outputRoot, base)); err != nil {
 			return fmt.Errorf("packerfactory: remove output for %s: %w", base, err)

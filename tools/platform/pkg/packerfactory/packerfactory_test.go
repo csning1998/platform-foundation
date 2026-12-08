@@ -167,7 +167,7 @@ func TestMaterializeTemplates_RendersTemplatesForEachStage(t *testing.T) {
 			},
 			wantInFile: map[string][]string{
 				"source.pkr.hcl":    {"disk_image   = true"},
-				"build.pkr.hcl":     {"example_flag=enabled"},
+				"build.pkr.hcl":     {"var.extra_vars"},
 				"variables.pkr.hcl": {"source_image"},
 			},
 			absentInHCL: map[string][]string{
@@ -551,5 +551,144 @@ func TestBuildSpec_OutputDirAndTemplateDirErrors(t *testing.T) {
 	}
 	if err := MaterializeTemplates(spec, blockedTarget); err == nil {
 		t.Error("MaterializeTemplates with blocked http dir = nil, want error")
+	}
+}
+
+func TestRenderSpecVarFile_EncodesExtraVarsInJSONInsteadOfTemplate(t *testing.T) {
+	const trickyValue = `quote"slash\interp${var.x}`
+	spec := ImageSpec{
+		Name:        "example-service",
+		Stage:       StageServices,
+		VNCPort:     5993,
+		SourceImage: "packer/output/example-distro/example-distro.qcow2",
+		Playbook:    "ansible/playbooks/provision_base_image.yaml",
+		ExtraVars:   map[string]string{"msg": trickyValue, "alpha": "1"},
+		Common:      HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
+		OS:          OSSpec{Distro: "ubuntu", Version: "24"},
+	}
+
+	tplDir := t.TempDir()
+	if err := MaterializeTemplates(spec, tplDir); err != nil {
+		t.Fatalf("MaterializeTemplates: %v", err)
+	}
+	assertFileSubstrings(t, tplDir, map[string][]string{"build.pkr.hcl": {"var.extra_vars"}}, true)
+	assertFileSubstrings(t, tplDir, map[string][]string{"build.pkr.hcl": {`quote"slash`}}, false)
+
+	varPath := filepath.Join(t.TempDir(), "spec.auto.pkrvars.json")
+	if err := RenderSpecVarFile(spec, "/repo", "example-service", varPath); err != nil {
+		t.Fatalf("RenderSpecVarFile: %v", err)
+	}
+	raw, err := os.ReadFile(varPath)
+	if err != nil {
+		t.Fatalf("read var file: %v", err)
+	}
+	var decoded struct {
+		ExtraVars []string `json:"extra_vars"`
+	}
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatalf("unmarshal var file: %v", err)
+	}
+	want := []string{"--extra-vars", "alpha=1", "--extra-vars", "msg=" + trickyValue}
+	if strings.Join(decoded.ExtraVars, "\n") != strings.Join(want, "\n") {
+		t.Errorf("extra_vars = %#v, want %#v", decoded.ExtraVars, want)
+	}
+}
+
+func TestClean_RejectsPathTraversalTargets(t *testing.T) {
+	parent := t.TempDir()
+	outputRoot := filepath.Join(parent, "output")
+	validDir := filepath.Join(outputRoot, "valid-base")
+	if err := os.MkdirAll(validDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	keepFile := filepath.Join(parent, "keep.txt")
+	if err := os.WriteFile(keepFile, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []string{"", ".", "..", "../keep.txt", "a/b", `a\b`} {
+		t.Run("target_"+tc, func(t *testing.T) {
+			if err := Clean(outputRoot, tc, nil, "", noopLogger{}); err == nil {
+				t.Errorf("Clean(%q) = nil, want invalid target error", tc)
+			}
+		})
+	}
+	t.Run("all_with_traversal_preserves_valid_base", func(t *testing.T) {
+		if err := Clean(outputRoot, "all", []string{"valid-base", "../keep.txt"}, "", noopLogger{}); err == nil {
+			t.Error("Clean(all, [valid-base ../keep.txt]) = nil, want invalid target error")
+		}
+		if _, err := os.Stat(validDir); err != nil {
+			t.Errorf("valid-base was deleted before rejecting invalid sibling target: %v", err)
+		}
+	})
+	if _, err := os.Stat(keepFile); err != nil {
+		t.Fatalf("sentinel file removed on invalid Clean: %v", err)
+	}
+}
+
+func TestLoadImageSpecBytes_RejectsPathTraversalNames(t *testing.T) {
+	for _, badName := range []string{".", "..", "../escape", "a/b", `a\b`} {
+		t.Run("name_"+badName, func(t *testing.T) {
+			raw := strings.Replace(validDistroSpecYAML, "name: example-distro", "name: "+badName, 1)
+			if _, err := LoadImageSpecBytes([]byte(raw), "bad.yaml"); !errors.Is(err, ErrInvalidImageSpec) {
+				t.Errorf("LoadImageSpecBytes(name=%q) error = %v, want ErrInvalidImageSpec", badName, err)
+			}
+		})
+	}
+	for _, field := range []struct {
+		old string
+		new string
+	}{
+		{"  distro: ubuntu", "  distro: ../ubuntu"},
+		{`  version: "24"`, `  version: "24/../../bad"`},
+	} {
+		t.Run(field.old, func(t *testing.T) {
+			raw := strings.Replace(validDistroSpecYAML, field.old, field.new, 1)
+			if _, err := LoadImageSpecBytes([]byte(raw), "bad-os.yaml"); !errors.Is(err, ErrInvalidImageSpec) {
+				t.Errorf("LoadImageSpecBytes(%q) error = %v, want ErrInvalidImageSpec", field.new, err)
+			}
+		})
+	}
+}
+
+func assertAbsoluteVarPaths(t *testing.T, src string) {
+	t.Helper()
+	spec := ImageSpec{
+		Name:        "example-service",
+		Stage:       StageServices,
+		VNCPort:     5993,
+		SourceImage: src,
+		Playbook:    "ansible/playbooks/provision_base_image.yaml",
+		Common:      HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
+		OS:          OSSpec{Distro: "ubuntu", Version: "24"},
+	}
+	outPath := filepath.Join(t.TempDir(), "spec.auto.pkrvars.json")
+	if err := RenderSpecVarFile(spec, ".", "example-service", outPath); err != nil {
+		t.Fatalf("RenderSpecVarFile: %v", err)
+	}
+	raw, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatalf("read var file: %v", err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("unmarshal var file: %v", err)
+	}
+	for _, key := range []string{"playbook_file", "ansible_dir", "ansible_config", "source_image"} {
+		val, _ := got[key].(string)
+		if !filepath.IsAbs(val) {
+			t.Errorf("%s = %q, want absolute path", key, val)
+		}
+	}
+}
+
+func TestRenderSpecVarFile_NormalizesRelativeProjectRoot(t *testing.T) {
+	for _, src := range []string{
+		"packer/output/example-distro/example-distro.qcow2",
+		"../output/example-distro/example-distro.qcow2",
+	} {
+		t.Run(src, func(t *testing.T) {
+			assertAbsoluteVarPaths(t, src)
+		})
 	}
 }

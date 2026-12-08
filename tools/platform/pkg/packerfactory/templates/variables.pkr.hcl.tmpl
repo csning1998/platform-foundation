@@ -98,3 +98,9 @@ variable "ssh_public_key_path" {
   description = "Path of the public key which the image authorizes for the guest VM login."
   type        = string
 }
+
+variable "extra_vars" {
+  description = "Additional Ansible --extra-vars argument pairs passed via JSON auto-vars."
+  type        = list(string)
+  default     = []
+}
