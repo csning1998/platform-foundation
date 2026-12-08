@@ -42,7 +42,7 @@ scanner=$(SONAR_TOKEN="${sonar_token}" podman create --network host \
     "${scanner_image}")
 # Copying tracked files via podman cp avoids host bind mounts under SELinux enforcing mode and excludes ignored directories.
 {
-    git ls-files -z --cached --others --exclude-standard -- tools terraform ansible packer selinux sonar-project.properties .gitignore
+    git ls-files -z --cached --others --exclude-standard -- tools terraform ansible selinux sonar-project.properties .gitignore
     printf '%s\0' .git
     for report in tools/${cli_module}/coverage.out; do
         if [ -e "${report}" ]; then printf '%s\0' "${report}"; fi
