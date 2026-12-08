@@ -1,0 +1,359 @@
+package packerfactory
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	vaultapi "github.com/hashicorp/vault/api"
+)
+
+type noopLogger struct{}
+
+func (noopLogger) Print(Level, string) {}
+func (noopLogger) PrintDivider(string) {}
+
+const validDistroSpecYAML = `name: example-distro
+stage: distro
+vnc_port: 5990
+playbook: ansible/playbooks/provision_base_image.yaml
+common_spec:
+  cpus: 2
+  memory: 4096
+  disk_size: 20480
+os_spec:
+  distro: ubuntu
+  version: "24"
+  iso_url: https://example.invalid/ubuntu-24.iso
+  iso_checksum: sha256:0123456789abcdef
+`
+
+const validServiceSpecYAML = `name: example-service
+stage: services
+vnc_port: 5993
+source_image: ../output/example-distro/example-distro.qcow2
+collection_version: 0.2.4
+playbook: ansible/playbooks/provision_base_image.yaml
+common_spec:
+  cpus: 2
+  memory: 4096
+  disk_size: 20480
+os_spec:
+  distro: ubuntu
+  version: "24"
+`
+
+func TestLoadImageSpecBytes_ParsesAndValidatesSpecs(t *testing.T) {
+	distro, err := LoadImageSpecBytes([]byte(validDistroSpecYAML), "example-distro.yaml")
+	if err != nil {
+		t.Fatalf("LoadImageSpecBytes(distro): %v", err)
+	}
+	if distro.Name != "example-distro" || distro.Stage != StageDistro || distro.VNCPort != 5990 || distro.OS.ISOURL == "" {
+		t.Errorf("distro = %+v, want populated distro spec", distro)
+	}
+
+	service, err := LoadImageSpecBytes([]byte(validServiceSpecYAML), "example-service.yaml")
+	if err != nil {
+		t.Fatalf("LoadImageSpecBytes(service): %v", err)
+	}
+	if service.Name != "example-service" || service.Stage != StageServices || service.CollectionVersion != "0.2.4" || service.SourceImage == "" {
+		t.Errorf("service = %+v, want populated service spec", service)
+	}
+
+	invalid := map[string]string{
+		"missing name":                  strings.Replace(validDistroSpecYAML, "name: example-distro\n", "", 1),
+		"invalid stage":                 strings.Replace(validDistroSpecYAML, "stage: distro", "stage: unknown", 1),
+		"distro missing iso_url":        strings.Replace(validDistroSpecYAML, "  iso_url: https://example.invalid/ubuntu-24.iso\n", "", 1),
+		"services missing source_image": strings.Replace(validServiceSpecYAML, "source_image: ../output/example-distro/example-distro.qcow2\n", "", 1),
+		"invalid vnc_port":              strings.Replace(validDistroSpecYAML, "vnc_port: 5990", "vnc_port: 80", 1),
+		"zero cpus":                     strings.Replace(validDistroSpecYAML, "cpus: 2", "cpus: 0", 1),
+		"invalid yaml":                  ":\n  - [\n",
+	}
+	for name, body := range invalid {
+		t.Run(name, func(t *testing.T) {
+			_, err := LoadImageSpecBytes([]byte(body), name+".yaml")
+			if !errors.Is(err, ErrInvalidImageSpec) {
+				t.Errorf("LoadImageSpecBytes(%s) error = %v, want ErrInvalidImageSpec", name, err)
+			}
+		})
+	}
+}
+
+func TestLoadImageSpec_ReportsMissingFile(t *testing.T) {
+	_, err := LoadImageSpec(filepath.Join(t.TempDir(), "absent.yaml"))
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("LoadImageSpec(absent) error = %v, want os.ErrNotExist", err)
+	}
+}
+
+func TestMaterializeTemplates_RendersTemplatesForEachStageAndRejectsInvalidSpec(t *testing.T) {
+	distroSpec := ImageSpec{
+		Name:     "example-distro",
+		Stage:    StageDistro,
+		VNCPort:  5990,
+		Playbook: "ansible/playbooks/provision_base_image.yaml",
+		Common:   HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
+		OS:       OSSpec{Distro: "ubuntu", Version: "24", ISOURL: "https://example.invalid/ubuntu-24.iso", ISOChecksum: "sha256:abc"},
+	}
+	serviceSpec := ImageSpec{
+		Name:        "example-service",
+		Stage:       StageServices,
+		VNCPort:     5993,
+		SourceImage: "../output/example-distro/example-distro.qcow2",
+		Playbook:    "ansible/playbooks/provision_base_image.yaml",
+		ExtraVars:   map[string]string{"example_flag": "enabled"},
+		Common:      HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
+		OS:          OSSpec{Distro: "ubuntu", Version: "24"},
+	}
+
+	cases := []struct {
+		name        string
+		spec        ImageSpec
+		wantInFile  map[string][]string
+		absentInHCL map[string][]string
+	}{
+		{
+			name: "distro",
+			spec: distroSpec,
+			wantInFile: map[string][]string{
+				"source.pkr.hcl":    {"boot_command", "http_directory"},
+				"build.pkr.hcl":     {"apt-get dist-upgrade", "{{ .Vars }}"},
+				"variables.pkr.hcl": {"iso_url"},
+			},
+			absentInHCL: map[string][]string{
+				"source.pkr.hcl":    {"disk_image   = true"},
+				"variables.pkr.hcl": {"source_image"},
+			},
+		},
+		{
+			name: "services",
+			spec: serviceSpec,
+			wantInFile: map[string][]string{
+				"source.pkr.hcl":    {"disk_image   = true"},
+				"build.pkr.hcl":     {"example_flag=enabled"},
+				"variables.pkr.hcl": {"source_image"},
+			},
+			absentInHCL: map[string][]string{
+				"source.pkr.hcl": {"boot_command"},
+				"build.pkr.hcl":  {"apt-get dist-upgrade"},
+			},
+		},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := MaterializeTemplates(c.spec, dir); err != nil {
+				t.Fatalf("MaterializeTemplates(%s): %v", c.name, err)
+			}
+			for _, rel := range []string{filepath.Join("http", "user-data"), filepath.Join("http", "meta-data")} {
+				if info, err := os.Stat(filepath.Join(dir, rel)); err != nil || info.Size() == 0 {
+					t.Errorf("materialized %s = (%v, %v), want non-empty file", rel, info, err)
+				}
+			}
+			for file, wants := range c.wantInFile {
+				raw, err := os.ReadFile(filepath.Join(dir, file))
+				if err != nil {
+					t.Fatalf("read %s: %v", file, err)
+				}
+				for _, want := range wants {
+					if !strings.Contains(string(raw), want) {
+						t.Errorf("%s missing %q", file, want)
+					}
+				}
+			}
+			for file, absents := range c.absentInHCL {
+				raw, err := os.ReadFile(filepath.Join(dir, file))
+				if err != nil {
+					t.Fatalf("read %s: %v", file, err)
+				}
+				for _, absent := range absents {
+					if strings.Contains(string(raw), absent) {
+						t.Errorf("%s unexpectedly contains %q", file, absent)
+					}
+				}
+			}
+		})
+	}
+	if err := MaterializeTemplates(ImageSpec{Stage: Stage("unknown")}, t.TempDir()); !errors.Is(err, ErrInvalidImageSpec) {
+		t.Fatalf("MaterializeTemplates(unknown) error = %v, want ErrInvalidImageSpec", err)
+	}
+}
+
+func TestRenderSpecVarFile_WritesResolvedJSONVars(t *testing.T) {
+	spec := ImageSpec{
+		Name:                "example-service",
+		Stage:               StageServices,
+		VNCPort:             5993,
+		SourceImage:         "/abs/source.qcow2",
+		SourceImageChecksum: "sha256:abcd",
+		Playbook:            "ansible/playbooks/provision_base_image.yaml",
+		Common:              HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
+		OS:                  OSSpec{Distro: "ubuntu", Version: "24"},
+	}
+	outPath := filepath.Join(t.TempDir(), "spec.auto.pkrvars.json")
+	if err := RenderSpecVarFile(spec, "/repo", "/repo/packer/output/example-service", outPath); err != nil {
+		t.Fatalf("RenderSpecVarFile: %v", err)
+	}
+	raw, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatalf("read rendered var file: %v", err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("unmarshal rendered var file: %v", err)
+	}
+	for _, key := range []string{"build_name", "vnc_port", "output_directory", "playbook_file", "ansible_dir", "common_spec", "os_spec", "source_image", "source_image_checksum"} {
+		if _, ok := got[key]; !ok {
+			t.Errorf("rendered var file lacks %q: %v", key, got)
+		}
+	}
+}
+
+func TestBuildFromSpec_RunsPackerInTempDirGeneratesChecksumAndCleansUp(t *testing.T) {
+	root := t.TempDir()
+	specPath := filepath.Join(root, "packer", "specs", "example-service.yaml")
+	for _, dir := range []string{filepath.Dir(specPath), filepath.Join(root, "ansible", "playbooks")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", dir, err)
+		}
+	}
+	for path, body := range map[string]string{
+		specPath: serviceSpecBody(),
+		filepath.Join(root, "ansible", "ansible.cfg"):                            "[defaults]\n",
+		filepath.Join(root, "ansible", "playbooks", "provision_base_image.yaml"): "---\n",
+	} {
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatalf("write %s: %v", path, err)
+		}
+	}
+
+	binDir := t.TempDir()
+	logPath := filepath.Join(t.TempDir(), "packer.log")
+	workDirRecord := filepath.Join(t.TempDir(), "workdir")
+	fakePacker := "#!/bin/sh\nset -eu\n" +
+		"pwd > \"" + workDirRecord + "\"\n" +
+		"echo \"$*\" >> \"" + logPath + "\"\n" +
+		"if [ \"$1\" = \"build\" ]; then\n" +
+		"  out_dir=$(sed -n 's/.*\"output_directory\": \"\\([^\"]*\\)\".*/\\1/p' spec.auto.pkrvars.json)\n" +
+		"  mkdir -p \"$out_dir\"\n" +
+		"  printf 'fake-qcow2' > \"$out_dir/example-service.qcow2\"\n" +
+		"fi\n"
+	if err := os.WriteFile(filepath.Join(binDir, "packer"), []byte(fakePacker), 0o755); err != nil {
+		t.Fatalf("write fake packer: %v", err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	if err := BuildFromSpec(t.Context(), root, specPath, os.Environ(), noopLogger{}); err != nil {
+		t.Fatalf("BuildFromSpec: %v", err)
+	}
+
+	logBytes, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("read packer log: %v", err)
+	}
+	if !strings.Contains(string(logBytes), "init .") || !strings.Contains(string(logBytes), "build .") {
+		t.Errorf("packer log = %q, want both 'init .' and 'build .'", string(logBytes))
+	}
+	sumPath := filepath.Join(root, "packer", "output", "example-service", "example-service.qcow2.sha256")
+	if _, err := os.Stat(sumPath); err != nil {
+		t.Errorf("checksum missing at %s: %v", sumPath, err)
+	}
+	workDirBytes, err := os.ReadFile(workDirRecord)
+	if err != nil {
+		t.Fatalf("read workdir record: %v", err)
+	}
+	if _, err := os.Stat(strings.TrimSpace(string(workDirBytes))); !os.IsNotExist(err) {
+		t.Errorf("temporary template dir %s still exists after BuildFromSpec", strings.TrimSpace(string(workDirBytes)))
+	}
+}
+
+func serviceSpecBody() string {
+	return validServiceSpecYAML
+}
+
+func TestClean_RemovesTargetOutputsAndSweepsCachePreservingISOs(t *testing.T) {
+	outputRoot := t.TempDir()
+	cacheDir := t.TempDir()
+	for _, p := range []string{
+		filepath.Join(outputRoot, "base-a"),
+		filepath.Join(outputRoot, "base-b"),
+	} {
+		if err := os.MkdirAll(p, 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", p, err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(cacheDir, "keep.iso"), []byte("iso"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cacheDir, "junk.txt"), []byte("junk"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := Clean(outputRoot, "base-a", nil, cacheDir, noopLogger{}); err != nil {
+		t.Fatalf("Clean: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(outputRoot, "base-a")); !os.IsNotExist(err) {
+		t.Error("base-a output should have been removed")
+	}
+	if _, err := os.Stat(filepath.Join(outputRoot, "base-b")); err != nil {
+		t.Error("base-b output should have survived Clean")
+	}
+	if _, err := os.Stat(filepath.Join(cacheDir, "keep.iso")); err != nil {
+		t.Error(".iso entry must be preserved")
+	}
+	if _, err := os.Stat(filepath.Join(cacheDir, "junk.txt")); !os.IsNotExist(err) {
+		t.Error("junk.txt should have been swept")
+	}
+}
+
+func TestReadGuestCredentialEnv_ReadsFieldsAndRedactsMissingFieldErrors(t *testing.T) {
+	const kvPath = "example-owner/packer/guest-image"
+	data := map[string]any{
+		"ssh_username":        "user",
+		"ssh_password":        "secret-value",
+		"ssh_password_hash":   "hash",
+		"ssh_public_key_path": "/key.pub",
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/secret/data/"+kvPath {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"data": data, "metadata": map[string]any{}}})
+	}))
+	defer srv.Close()
+
+	cfg := vaultapi.DefaultConfig()
+	cfg.Address = srv.URL
+	client, err := vaultapi.NewClient(cfg)
+	if err != nil {
+		t.Fatalf("vaultapi.NewClient: %v", err)
+	}
+	client.SetToken("test-token")
+
+	got, err := ReadGuestCredentialEnv(context.Background(), client, kvPath)
+	if err != nil {
+		t.Fatalf("ReadGuestCredentialEnv: %v", err)
+	}
+	want := "PKR_VAR_ssh_username=user\nPKR_VAR_ssh_password=secret-value\nPKR_VAR_ssh_password_hash=hash\nPKR_VAR_ssh_public_key_path=/key.pub"
+	if strings.Join(got, "\n") != want {
+		t.Errorf("ReadGuestCredentialEnv = %q, want %q", got, want)
+	}
+
+	delete(data, "ssh_password_hash")
+	_, err = ReadGuestCredentialEnv(context.Background(), client, kvPath)
+	if !errors.Is(err, ErrGuestCredentialMissing) || !strings.Contains(err.Error(), "ssh_password_hash") {
+		t.Fatalf("ReadGuestCredentialEnv missing field error = %v, want ErrGuestCredentialMissing naming ssh_password_hash", err)
+	}
+	if strings.Contains(err.Error(), "secret-value") {
+		t.Errorf("ReadGuestCredentialEnv error %q leaked credential value", err)
+	}
+}
