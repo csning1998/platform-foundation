@@ -11,10 +11,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"platform/internal/clusterops"
-	"platform/internal/config"
-	"platform/internal/operatorops"
-	"platform/internal/ui"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/clusterops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/config"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/operatorops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/ui"
 )
 
 func (a *app) newWorkstation() (clusterops.Workstation, error) {

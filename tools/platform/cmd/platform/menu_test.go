@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"platform/internal/ui"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/ui"
 )
 
 func TestPrintEnvironmentBanner_ToleratesUnreadableEnvFile(t *testing.T) {

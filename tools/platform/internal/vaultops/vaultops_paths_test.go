@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"platform/internal/config"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/config"
 )
 
 func TestNewPaths_InitializesFieldsAndResolvesPaths(t *testing.T) {

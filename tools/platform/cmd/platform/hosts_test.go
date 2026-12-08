@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"platform/internal/config"
-	"platform/internal/hostsops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/config"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/hostsops"
 )
 
 const hostsNetworkXML = `<network><dns><host ip='172.16.125.250'><hostname>example-platform-spire-parent.dev</hostname></host></dns></network>`

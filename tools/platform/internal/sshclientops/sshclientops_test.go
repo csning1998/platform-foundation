@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"platform/internal/config"
-	"platform/internal/ui"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/config"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/ui"
 )
 
 // writeSSHFixture writes files under home/.ssh and returns the .ssh directory.

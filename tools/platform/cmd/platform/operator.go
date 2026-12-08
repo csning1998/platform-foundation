@@ -6,7 +6,7 @@ import (
 	"os"
 	"syscall"
 
-	"platform/internal/operatorops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/operatorops"
 )
 
 // Replacing the current process via exec ensures the JWT-SVID in the environment is exposed to terraform alone.

@@ -10,8 +10,8 @@ import (
 	"sort"
 	"strings"
 
-	"platform/internal/ui"
-	"platform/pkg/packerfactory"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/ui"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/pkg/packerfactory"
 )
 
 //go:embed specs/distro/*.yaml specs/services/*.yaml

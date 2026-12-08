@@ -15,8 +15,8 @@ import (
 
 	"gitlab.com/csning1998-lab/terraform/terraform-provider-sshclient/sshops/include"
 
-	"platform/internal/config"
-	"platform/internal/ui"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/config"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/ui"
 )
 
 // clusterPrefix requires a cluster suffix, hence the prefix never matches the shared guest key id_<algorithm>_<ProjectCode>.

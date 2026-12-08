@@ -10,8 +10,8 @@ import (
 
 	libvirt "libvirt.org/go/libvirt"
 
-	"platform/internal/config"
-	"platform/internal/ui"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/config"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/ui"
 )
 
 // ProjectCode defines the target resource prefix used to filter libvirt entities during purge operations.

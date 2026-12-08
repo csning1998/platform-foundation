@@ -1,4 +1,4 @@
-module platform
+module gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform
 
 go 1.27.0
 

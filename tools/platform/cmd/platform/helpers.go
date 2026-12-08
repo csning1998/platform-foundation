@@ -3,8 +3,8 @@ package main
 import (
 	"os"
 
-	"platform/internal/config"
-	"platform/internal/vaultops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/config"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/vaultops"
 )
 
 func (a *app) newVaultPaths() vaultops.Paths {

@@ -18,9 +18,9 @@ import (
 
 	vaultapi "github.com/hashicorp/vault/api"
 
-	"platform/internal/config"
-	"platform/internal/operatorops"
-	"platform/internal/terraformops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/config"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/operatorops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/terraformops"
 )
 
 var (

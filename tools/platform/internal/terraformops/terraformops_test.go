@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"platform/internal/ui"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/ui"
 )
 
 func TestReportCleanupStatus_RejectsEmptyTarget(t *testing.T) {

@@ -13,10 +13,10 @@ import (
 
 	"github.com/apenella/go-ansible/v2/pkg/playbook"
 
-	"platform/internal/ansibleops"
-	"platform/internal/config"
-	"platform/internal/terraformops"
-	"platform/internal/ui"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/ansibleops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/config"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/terraformops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/ui"
 )
 
 var (

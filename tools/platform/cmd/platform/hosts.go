@@ -3,10 +3,10 @@ package main
 import (
 	"context"
 
-	"platform/internal/config"
-	"platform/internal/hostsops"
-	"platform/internal/libvirtops"
-	"platform/internal/ui"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/config"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/hostsops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/libvirtops"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/ui"
 )
 
 // syncHosts rewrites the managed block of /etc/hosts from the libvirt DNS records. Only the backup and the write

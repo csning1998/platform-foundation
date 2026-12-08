@@ -13,7 +13,7 @@ import (
 
 	vaultapi "github.com/hashicorp/vault/api"
 
-	"platform/internal/config"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/config"
 )
 
 type purgeVaultRecorder struct {
