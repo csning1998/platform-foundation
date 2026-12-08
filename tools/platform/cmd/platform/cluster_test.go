@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"platform/internal/clusterops"
+	"platform/internal/operatorops"
 )
 
 func bastionOperator(service, component string) map[string]any {
@@ -218,5 +219,28 @@ func TestOpenClusterShell_RejectsInvalidTarget(t *testing.T) {
 	err := a.openClusterShell(context.Background(), "keycloak")
 	if !errors.Is(err, clusterops.ErrInvalidTarget) {
 		t.Errorf("openClusterShell error = %v, want ErrInvalidTarget", err)
+	}
+}
+
+func TestClusterOperations_RejectsInvalidOwnerUser(t *testing.T) {
+	cases := []struct {
+		name string
+		run  func(*app) error
+	}{
+		{"reportClusterStatus", func(a *app) error { return a.reportClusterStatus(context.Background(), "vault-downstream/frontend") }},
+		{"openClusterShell", func(a *app) error { return a.openClusterShell(context.Background(), "vault-downstream/frontend") }},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			newClusterEnvironment(t)
+			t.Setenv("SHELL", "/bin/true")
+			a, _ := newOperationsApp(t, "")
+			a.resolveOwnerCode = func() (string, error) {
+				return operatorops.ResolveOwnerFromUser("gitlab_runner")
+			}
+			if err := c.run(a); !errors.Is(err, operatorops.ErrInvalidOwnerUser) {
+				t.Fatalf("%s error = %v, want ErrInvalidOwnerUser", c.name, err)
+			}
+		})
 	}
 }

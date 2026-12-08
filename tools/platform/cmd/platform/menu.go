@@ -94,7 +94,7 @@ func (a *app) printVaultStatusBanner(ctx context.Context) {
 		a.out.Print(ui.OK, "Bastion Vault: Running (Unsealed)")
 	}
 
-	tenantsLayerDir := a.newWorkstation().TenantsLayerDir
+	tenantsLayerDir := filepath.Join(a.terraform, "layers", config.DownstreamVaultTenantsLayer)
 	coordinates, err := clusterops.ReadCoordinates(ctx, tenantsLayerDir)
 	if err != nil {
 		a.out.Print(ui.Warn, "Downstream Vault: Unknown (the outputs of "+filepath.Base(tenantsLayerDir)+" are unreadable)")

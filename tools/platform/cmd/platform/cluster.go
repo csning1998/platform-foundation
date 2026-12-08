@@ -17,16 +17,16 @@ import (
 	"platform/internal/ui"
 )
 
-func (a *app) newWorkstation() clusterops.Workstation {
-	ownerCode, err := operatorops.CurrentOwnerCode()
+func (a *app) newWorkstation() (clusterops.Workstation, error) {
+	ownerCode, err := a.currentOwnerCode()
 	if err != nil {
-		ownerCode = config.ProjectCode
+		return clusterops.Workstation{}, err
 	}
 	return clusterops.Workstation{
 		TenantsLayerDir: filepath.Join(a.terraform, "layers", config.DownstreamVaultTenantsLayer),
 		Operator:        operatorops.Config{WrapperDir: operatorops.DefaultWrapperDir, OwnerCode: ownerCode},
 		Getenv:          os.Getenv,
-	}
+	}, nil
 }
 
 func (a *app) reportSession(session clusterops.Session) {
@@ -38,7 +38,11 @@ func (a *app) reportSession(session clusterops.Session) {
 }
 
 func (a *app) openClusterShell(ctx context.Context, arg string) error {
-	session, err := a.newWorkstation().OpenSession(ctx, arg)
+	ws, err := a.newWorkstation()
+	if err != nil {
+		return err
+	}
+	session, err := ws.OpenSession(ctx, arg)
 	if err != nil {
 		return err
 	}
@@ -49,7 +53,10 @@ func (a *app) openClusterShell(ctx context.Context, arg string) error {
 }
 
 func (a *app) reportClusterStatus(ctx context.Context, arg string) error {
-	ws := a.newWorkstation()
+	ws, err := a.newWorkstation()
+	if err != nil {
+		return err
+	}
 	coordinates, err := clusterops.ReadCoordinates(ctx, ws.TenantsLayerDir)
 	if err != nil {
 		return err

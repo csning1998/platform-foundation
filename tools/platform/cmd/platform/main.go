@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"platform/internal/config"
+	"platform/internal/operatorops"
 	"platform/internal/ui"
 )
 
@@ -33,6 +34,14 @@ type app struct {
 
 	// readGuestCredentialEnv replaces the read of the guest VM credentials through the Vault Proxy when set.
 	readGuestCredentialEnv func(context.Context) ([]string, error)
+	resolveOwnerCode       func() (string, error)
+}
+
+func (a *app) currentOwnerCode() (string, error) {
+	if a.resolveOwnerCode != nil {
+		return a.resolveOwnerCode()
+	}
+	return operatorops.CurrentOwnerCode()
 }
 
 func main() {

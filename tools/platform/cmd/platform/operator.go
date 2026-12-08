@@ -15,7 +15,7 @@ func (a *app) runLayerTerraform(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("terraform: %w", err)
 	}
-	ownerCode, err := operatorops.CurrentOwnerCode()
+	ownerCode, err := a.currentOwnerCode()
 	if err != nil {
 		return fmt.Errorf("terraform: %w", err)
 	}
