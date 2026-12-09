@@ -28,19 +28,16 @@
       register: base_baremetal_minio_go_install_result
       changed_when: true
 
-    - name: "Step B2. Move MinIO binary to system path"
-      ansible.builtin.command:
-        cmd: "mv /root/go/bin/minio {{ base_baremetal_minio_base.install_path }}"
-        creates: "{{ base_baremetal_minio_base.install_path }}"
-
-    - name: "Step B3. Ensure binary is executable"
-      ansible.builtin.file:
-        path: "{{ base_baremetal_minio_base.install_path }}"
+    - name: "Step B2. Install MinIO binary to system path"
+      ansible.builtin.copy:
+        src: "/root/go/bin/minio"
+        dest: "{{ base_baremetal_minio_base.install_path }}"
+        remote_src: true
         mode: "0755"
         owner: root
         group: root
 
-    - name: "Step B4. Install MinIO Client from source (github.com/minio/mc)"
+    - name: "Step B3. Install MinIO Client from source (github.com/minio/mc)"
       ansible.builtin.command:
         cmd: "/usr/bin/go install github.com/minio/mc@{{ base_baremetal_minio_base.mc_release_version }}"
       environment:
@@ -48,24 +45,21 @@
       register: base_baremetal_minio_mc_go_install_result
       changed_when: true
 
-    - name: "Step B5. Move MinIO Client binary to system path"
-      ansible.builtin.command:
-        cmd: "mv /root/go/bin/mc {{ base_baremetal_minio_base.mc_install_path }}"
-        creates: "{{ base_baremetal_minio_base.mc_install_path }}"
-
-    - name: "Step B6. Ensure mc binary is executable"
-      ansible.builtin.file:
-        path: "{{ base_baremetal_minio_base.mc_install_path }}"
+    - name: "Step B4. Install MinIO Client binary to system path"
+      ansible.builtin.copy:
+        src: "/root/go/bin/mc"
+        dest: "{{ base_baremetal_minio_base.mc_install_path }}"
+        remote_src: true
         mode: "0755"
         owner: root
         group: root
 
-    - name: "Step B7. Verify mc installation"
+    - name: "Step B5. Verify mc installation"
       ansible.builtin.command: mc --version
       register: base_baremetal_minio_mc_version
       changed_when: false
 
-    - name: "Step B8. Print mc version"
+    - name: "Step B6. Print mc version"
       ansible.builtin.debug:
         msg: "MinIO Client installed: {{ base_baremetal_minio_mc_version.stdout }}"
 
