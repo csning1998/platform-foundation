@@ -174,9 +174,9 @@ QEMU Builder | Integrations | Packer | HashiCorp Developer
     ```hcl
     source "qemu" "ubuntu" {
         ...
-        disk_interface = "virtio"  # Paravirtualized Harddisk
+        disk_interface = "virtio"      # Paravirtualized Harddisk
         net_device     = "virtio-net"  # Paravirtualized Network
-        net_bridge     = "virbr0"  # Bridge network
+        net_bridge     = "virbr0"      # Bridge network
     }
     ```
 
@@ -200,7 +200,7 @@ QEMU Builder | Integrations | Packer | HashiCorp Developer
 
     ```bash
     sudo systemctl is-active libvirtd  # Check status
-    sudo systemctl start libvirtd  # Start Libvirt Service
+    sudo systemctl start libvirtd      # Start Libvirt Service
     ```
 
 5. 上面完成後，接下來就試開機會需要使用到的「螢幕」。原則上對於類 Type-I Hypervisor 的架構之下，不會直接看到虛擬機的 GUI 視窗的 VM 畫面，這情況下可以使用 VNC Viewer。由於 QEMU 解析 VNC display address 的方式，port 最小值無法設定低於 `5900`，而最大值不能超過 `6000`。Packer 會隨機指定一個 port 給 VNC 使用：
