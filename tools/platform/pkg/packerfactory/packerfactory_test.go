@@ -692,3 +692,79 @@ func TestRenderSpecVarFile_NormalizesRelativeProjectRoot(t *testing.T) {
 		})
 	}
 }
+
+func assertAnsiblePathOverrides(t *testing.T, baseSpec ImageSpec, ansibleDir, ansibleConfig, wantDir, wantConfig string) {
+	t.Helper()
+	spec := baseSpec
+	spec.AnsibleDir = ansibleDir
+	spec.AnsibleConfig = ansibleConfig
+	outPath := filepath.Join(t.TempDir(), "spec.auto.pkrvars.json")
+	if err := RenderSpecVarFile(spec, "/repo", "example-service", outPath); err != nil {
+		t.Fatalf("RenderSpecVarFile: %v", err)
+	}
+	raw, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatalf("read var file: %v", err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("unmarshal var file: %v", err)
+	}
+	if got["ansible_dir"] != wantDir {
+		t.Errorf("ansible_dir = %v, want %q", got["ansible_dir"], wantDir)
+	}
+	if got["ansible_config"] != wantConfig {
+		t.Errorf("ansible_config = %v, want %q", got["ansible_config"], wantConfig)
+	}
+}
+
+func TestRenderSpecVarFile_SupportsAnsiblePathOverrides(t *testing.T) {
+	baseSpec := ImageSpec{
+		Name:        "example-service",
+		Stage:       StageServices,
+		VNCPort:     5993,
+		SourceImage: "packer/output/example-distro/example-distro.qcow2",
+		Playbook:    "ansible/playbooks/provision_base_image.yaml",
+		Common:      HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
+		OS:          OSSpec{Distro: "ubuntu", Version: "24"},
+	}
+
+	cases := []struct {
+		name          string
+		ansibleDir    string
+		ansibleConfig string
+		wantDir       string
+		wantConfig    string
+	}{
+		{
+			name:       "defaults",
+			wantDir:    "/repo/ansible",
+			wantConfig: "/repo/ansible/ansible.cfg",
+		},
+		{
+			name:       "relative ansible_dir override",
+			ansibleDir: "custom/ansible",
+			wantDir:    "/repo/custom/ansible",
+			wantConfig: "/repo/custom/ansible/ansible.cfg",
+		},
+		{
+			name:          "relative ansible_config override",
+			ansibleDir:    "custom/ansible",
+			ansibleConfig: "custom/other.cfg",
+			wantDir:       "/repo/custom/ansible",
+			wantConfig:    "/repo/custom/other.cfg",
+		},
+		{
+			name:          "absolute ansible_config override",
+			ansibleConfig: "/etc/ansible/custom.cfg",
+			wantDir:       "/repo/ansible",
+			wantConfig:    "/etc/ansible/custom.cfg",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assertAnsiblePathOverrides(t, baseSpec, tc.ansibleDir, tc.ansibleConfig, tc.wantDir, tc.wantConfig)
+		})
+	}
+}

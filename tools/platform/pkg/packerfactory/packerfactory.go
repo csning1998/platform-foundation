@@ -85,6 +85,8 @@ type ImageSpec struct {
 	SourceImageChecksum string            `yaml:"source_image_checksum,omitempty" json:"source_image_checksum,omitempty"`
 	CollectionVersion   string            `yaml:"collection_version,omitempty" json:"collection_version,omitempty"`
 	Playbook            string            `yaml:"playbook" json:"playbook"`
+	AnsibleDir          string            `yaml:"ansible_dir,omitempty" json:"ansible_dir,omitempty"`
+	AnsibleConfig       string            `yaml:"ansible_config,omitempty" json:"ansible_config,omitempty"`
 	ExtraVars           map[string]string `yaml:"extra_vars,omitempty" json:"extra_vars,omitempty"`
 	Common              HardwareSpec      `yaml:"common_spec" json:"common_spec"`
 	OS                  OSSpec            `yaml:"os_spec" json:"os_spec"`
@@ -243,13 +245,20 @@ func RenderSpecVarFile(spec ImageSpec, projectRoot, outputDir, varFilePath strin
 		return fmt.Errorf("packerfactory: resolve project root %s: %w", projectRoot, err)
 	}
 	ansibleDir := filepath.Join(absRoot, "ansible")
+	if spec.AnsibleDir != "" {
+		ansibleDir = resolveSpecPath(absRoot, spec.AnsibleDir)
+	}
+	ansibleConfig := filepath.Join(ansibleDir, "ansible.cfg")
+	if spec.AnsibleConfig != "" {
+		ansibleConfig = resolveSpecPath(absRoot, spec.AnsibleConfig)
+	}
 	vars := map[string]any{
 		"build_name":       spec.Name,
 		"vnc_port":         spec.VNCPort,
 		"output_directory": outputDir,
 		"playbook_file":    resolveSpecPath(absRoot, spec.Playbook),
 		"ansible_dir":      ansibleDir,
-		"ansible_config":   filepath.Join(ansibleDir, "ansible.cfg"),
+		"ansible_config":   ansibleConfig,
 		"common_spec":      spec.Common,
 		"os_spec":          spec.OS,
 	}

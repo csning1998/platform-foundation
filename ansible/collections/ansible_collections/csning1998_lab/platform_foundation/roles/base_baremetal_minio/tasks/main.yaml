@@ -28,22 +28,28 @@
       register: base_baremetal_minio_go_install_result
       changed_when: true
 
-    - name: "Step B2. Move MinIO binary to system path"
-      ansible.builtin.command:
-        cmd: "mv /root/go/bin/minio {{ base_baremetal_minio_base.install_path }}"
-        creates: "{{ base_baremetal_minio_base.install_path }}"
-
-    - name: "Step B3. Ensure binary is executable"
-      ansible.builtin.file:
-        path: "{{ base_baremetal_minio_base.install_path }}"
+    - name: "Step B2. Install MinIO binary to system path"
+      ansible.builtin.copy:
+        src: "/root/go/bin/minio"
+        dest: "{{ base_baremetal_minio_base.install_path }}"
+        remote_src: true
         mode: "0755"
         owner: root
         group: root
 
-    - name: "Step B4. Download MinIO Client"
-      ansible.builtin.get_url:
-        url: "https://dl.min.io/client/mc/release/linux-amd64/mc"
-        dest: "/usr/local/bin/mc"
+    - name: "Step B3. Install MinIO Client from source (github.com/minio/mc)"
+      ansible.builtin.command:
+        cmd: "/usr/bin/go install github.com/minio/mc@{{ base_baremetal_minio_base.mc_release_version }}"
+      environment:
+        GOPATH: "/root/go"
+      register: base_baremetal_minio_mc_go_install_result
+      changed_when: true
+
+    - name: "Step B4. Install MinIO Client binary to system path"
+      ansible.builtin.copy:
+        src: "/root/go/bin/mc"
+        dest: "{{ base_baremetal_minio_base.mc_install_path }}"
+        remote_src: true
         mode: "0755"
         owner: root
         group: root

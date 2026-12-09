@@ -1,6 +1,6 @@
 name: base-docker-keycloak
 stage: services
-vnc_port: 5990
+vnc_port: 6000
 source_image: packer/output/ubuntu-24-updated/ubuntu-24-updated.qcow2
 playbook: ansible/playbooks/provision_base_image.yaml
 common_spec:

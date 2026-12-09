@@ -16,7 +16,7 @@
     - name: "Step 3. Install the automated SSH public key for automation"
       ansible.posix.authorized_key:
         user: "{{ ssh_user }}"
-        key: "{{ lookup('file', public_key_file) }}"
+        key: "{{ lookup('file', public_key_file | expanduser) }}"
         path: "/home/{{ ssh_user }}/.ssh/authorized_keys"
         state: present
 

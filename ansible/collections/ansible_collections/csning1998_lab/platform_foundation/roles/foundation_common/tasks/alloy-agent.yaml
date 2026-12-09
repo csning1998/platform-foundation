@@ -34,6 +34,11 @@
         dest: "/tmp/alloy-{{ foundation_common_alloy_agent_os }}-{{ foundation_common_alloy_agent_arch }}.zip"
         checksum: "sha256:{{ foundation_common_alloy_agent_sha256 }}"
         mode: "0644"
+        timeout: 60
+      register: foundation_common_alloy_download
+      retries: 3
+      delay: 5
+      until: foundation_common_alloy_download is succeeded
       when: foundation_common_alloy_needs_install
 
     - name: "Step 4. Extract Alloy archive to staging directory"
