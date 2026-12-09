@@ -39,6 +39,7 @@ func TestListAllEmbeddedBases_DiscoversAndValidatesAllSpecs(t *testing.T) {
 		t.Errorf("ListAllEmbeddedBases() not sorted: %v", all)
 	}
 
+	seenVNCPorts := make(map[int]string, len(all))
 	for _, name := range all {
 		spec, err := LoadEmbeddedSpec(name)
 		if err != nil {
@@ -48,6 +49,10 @@ func TestListAllEmbeddedBases_DiscoversAndValidatesAllSpecs(t *testing.T) {
 		if spec.Name != name {
 			t.Errorf("spec.Name = %q, want %q", spec.Name, name)
 		}
+		if prev, dup := seenVNCPorts[spec.VNCPort]; dup {
+			t.Errorf("duplicate vnc_port %d in %q and %q", spec.VNCPort, prev, name)
+		}
+		seenVNCPorts[spec.VNCPort] = name
 	}
 }
 
