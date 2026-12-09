@@ -7,3 +7,5 @@ base_baremetal_minio_base:
   config_dir: "/etc/minio"
   go_package: "golang-go"
   release_version: "RELEASE.2025-10-15T17-29-55Z"
+  mc_install_path: "/usr/local/bin/mc"
+  mc_release_version: "RELEASE.2025-08-13T08-35-41Z"
