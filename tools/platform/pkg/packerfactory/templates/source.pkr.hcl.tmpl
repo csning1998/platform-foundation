@@ -15,7 +15,7 @@ locals {
 <%- end %>
 }
 
-source "qemu" "ubuntu" {
+source "qemu" "guest" {
   vm_name          = local.final_vm_name
   output_directory = var.output_directory
   vnc_port_min     = var.vnc_port
@@ -46,24 +46,27 @@ source "qemu" "ubuntu" {
   headless       = true
   format         = "qcow2"
 
-<%- if eq .Stage "distro" %>
+<%- if .UsesAutoinstall %>
   http_directory = "${path.root}/http"
 <%- end %>
   cd_content = {
+<%- if .UsesAutoinstall %>
     "/user-data" = templatefile("${path.root}/http/user-data", {
       hostname      = local.final_hostname
       username      = local.ssh_username
       password_hash = local.ssh_password_hash
     })
+<%- end %>
     "/meta-data" = "instance-id: ${local.final_hostname}\nlocal-hostname: ${local.final_hostname}"
   }
   cd_label = "cidata"
 
   boot_wait = "5s"
-<%- if eq .Stage "distro" %>
+<%- if and (eq .Stage "distro") (gt (len .BootCommand) 0) %>
   boot_command = [
-    "<wait2s>", "e<wait>", "<down><down><down><end>",
-    " autoinstall ds=nocloud;", "<f10>"
+<%- range .BootCommand %>
+    <% hclString . %>,
+<%- end %>
   ]
 <%- end %>
 

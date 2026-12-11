@@ -70,10 +70,12 @@ type HardwareSpec struct {
 
 // OSSpec defines operating system metadata and optional ISO installation coordinates.
 type OSSpec struct {
-	Distro      string `yaml:"distro" json:"distro"`
-	Version     string `yaml:"version" json:"version"`
-	ISOURL      string `yaml:"iso_url,omitempty" json:"iso_url,omitempty"`
-	ISOChecksum string `yaml:"iso_checksum,omitempty" json:"iso_checksum,omitempty"`
+	Distro         string   `yaml:"distro" json:"distro"`
+	Version        string   `yaml:"version" json:"version"`
+	PackageManager string   `yaml:"package_manager,omitempty" json:"package_manager,omitempty"`
+	BootCommand    []string `yaml:"boot_command,omitempty" json:"boot_command,omitempty"`
+	ISOURL         string   `yaml:"iso_url,omitempty" json:"iso_url,omitempty"`
+	ISOChecksum    string   `yaml:"iso_checksum,omitempty" json:"iso_checksum,omitempty"`
 }
 
 // ImageSpec declares a data-driven Packer image build specification.
@@ -138,6 +140,22 @@ func isUnsafePathSegment(name string) bool {
 	return name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`)
 }
 
+func validateOSSpec(spec ImageSpec) error {
+	if isUnsafePathSegment(spec.OS.Distro) || isUnsafePathSegment(spec.OS.Version) {
+		return fmt.Errorf("%w: os_spec distro and version must be non-empty single path segments", ErrInvalidImageSpec)
+	}
+	if _, _, err := resolveDistroProfile(spec.OS); err != nil {
+		return err
+	}
+	if spec.Stage == StageDistro && (spec.OS.ISOURL == "" || spec.OS.ISOChecksum == "") {
+		return fmt.Errorf("%w: distro stage requires os_spec.iso_url and os_spec.iso_checksum", ErrInvalidImageSpec)
+	}
+	if spec.Stage == StageServices && spec.SourceImage == "" {
+		return fmt.Errorf("%w: services stage requires source_image", ErrInvalidImageSpec)
+	}
+	return nil
+}
+
 func validateImageSpec(spec ImageSpec) error {
 	if isUnsafePathSegment(spec.Name) {
 		return fmt.Errorf("%w: name %q must be a non-empty single path segment", ErrInvalidImageSpec, spec.Name)
@@ -154,38 +172,67 @@ func validateImageSpec(spec ImageSpec) error {
 	if spec.Common.CPUs <= 0 || spec.Common.Memory <= 0 || spec.Common.DiskSize <= 0 {
 		return fmt.Errorf("%w: common_spec cpus, memory, and disk_size must be positive", ErrInvalidImageSpec)
 	}
-	if isUnsafePathSegment(spec.OS.Distro) || isUnsafePathSegment(spec.OS.Version) {
-		return fmt.Errorf("%w: os_spec distro and version must be non-empty single path segments", ErrInvalidImageSpec)
+	return validateOSSpec(spec)
+}
+
+type templateContext struct {
+	ImageSpec
+	UsesAutoinstall   bool
+	BootCommand       []string
+	DistroShellInline []string
+}
+
+func buildTemplateContext(spec ImageSpec) (templateContext, error) {
+	if spec.Stage != StageDistro && spec.Stage != StageServices {
+		return templateContext{}, fmt.Errorf("%w: unsupported stage %q", ErrInvalidImageSpec, spec.Stage)
 	}
-	if spec.Stage == StageDistro && (spec.OS.ISOURL == "" || spec.OS.ISOChecksum == "") {
-		return fmt.Errorf("%w: distro stage requires os_spec.iso_url and os_spec.iso_checksum", ErrInvalidImageSpec)
+	profile, inline, err := resolveDistroProfile(spec.OS)
+	if err != nil {
+		return templateContext{}, err
 	}
-	if spec.Stage == StageServices && spec.SourceImage == "" {
-		return fmt.Errorf("%w: services stage requires source_image", ErrInvalidImageSpec)
+	ctx := templateContext{
+		ImageSpec:       spec,
+		UsesAutoinstall: spec.Stage == StageDistro && profile.usesCloudInitAutoinstall,
 	}
-	return nil
+	if spec.Stage == StageDistro {
+		ctx.BootCommand = spec.OS.BootCommand
+		if len(ctx.BootCommand) == 0 {
+			ctx.BootCommand = profile.bootCommand
+		}
+		ctx.DistroShellInline = inline
+	}
+	return ctx, nil
+}
+
+func encodeHCLString(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	s = strings.ReplaceAll(s, `"`, `\"`)
+	s = strings.ReplaceAll(s, `${`, `$${`)
+	return `"` + s + `"`
 }
 
 // MaterializeTemplates renders the embedded Packer templates for spec into targetDir.
 func MaterializeTemplates(spec ImageSpec, targetDir string) error {
-	if spec.Stage != StageDistro && spec.Stage != StageServices {
-		return fmt.Errorf("%w: unsupported stage %q", ErrInvalidImageSpec, spec.Stage)
+	tplCtx, err := buildTemplateContext(spec)
+	if err != nil {
+		return err
 	}
 	if err := os.MkdirAll(targetDir, 0o700); err != nil {
 		return fmt.Errorf("packerfactory: create template dir %s: %w", targetDir, err)
 	}
 
+	funcs := template.FuncMap{"hclString": encodeHCLString}
 	for _, name := range []string{"source.pkr.hcl", "build.pkr.hcl", "variables.pkr.hcl"} {
 		raw, err := embeddedTemplates.ReadFile(path.Join("templates", name+".tmpl"))
 		if err != nil {
 			return fmt.Errorf("packerfactory: read embedded template %s: %w", name, err)
 		}
-		tmpl, err := template.New(name).Delims("<%", "%>").Parse(string(raw))
+		tmpl, err := template.New(name).Funcs(funcs).Delims("<%", "%>").Parse(string(raw))
 		if err != nil {
 			return fmt.Errorf("packerfactory: parse template %s: %w", name, err)
 		}
 		var buf bytes.Buffer
-		if err := tmpl.Execute(&buf, spec); err != nil {
+		if err := tmpl.Execute(&buf, tplCtx); err != nil {
 			return fmt.Errorf("packerfactory: render template %s: %w", name, err)
 		}
 		if err := os.WriteFile(filepath.Join(targetDir, name), buf.Bytes(), 0o600); err != nil {
