@@ -1,0 +1,14 @@
+---
+name: ubuntu-26-updated
+stage: distro
+vnc_port: 5988
+playbook: ansible/playbooks/provision_base_image.yaml
+common_spec:
+  cpus: 2
+  memory: 4096
+  disk_size: 20480
+os_spec:
+  distro: ubuntu
+  version: "26"
+  iso_url: https://releases.ubuntu.com/26.04/ubuntu-26.04.1-live-server-amd64.iso
+  iso_checksum: sha256:cc8a95cde20f6ced61a322420de00f10cc3c90ced545daa46cb9c1a117f1d927

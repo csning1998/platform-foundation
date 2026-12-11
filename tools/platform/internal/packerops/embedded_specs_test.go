@@ -16,8 +16,8 @@ func TestListAllEmbeddedBases_DiscoversAndValidatesAllSpecs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListEmbeddedSpecs(distro): %v", err)
 	}
-	if len(distros) != 1 {
-		t.Fatalf("distro spec count = %d, want 1: %v", len(distros), distros)
+	if len(distros) != 2 {
+		t.Fatalf("distro spec count = %d, want 2: %v", len(distros), distros)
 	}
 
 	services, err := ListEmbeddedSpecs(packerfactory.StageServices)
@@ -32,8 +32,8 @@ func TestListAllEmbeddedBases_DiscoversAndValidatesAllSpecs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListAllEmbeddedBases: %v", err)
 	}
-	if len(all) != 12 {
-		t.Fatalf("all embedded bases count = %d, want 12: %v", len(all), all)
+	if len(all) != 13 {
+		t.Fatalf("all embedded bases count = %d, want 13: %v", len(all), all)
 	}
 	if !slices.IsSorted(all) {
 		t.Errorf("ListAllEmbeddedBases() not sorted: %v", all)
