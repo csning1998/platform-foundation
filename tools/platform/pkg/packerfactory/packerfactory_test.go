@@ -768,3 +768,96 @@ func TestRenderSpecVarFile_SupportsAnsiblePathOverrides(t *testing.T) {
 		})
 	}
 }
+
+func TestMaterializeTemplates_DispatchesByDistroAndUsesNeutralSource(t *testing.T) {
+	cases := []struct {
+		name         string
+		spec         ImageSpec
+		wantInFile   map[string][]string
+		absentInFile map[string][]string
+	}{
+		{
+			name: "apt distro",
+			spec: ImageSpec{
+				Name:     "example-ubuntu",
+				Stage:    StageDistro,
+				VNCPort:  5990,
+				Playbook: "ansible/playbooks/provision_base_image.yaml",
+				Common:   HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
+				OS:       OSSpec{Distro: "ubuntu", Version: "26", ISOURL: "https://example.invalid/ubuntu-26.iso", ISOChecksum: "sha256:abc"},
+			},
+			wantInFile: map[string][]string{
+				"source.pkr.hcl": {`source "qemu" "guest"`, "autoinstall ds=nocloud;", "http/user-data"},
+				"build.pkr.hcl":  {`source.qemu.guest`, "apt-get dist-upgrade"},
+			},
+			absentInFile: map[string][]string{
+				"source.pkr.hcl": {`source "qemu" "ubuntu"`},
+				"build.pkr.hcl":  {`source.qemu.ubuntu`, "dnf upgrade"},
+			},
+		},
+		{
+			name: "dnf distro",
+			spec: ImageSpec{
+				Name:     "example-fedora",
+				Stage:    StageDistro,
+				VNCPort:  5987,
+				Playbook: "ansible/playbooks/provision_base_image.yaml",
+				Common:   HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
+				OS:       OSSpec{Distro: "fedora", Version: "44", ISOURL: "https://example.invalid/fedora-44.iso", ISOChecksum: "sha256:def"},
+			},
+			wantInFile: map[string][]string{
+				"source.pkr.hcl": {`source "qemu" "guest"`},
+				"build.pkr.hcl":  {`source.qemu.guest`, "dnf upgrade -y"},
+			},
+			absentInFile: map[string][]string{
+				"source.pkr.hcl": {`source "qemu" "ubuntu"`, "autoinstall ds=nocloud;", "http/user-data"},
+				"build.pkr.hcl":  {`source.qemu.ubuntu`, "apt-get dist-upgrade"},
+			},
+		},
+		{
+			name: "dnf services",
+			spec: ImageSpec{
+				Name:        "example-fedora-service",
+				Stage:       StageServices,
+				VNCPort:     5986,
+				SourceImage: "packer/output/example-fedora/example-fedora.qcow2",
+				Playbook:    "ansible/playbooks/provision_base_image.yaml",
+				Common:      HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
+				OS:          OSSpec{Distro: "fedora", Version: "44"},
+			},
+			wantInFile: map[string][]string{
+				"source.pkr.hcl": {`source "qemu" "guest"`, "disk_image   = true"},
+				"build.pkr.hcl":  {`source.qemu.guest`},
+			},
+			absentInFile: map[string][]string{
+				"source.pkr.hcl": {`source "qemu" "ubuntu"`, "autoinstall ds=nocloud;"},
+				"build.pkr.hcl":  {`source.qemu.ubuntu`, "apt-get dist-upgrade", "dnf upgrade"},
+			},
+		},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := MaterializeTemplates(c.spec, dir); err != nil {
+				t.Fatalf("MaterializeTemplates(%s): %v", c.name, err)
+			}
+			assertFileSubstrings(t, dir, c.wantInFile, true)
+			assertFileSubstrings(t, dir, c.absentInFile, false)
+		})
+	}
+
+	t.Run("unsupported distro fails closed", func(t *testing.T) {
+		unsupported := ImageSpec{
+			Name:     "example-unsupported",
+			Stage:    StageDistro,
+			VNCPort:  5985,
+			Playbook: "ansible/playbooks/provision_base_image.yaml",
+			Common:   HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
+			OS:       OSSpec{Distro: "archlinux", Version: "rolling", ISOURL: "https://example.invalid/arch.iso", ISOChecksum: "sha256:000"},
+		}
+		if err := MaterializeTemplates(unsupported, t.TempDir()); !errors.Is(err, ErrInvalidImageSpec) {
+			t.Errorf("MaterializeTemplates(archlinux) error = %v, want ErrInvalidImageSpec", err)
+		}
+	})
+}
