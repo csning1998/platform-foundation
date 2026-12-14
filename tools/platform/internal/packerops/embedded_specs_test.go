@@ -39,8 +39,8 @@ func assertAllSynthesizedSpecsValid(t *testing.T, targets []string) {
 			t.Errorf("LoadEmbeddedSpec(%q): %v", target, err)
 			continue
 		}
-		if spec.OutputSubdir != target {
-			t.Errorf("spec.OutputSubdir = %q, want %q", spec.OutputSubdir, target)
+		if !strings.HasPrefix(target, spec.OutputSubdir) {
+			t.Errorf("target %q does not share prefix with OutputSubdir %q", target, spec.OutputSubdir)
 		}
 		if spec.VNCPortMin != 5900 || spec.VNCPortMax != 6000 {
 			t.Errorf("spec(%q) VNC range = %d..%d, want 5900..6000", target, spec.VNCPortMin, spec.VNCPortMax)
@@ -96,19 +96,19 @@ func TestEmbeddedBaseExists_AndRejectsUnknownSpec(t *testing.T) {
 		t.Errorf("LoadEmbeddedSpec(unknown-image) error = %v, want ErrEmbeddedSpecNotFound", err)
 	}
 
-	matches, err := ResolveTargets("", "services/ubuntu/26.04/baremetal")
+	matches, err := ResolveTargets("", "services/ubuntu-26.04")
 	if err != nil || len(matches) == 0 {
-		t.Fatalf("ResolveTargets(services/ubuntu/26.04/baremetal) = %v, %v, want baremetal targets", matches, err)
+		t.Fatalf("ResolveTargets(services/ubuntu-26.04) = %v, %v, want service targets", matches, err)
 	}
 	for _, m := range matches {
-		if !strings.HasPrefix(m, "services/ubuntu/26.04/baremetal/") {
-			t.Errorf("unexpected target %q for prefix services/ubuntu/26.04/baremetal", m)
+		if !strings.HasPrefix(m, "services/ubuntu-26.04/") {
+			t.Errorf("unexpected target %q for prefix services/ubuntu-26.04", m)
 		}
 	}
 }
 
 func TestBuildEmbeddedSpec_RunsPackerUsingEmbeddedSpec(t *testing.T) {
-	target := "services/ubuntu/26.04/baremetal/baremetal-vault"
+	target := "services/ubuntu-26.04/vault"
 	spec, err := LoadEmbeddedSpec(target)
 	if err != nil {
 		t.Fatalf("LoadEmbeddedSpec(%q): %v", target, err)
@@ -137,7 +137,7 @@ func TestBuildEmbeddedSpec_RunsPackerUsingEmbeddedSpec(t *testing.T) {
 		t.Fatalf("BuildEmbeddedSpec(%q): %v", target, err)
 	}
 
-	sumPath := filepath.Join(root, "packer", "output", filepath.FromSlash(target), spec.VMName+".sha256")
+	sumPath := filepath.Join(root, "packer", "output", filepath.FromSlash(spec.OutputSubdir), spec.VMName+".sha256")
 	if _, err := os.Stat(sumPath); err != nil {
 		t.Errorf("checksum missing at %s: %v", sumPath, err)
 	}
@@ -200,9 +200,12 @@ os_spec:
 	serviceYAML := `---
 env: baremetal
 service: postgres
-service_version: "17"
+versions: ["18", "19"]
+version_var: postgres_major_version
 distros:
   - ubuntu
+extra_vars:
+  cluster_mode: primary
 playbook: ansible/playbooks/provision_base_image.yaml
 common_spec:
   cpus: 2
@@ -210,23 +213,28 @@ common_spec:
   disk_size: 20480
 `
 	root := setupDiskSpecsWorkspace(t, distroYAML, serviceYAML)
-	target := "services/ubuntu/26.04/baremetal/baremetal-postgres-17"
-	spec, err := LoadSpecFromRoot(root, target)
-	if err != nil {
-		t.Fatalf("LoadSpecFromRoot(%q): %v", target, err)
-	}
-	if spec.Name != "ubuntu-26.04-baremetal-postgres-17" || spec.AnsibleGroup != "baremetal-postgres" {
-		t.Errorf("synthesized spec = (%q, %q), want (ubuntu-26.04-baremetal-postgres-17, baremetal-postgres)", spec.Name, spec.AnsibleGroup)
+	for _, ver := range []string{"18", "19"} {
+		target := "services/ubuntu-26.04/postgres-" + ver
+		spec, err := LoadSpecFromRoot(root, target)
+		if err != nil {
+			t.Fatalf("LoadSpecFromRoot(%q): %v", target, err)
+		}
+		if spec.VMName != "postgres-"+ver+".qcow2" || spec.AnsibleGroup != "baremetal-postgres" {
+			t.Errorf("synthesized spec = (%q, %q), want (postgres-%s.qcow2, baremetal-postgres)", spec.VMName, spec.AnsibleGroup, ver)
+		}
+		if spec.ExtraVars["postgres_major_version"] != ver || spec.ExtraVars["service_version"] != ver || spec.ExtraVars["cluster_mode"] != "primary" {
+			t.Errorf("ExtraVars = %v, want postgres_major_version=%s, service_version=%s, cluster_mode=primary", spec.ExtraVars, ver, ver)
+		}
 	}
 
-	matches, err := ResolveTargets(root, "services/ubuntu/26.04/")
-	if err != nil || len(matches) != 1 || matches[0] != target {
-		t.Errorf("ResolveTargets(trailing slash) = (%v, %v), want [%s]", matches, err, target)
+	matches, err := ResolveTargets(root, "services/ubuntu-26.04/")
+	if err != nil || len(matches) != 2 {
+		t.Errorf("ResolveTargets(trailing slash) = (%v, %v), want 2 postgres versions", matches, err)
 	}
 
 	// Non-matching allowlist skips the service.
 	skippedRoot := setupDiskSpecsWorkspace(t, distroYAML, strings.Replace(serviceYAML, "  - ubuntu", "  - fedora", 1))
-	if _, err := LoadSpecFromRoot(skippedRoot, target); !errors.Is(err, ErrEmbeddedSpecNotFound) {
+	if _, err := LoadSpecFromRoot(skippedRoot, "services/ubuntu-26.04/postgres-18"); !errors.Is(err, ErrEmbeddedSpecNotFound) {
 		t.Errorf("LoadSpecFromRoot(filtered out) = %v, want ErrEmbeddedSpecNotFound", err)
 	}
 }

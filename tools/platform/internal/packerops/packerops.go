@@ -69,6 +69,11 @@ func Clean(packerDir, target string, allBases []string, cacheDir string, out *ui
 	return packerfactory.Clean(outputRoot, target, flatBases, cacheDir, uiLogger{out})
 }
 
+// CleanArtifact removes a single VM image (.qcow2 and .sha256) inside relSubdir, preserving sibling images.
+func CleanArtifact(packerDir, relSubdir, vmName, cacheDir string, out *ui.Printer) error {
+	return packerfactory.CleanArtifact(filepath.Join(packerDir, "output"), relSubdir, vmName, cacheDir, uiLogger{out})
+}
+
 // BuildFromSpec loads specPath and delegates image building to packerfactory.
 func BuildFromSpec(ctx context.Context, projectRoot, specPath string, env []string, out *ui.Printer) error {
 	return packerfactory.BuildFromSpec(ctx, projectRoot, specPath, env, uiLogger{out})

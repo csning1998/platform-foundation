@@ -207,6 +207,21 @@ func TestBuildFromSpec_PropagatesMissingFile(t *testing.T) {
 	if err := Clean(t.TempDir(), "../bad", nil, "", out); err == nil {
 		t.Fatal("Clean(../bad) = nil, want error")
 	}
+
+	artDir := t.TempDir()
+	svcOut := filepath.Join(artDir, "output", "services", "ubuntu-26.04")
+	mustMkdirAll(t, svcOut)
+	mustWriteFile(t, filepath.Join(svcOut, "etcd.qcow2"), "x")
+	mustWriteFile(t, filepath.Join(svcOut, "vault.qcow2"), "y")
+	if err := CleanArtifact(artDir, "services/ubuntu-26.04", "etcd.qcow2", "", out); err != nil {
+		t.Fatalf("CleanArtifact: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(svcOut, "etcd.qcow2")); !os.IsNotExist(err) {
+		t.Error("etcd.qcow2 should have been removed")
+	}
+	if _, err := os.Stat(filepath.Join(svcOut, "vault.qcow2")); err != nil {
+		t.Errorf("sibling vault.qcow2 must be preserved: %v", err)
+	}
 }
 
 type discard struct{}

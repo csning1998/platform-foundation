@@ -25,6 +25,8 @@ type ServiceTemplate struct {
 	Env            string                     `yaml:"env"`
 	Service        string                     `yaml:"service"`
 	ServiceVersion string                     `yaml:"service_version,omitempty"`
+	Versions       []string                   `yaml:"versions,omitempty"`
+	VersionVar     string                     `yaml:"version_var,omitempty"`
 	Distros        []string                   `yaml:"distros,omitempty"`
 	Playbook       string                     `yaml:"playbook"`
 	AnsibleDir     string                     `yaml:"ansible_dir,omitempty"`
@@ -68,9 +70,9 @@ func walkYAMLFiles(fsys fs.FS, rootDir string) ([]string, error) {
 }
 
 func normalizeDistroSpec(spec packerfactory.ImageSpec) (targetID string, normalized packerfactory.ImageSpec) {
-	targetID = path.Join("distro", spec.OS.Distro, spec.Name)
+	targetID = path.Join("distro", spec.Name)
 	spec.OutputSubdir = targetID
-	spec.VMName = spec.Name + ".qcow2"
+	spec.VMName = "base.qcow2"
 	spec.AnsibleGroup = spec.Name
 	if spec.VNCPort == 0 && spec.VNCPortMin == 0 {
 		spec.VNCPortMin = defaultVNCPortMin
@@ -146,27 +148,54 @@ func distroMatchesTemplate(distro packerfactory.ImageSpec, allowlist []string) b
 	return slices.Contains(allowlist, distro.OS.Distro) || slices.Contains(allowlist, distro.Name)
 }
 
-func synthesizeServiceSpec(distroID string, distro packerfactory.ImageSpec, tpl ServiceTemplate) (string, packerfactory.ImageSpec) {
-	svcLeaf := tpl.Env + "-" + tpl.Service
-	if tpl.ServiceVersion != "" {
-		svcLeaf += "-" + tpl.ServiceVersion
+func resolveTemplateVersions(tpl ServiceTemplate) []string {
+	if len(tpl.Versions) > 0 {
+		return tpl.Versions
 	}
-	targetID := path.Join("services", distro.OS.Distro, distro.OS.Version, tpl.Env, svcLeaf)
-	imgName := distro.OS.Distro + "-" + distro.OS.Version + "-" + svcLeaf
+	if tpl.ServiceVersion != "" {
+		return []string{tpl.ServiceVersion}
+	}
+	return []string{""}
+}
+
+func buildServiceExtraVars(tpl ServiceTemplate, svcVersion string) map[string]string {
+	if len(tpl.ExtraVars) == 0 && svcVersion == "" {
+		return nil
+	}
+	out := make(map[string]string, len(tpl.ExtraVars)+2)
+	for k, v := range tpl.ExtraVars {
+		out[k] = v
+	}
+	if svcVersion != "" {
+		out["service_version"] = svcVersion
+		if tpl.VersionVar != "" {
+			out[tpl.VersionVar] = svcVersion
+		}
+	}
+	return out
+}
+
+func synthesizeServiceSpec(distroID string, distro packerfactory.ImageSpec, tpl ServiceTemplate, svcVersion string) (string, packerfactory.ImageSpec) {
+	svcLeaf := tpl.Service
+	if svcVersion != "" {
+		svcLeaf += "-" + svcVersion
+	}
+	targetID := path.Join("services", distro.Name, svcLeaf)
+	imgName := distro.Name + "-" + svcLeaf
 
 	return targetID, packerfactory.ImageSpec{
 		Name:          imgName,
 		Stage:         packerfactory.StageServices,
 		VNCPortMin:    defaultVNCPortMin,
 		VNCPortMax:    defaultVNCPortMax,
-		OutputSubdir:  targetID,
-		VMName:        imgName + ".qcow2",
+		OutputSubdir:  path.Join("services", distro.Name),
+		VMName:        svcLeaf + ".qcow2",
 		AnsibleGroup:  tpl.Env + "-" + tpl.Service,
 		SourceImage:   path.Join("packer", "output", distroID, distro.VMName),
 		Playbook:      tpl.Playbook,
 		AnsibleDir:    tpl.AnsibleDir,
 		AnsibleConfig: tpl.AnsibleConfig,
-		ExtraVars:     tpl.ExtraVars,
+		ExtraVars:     buildServiceExtraVars(tpl, svcVersion),
 		Common:        tpl.Common,
 		OS: packerfactory.OSSpec{
 			Distro:         distro.OS.Distro,
@@ -194,9 +223,11 @@ func loadCatalog(projectRoot string) (synthesizedCatalog, error) {
 			if !distroMatchesTemplate(distro, tpl.Distros) {
 				continue
 			}
-			sID, svcSpec := synthesizeServiceSpec(dID, distro, tpl)
-			specs[sID] = svcSpec
-			serviceIDs = append(serviceIDs, sID)
+			for _, ver := range resolveTemplateVersions(tpl) {
+				sID, svcSpec := synthesizeServiceSpec(dID, distro, tpl, ver)
+				specs[sID] = svcSpec
+				serviceIDs = append(serviceIDs, sID)
+			}
 		}
 	}
 	sort.Strings(serviceIDs)
