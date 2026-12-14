@@ -11,9 +11,10 @@ module "terraform_layer_context" {
   security_pki_outputs         = local.state.security_vault_downstream_pki
   guest_usernames              = local.state.foundation_libvirt_resources.foundation_ssh.usernames
 
-  target_clusters = local.target_clusters
-  primary_role    = var.primary_role
-  service_config  = var.service_config
+  target_clusters    = local.target_clusters
+  image_config       = var.image_config
+  service_config     = var.service_config
+  packer_output_root = "${path.root}/../../../packer/output"
 }
 
 module "establish_platform_harbor_origin_generic_cluster" {

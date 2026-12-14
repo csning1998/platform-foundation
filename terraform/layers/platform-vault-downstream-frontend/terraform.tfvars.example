@@ -1,11 +1,14 @@
-target_components = { "vault" = { service = "vault-downstream", component = "frontend" } }
-primary_role    = "vault"
+image_config = {
+  distro  = "ubuntu"
+  version = "26.04"
+  service         = "vault"
+  service_version = "2.2.0"
+}
 
 service_config = {
   "vault" = {
-    role            = "vault"
-    network_tier    = "default"
-    base_image_path = "../../../packer/output/base-baremetal-vault/ubuntu-24-base-baremetal-vault.qcow2"
+    catalog      = { service = "vault-downstream", component = "frontend" }
+    network_tier = "default"
 
     nodes = {
       # Single Mode
@@ -20,13 +23,6 @@ service_config = {
 pki_identity = {
   intermediate_ca_common_name = "Platform Infrastructure Intermediate CA"
   intermediate_mount_path     = "pki-intermediate"
-}
-
-# The node count MUST equal the ip_range of the catalog, and the catalog MUST include the self-managed-lb tag.
-node_config = {
-  "00" = { ip_suffix = 200, vcpu = 2, ram = 4096 }
-  "01" = { ip_suffix = 201, vcpu = 2, ram = 4096 }
-  "02" = { ip_suffix = 202, vcpu = 2, ram = 4096 }
 }
 
 talos_config = {

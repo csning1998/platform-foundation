@@ -4,7 +4,7 @@
 locals {
   # The secret ID and the token work only from the addresses of the SPIRE Parent nodes on the Bastion network.
   upstream_authority_source_cidrs = [
-    for node in values(var.service_config[var.primary_role].nodes) :
+    for node in values(var.service_config[local.primary_role].nodes) :
     "${split("/", node.extra_networks[local.state.foundation_libvirt_resources.foundation_bastion_network.network_name])[0]}/32"
   ]
 }

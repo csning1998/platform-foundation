@@ -9,54 +9,52 @@ variable "gitlab_terraform_state_base" {
   }
 }
 
-variable "target_components" {
-  description = "Map of role to the service and the component of the SSoT catalog. The layer resolves each pair to the cluster name of the foundation topology."
-  type = map(object({
-    service   = string
-    component = string
-  }))
-}
+variable "image_config" {
+  description = "Guest VM OS and Packer image coordinates for Keycloak service."
+  type = object({
+    distro          = string
+    version         = string
+    service         = string
+    service_version = optional(string, null)
+    path_override   = optional(string, null)
+  })
 
-variable "primary_role" {
-  description = "Primary role key within target_components."
-  type        = string
+  validation {
+    condition     = contains(["ubuntu", "fedora", "rhel"], var.image_config.distro)
+    error_message = "image_config.distro must be one of: ubuntu, fedora, rhel."
+  }
+
+  validation {
+    condition     = can(regex("^[0-9]+(\\.[0-9]+)?$", var.image_config.version))
+    error_message = "image_config.version must match a numeric release such as 26.04 or 44."
+  }
 }
 
 variable "service_config" {
-  description = "Compute topology per role for Keycloak service."
+  description = "Compute and catalog topology per role for Keycloak service."
   type = map(object({
-    role            = string
-    network_tier    = optional(string, "default")
-    base_image_path = string
-    nodes = map(object({
+    catalog = object({
+      service   = string
+      component = string
+    })
+    primary      = optional(bool, false)
+    role         = optional(string, null)
+    network_tier = optional(string, "default")
+    nodes = optional(map(object({
       ip_suffix            = number
       vcpu                 = number
       ram_size             = number
       os_disk_capacity_gib = optional(number)
       cpu_mode             = optional(string, null)
-    }))
+    })), {})
+    volume = optional(object({
+      name   = string
+      device = optional(string, "/dev/vdb")
+      }), {
+      name   = "keycloak-data"
+      device = "/dev/vdb"
+    })
   }))
-}
-
-variable "node_config" {
-  description = "Hardware resources and IP offsets for Talos control plane nodes. Read when the runtime of the component in the service catalog is a Kubernetes native runtime."
-  type = map(object({
-    ip_suffix = number
-    vcpu      = number
-    ram       = number
-  }))
-  default = {}
-}
-
-variable "volume_config" {
-  description = "Talos user volume which formats the data disk at device and mounts the disk at /var/mnt/<name>."
-  type = object({
-    name   = string
-    device = optional(string, "/dev/vdb")
-  })
-  default = {
-    name = "keycloak-data"
-  }
 }
 
 variable "talos_config" {

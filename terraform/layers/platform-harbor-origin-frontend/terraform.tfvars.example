@@ -1,12 +1,15 @@
 
-target_components = { "harbor_origin" = { service = "harbor-origin", component = "frontend" } }
-primary_role    = "harbor_origin"
+image_config = {
+  distro  = "ubuntu"
+  version = "26.04"
+  service         = "harbor"
+  service_version = "2.14.2"
+}
 
 service_config = {
   "harbor_origin" = {
-    role            = "harbor_origin"
-    network_tier    = "default"
-    base_image_path = "../../../packer/output/base-docker-harbor/ubuntu-24-base-docker-harbor.qcow2"
+    catalog      = { service = "harbor-origin", component = "frontend" }
+    network_tier = "default"
     nodes = {
       # "00" = { ip_suffix = 200, vcpu = 2, ram_size = 1536 } # for bare-minimum for test
       "00" = {

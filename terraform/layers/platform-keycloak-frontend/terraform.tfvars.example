@@ -1,21 +1,19 @@
 
-target_components = { "keycloak" = { service = "keycloak", component = "frontend" } }
-primary_role    = "keycloak"
+image_config = {
+  distro  = "ubuntu"
+  version = "26.04"
+  service         = "keycloak"
+  service_version = "26.6.1"
+}
 
 service_config = {
   "keycloak" = {
-    role            = "keycloak"
-    network_tier    = "default"
-    base_image_path = "../../../packer/output/base-docker-keycloak/ubuntu-24-base-docker-keycloak.qcow2"
+    catalog      = { service = "keycloak", component = "frontend" }
+    network_tier = "default"
     nodes = {
       "00" = { ip_suffix = 200, vcpu = 2, ram_size = 1536 }
     }
   }
-}
-
-# Read when the runtime of keycloak/frontend in the service catalog is a Kubernetes native runtime.
-node_config = {
-  "00" = { ip_suffix = 200, vcpu = 2, ram = 4096 }
 }
 
 talos_config = {

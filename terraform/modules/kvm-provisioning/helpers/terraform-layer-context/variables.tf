@@ -171,17 +171,41 @@ variable "target_clusters" {
 }
 
 variable "primary_role" {
-  description = "Primary role key within target_clusters."
+  description = "Primary role key within target_clusters. Optional when service_config has a single role or sets primary = true."
   type        = string
+  default     = null
+}
+
+variable "image_config" {
+  description = "Guest VM OS and Packer image coordinates."
+  type = object({
+    distro          = string
+    version         = string
+    service         = string
+    service_version = optional(string, null)
+    path_override   = optional(string, null)
+  })
+  default = null
+}
+
+variable "packer_output_root" {
+  description = "Path to the Packer output directory from the calling layer root, used to synthesize base_image_path."
+  type        = string
+  default     = null
 }
 
 variable "service_config" {
   description = "Compute topology per role. Keys must match target_clusters keys."
   type = map(object({
-    role            = string
+    catalog = optional(object({
+      service   = string
+      component = string
+    }), null)
+    primary         = optional(bool, false)
+    role            = optional(string, null)
     network_tier    = optional(string, "default")
-    base_image_path = string
-    nodes = map(object({
+    base_image_path = optional(string, null)
+    nodes = optional(map(object({
       ip_suffix            = number
       vcpu                 = number
       ram_size             = number
@@ -196,7 +220,7 @@ variable "service_config" {
       # Map key: Target libvirt network name.
       # Map value: Guest static CIDR address assigned to the corresponding target libvirt network.
       extra_networks = optional(map(string), {})
-    }))
+    })), {})
   }))
 }
 

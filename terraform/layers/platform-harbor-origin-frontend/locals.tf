@@ -102,7 +102,7 @@ locals {
 # Target cluster names derive from the foundation topology to keep inputs free of project codes.
 locals {
   target_clusters = {
-    for role, c in var.target_components :
-    role => local.state.foundation_libvirt_resources.foundation_topology.identity[c.service][c.component].cluster_name
+    for role, cfg in var.service_config :
+    role => local.state.foundation_libvirt_resources.foundation_topology.identity[cfg.catalog.service][cfg.catalog.component].cluster_name
   }
 }

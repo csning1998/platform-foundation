@@ -81,8 +81,11 @@ locals {
 
 # The inputs omit the project code, because cluster names derive from the foundation topology.
 locals {
+  primary_role_candidates = [for role, cfg in var.service_config : role if cfg.primary]
+  primary_role            = length(local.primary_role_candidates) > 0 ? local.primary_role_candidates[0] : one(keys(var.service_config))
+
   target_clusters = {
-    for role, c in var.target_components :
-    role => local.state.foundation_libvirt_resources.foundation_topology.identity[c.service][c.component].cluster_name
+    for role, cfg in var.service_config :
+    role => local.state.foundation_libvirt_resources.foundation_topology.identity[cfg.catalog.service][cfg.catalog.component].cluster_name
   }
 }

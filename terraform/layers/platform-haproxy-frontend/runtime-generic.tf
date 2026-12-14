@@ -9,9 +9,10 @@ module "terraform_layer_context" {
   infrastructure_map       = local.state.foundation_libvirt_resources.foundation_topology.infrastructure
   guest_usernames          = local.state.foundation_libvirt_resources.foundation_ssh.usernames
 
-  target_clusters = local.target_clusters
-  primary_role    = var.primary_role
-  service_config  = local.service_config
+  target_clusters    = local.target_clusters
+  service_config     = local.service_config
+  image_config       = var.image_config
+  packer_output_root = "${path.root}/../../../packer/output"
 }
 
 module "interface_alias" {

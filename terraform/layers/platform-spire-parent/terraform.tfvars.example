@@ -1,12 +1,15 @@
 
-target_components = { "spire-parent" = { service = "spire", component = "parent" } }
-primary_role    = "spire-parent"
+image_config = {
+  distro  = "ubuntu"
+  version = "26.04"
+  service         = "spire-parent"
+  service_version = "1.15.3"
+}
 
 service_config = {
   "spire-parent" = {
-    role            = "spire-parent"
-    network_tier    = "default"
-    base_image_path = "../../../packer/output/base-baremetal-spire-parent/ubuntu-24-base-baremetal-spire-parent.qcow2"
+    catalog      = { service = "spire", component = "parent" }
+    network_tier = "default"
 
     nodes = {
       # Single instance, no HA per Task K (sqlite datastore, no horizontal scaling).

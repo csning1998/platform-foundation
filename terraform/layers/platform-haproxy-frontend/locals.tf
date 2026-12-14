@@ -64,7 +64,10 @@ locals {
 locals {
   haproxy_extra_ip_offset = 240
 
-  sorted_node_keys = sort(keys(var.service_config[var.primary_role].nodes))
+  primary_role_candidates = [for role, cfg in var.service_config : role if cfg.primary]
+  primary_role            = length(local.primary_role_candidates) > 0 ? local.primary_role_candidates[0] : one(keys(var.service_config))
+
+  sorted_node_keys = sort(keys(var.service_config[local.primary_role].nodes))
 
   haproxy_extra_networks_by_node = {
     for idx, node_key in local.sorted_node_keys : node_key => {
@@ -77,7 +80,7 @@ locals {
     for role, cfg in var.service_config : role => merge(cfg, {
       nodes = {
         for node_key, node in cfg.nodes : node_key => merge(node, {
-          extra_networks = role == var.primary_role ? local.haproxy_extra_networks_by_node[node_key] : {}
+          extra_networks = role == local.primary_role ? local.haproxy_extra_networks_by_node[node_key] : {}
         })
       }
     })
@@ -120,7 +123,7 @@ locals {
   # ansible_host resolves through the operator SSH config alias, meaningless inside the
   # guest. The stats listener needs the real address on this segment.
   haproxy_node_ips = [
-    for node_key, node in var.service_config[var.primary_role].nodes :
+    for node_key, node in var.service_config[local.primary_role].nodes :
     cidrhost(module.terraform_layer_context.primary_network_config.network.hostonly.cidr, node.ip_suffix)
   ]
   haproxy_listen_address = sort(local.haproxy_node_ips)[0]
@@ -169,7 +172,7 @@ check "haproxy_extra_network_offsets_safe" {
 # The inputs omit the project code, because cluster names derive from the foundation topology.
 locals {
   target_clusters = {
-    for role, c in var.target_components :
-    role => local.state.foundation_libvirt_resources.foundation_topology.identity[c.service][c.component].cluster_name
+    for role, cfg in var.service_config :
+    role => local.state.foundation_libvirt_resources.foundation_topology.identity[cfg.catalog.service][cfg.catalog.component].cluster_name
   }
 }
