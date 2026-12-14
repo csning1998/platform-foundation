@@ -1,6 +1,8 @@
 ---
 env: kubernetes
 service: kubeadm
+versions: ["1.32.0"]
+version_var: base_kubernetes_kubeadm_version
 playbook: ansible/playbooks/provision_base_image.yaml
 common_spec:
   cpus: 2
