@@ -108,7 +108,7 @@ func TestEmbeddedBaseExists_AndRejectsUnknownSpec(t *testing.T) {
 }
 
 func TestBuildEmbeddedSpec_RunsPackerUsingEmbeddedSpec(t *testing.T) {
-	target := "services/ubuntu-26.04/vault"
+	target := "services/ubuntu-26.04/vault-2.2.0"
 	spec, err := LoadEmbeddedSpec(target)
 	if err != nil {
 		t.Fatalf("LoadEmbeddedSpec(%q): %v", target, err)

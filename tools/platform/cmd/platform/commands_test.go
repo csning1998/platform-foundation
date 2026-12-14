@@ -209,7 +209,7 @@ func TestPackerCmd_ExecutesBuildAndClean(t *testing.T) {
 	if err := listCmd.Execute(); err != nil {
 		t.Fatalf("packer list: %v", err)
 	}
-	if !strings.Contains(out.String(), "services/ubuntu-26.04/vault") {
+	if !strings.Contains(out.String(), "services/ubuntu-26.04/vault-2.2.0") {
 		t.Errorf("packer list output missing vault: %q", out.String())
 	}
 
@@ -217,7 +217,7 @@ func TestPackerCmd_ExecutesBuildAndClean(t *testing.T) {
 	renderCmd := a.packerCmd()
 	renderCmd.SetOut(io.Discard)
 	renderCmd.SetErr(io.Discard)
-	renderCmd.SetArgs([]string{"render", "services/ubuntu-26.04/vault"})
+	renderCmd.SetArgs([]string{"render", "services/ubuntu-26.04/vault-2.2.0"})
 	if err := renderCmd.Execute(); err != nil {
 		t.Fatalf("packer render: %v", err)
 	}

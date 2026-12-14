@@ -27,15 +27,18 @@ func assertUbuntu26DistroSpec(t *testing.T) {
 func TestEmbeddedSpecs_HAProxyUsesUbuntu26Distro(t *testing.T) {
 	assertUbuntu26DistroSpec(t)
 
-	haproxy, err := LoadEmbeddedSpec("services/ubuntu-26.04/haproxy")
+	haproxy, err := LoadEmbeddedSpec("services/ubuntu-26.04/haproxy-3.2")
 	if err != nil {
-		t.Fatalf("LoadEmbeddedSpec(services/ubuntu-26.04/haproxy): %v", err)
+		t.Fatalf("LoadEmbeddedSpec(services/ubuntu-26.04/haproxy-3.2): %v", err)
 	}
 	if haproxy.Stage != packerfactory.StageServices || haproxy.OS.Distro != "ubuntu" || haproxy.OS.Version != "26.04" {
 		t.Errorf("haproxy stage/os = (%q, %q, %q), want (services, ubuntu, 26.04)", haproxy.Stage, haproxy.OS.Distro, haproxy.OS.Version)
 	}
-	if haproxy.AnsibleGroup != "baremetal-haproxy" || haproxy.OutputSubdir != "services/ubuntu-26.04" || haproxy.VMName != "haproxy.qcow2" {
-		t.Errorf("haproxy group/output/vm_name = (%q, %q, %q), want (baremetal-haproxy, services/ubuntu-26.04, haproxy.qcow2)", haproxy.AnsibleGroup, haproxy.OutputSubdir, haproxy.VMName)
+	if haproxy.AnsibleGroup != "baremetal-haproxy" || haproxy.OutputSubdir != "services/ubuntu-26.04" || haproxy.VMName != "haproxy-3.2.qcow2" {
+		t.Errorf("haproxy group/output/vm_name = (%q, %q, %q), want (baremetal-haproxy, services/ubuntu-26.04, haproxy-3.2.qcow2)", haproxy.AnsibleGroup, haproxy.OutputSubdir, haproxy.VMName)
+	}
+	if haproxy.ExtraVars["service_version"] != "3.2" || haproxy.ExtraVars["base_baremetal_haproxy_version"] != "3.2" {
+		t.Errorf("haproxy extra_vars = %v, want service_version=3.2 and base_baremetal_haproxy_version=3.2", haproxy.ExtraVars)
 	}
 	const wantSource = "packer/output/distro/ubuntu-26.04/base.qcow2"
 	if haproxy.SourceImage != wantSource {
