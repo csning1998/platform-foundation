@@ -478,11 +478,11 @@ func TestClean_HandlesAllTargetsAndEmptyBases(t *testing.T) {
 }
 
 func TestGenerateQcow2Checksum_EdgeAndErrorCases(t *testing.T) {
-	if err := generateQcow2Checksum(filepath.Join(t.TempDir(), "missing"), noopLogger{}); err != nil {
+	if err := generateQcow2Checksum(filepath.Join(t.TempDir(), "missing"), "", noopLogger{}); err != nil {
 		t.Fatalf("missing outputDir = %v, want nil", err)
 	}
 	emptyDir := t.TempDir()
-	if err := generateQcow2Checksum(emptyDir, noopLogger{}); err != nil {
+	if err := generateQcow2Checksum(emptyDir, "", noopLogger{}); err != nil {
 		t.Fatalf("empty outputDir = %v, want nil", err)
 	}
 
@@ -494,7 +494,7 @@ func TestGenerateQcow2Checksum_EdgeAndErrorCases(t *testing.T) {
 	if err := os.WriteFile(imgPath, []byte("qcow2"), 0o000); err != nil {
 		t.Fatal(err)
 	}
-	if err := generateQcow2Checksum(unreadableDir, noopLogger{}); err == nil {
+	if err := generateQcow2Checksum(unreadableDir, "", noopLogger{}); err == nil {
 		t.Fatal("unreadable qcow2 = nil, want open error")
 	}
 
@@ -506,7 +506,7 @@ func TestGenerateQcow2Checksum_EdgeAndErrorCases(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(roDir, 0o700) })
-	if err := generateQcow2Checksum(roDir, noopLogger{}); err == nil {
+	if err := generateQcow2Checksum(roDir, "", noopLogger{}); err == nil {
 		t.Fatal("read-only outputDir = nil, want write checksum error")
 	}
 }
@@ -766,5 +766,257 @@ func TestRenderSpecVarFile_SupportsAnsiblePathOverrides(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			assertAnsiblePathOverrides(t, baseSpec, tc.ansibleDir, tc.ansibleConfig, tc.wantDir, tc.wantConfig)
 		})
+	}
+}
+
+func TestMaterializeTemplates_DispatchesByDistroAndUsesNeutralSource(t *testing.T) {
+	cases := []struct {
+		name         string
+		spec         ImageSpec
+		wantInFile   map[string][]string
+		absentInFile map[string][]string
+	}{
+		{
+			name: "apt distro",
+			spec: ImageSpec{
+				Name:     "example-ubuntu",
+				Stage:    StageDistro,
+				VNCPort:  5990,
+				Playbook: "ansible/playbooks/provision_base_image.yaml",
+				Common:   HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
+				OS:       OSSpec{Distro: "ubuntu", Version: "26", ISOURL: "https://example.invalid/ubuntu-26.iso", ISOChecksum: "sha256:abc"},
+			},
+			wantInFile: map[string][]string{
+				"source.pkr.hcl": {`source "qemu" "guest"`, "autoinstall ds=nocloud;", "http/user-data"},
+				"build.pkr.hcl":  {`source.qemu.guest`, "apt-get dist-upgrade"},
+			},
+			absentInFile: map[string][]string{
+				"source.pkr.hcl": {`source "qemu" "ubuntu"`},
+				"build.pkr.hcl":  {`source.qemu.ubuntu`, "dnf upgrade"},
+			},
+		},
+		{
+			name: "dnf distro",
+			spec: ImageSpec{
+				Name:     "example-fedora",
+				Stage:    StageDistro,
+				VNCPort:  5987,
+				Playbook: "ansible/playbooks/provision_base_image.yaml",
+				Common:   HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
+				OS:       OSSpec{Distro: "fedora", Version: "44", ISOURL: "https://example.invalid/fedora-44.iso", ISOChecksum: "sha256:def"},
+			},
+			wantInFile: map[string][]string{
+				"source.pkr.hcl": {`source "qemu" "guest"`},
+				"build.pkr.hcl":  {`source.qemu.guest`, "dnf upgrade -y"},
+			},
+			absentInFile: map[string][]string{
+				"source.pkr.hcl": {`source "qemu" "ubuntu"`, "autoinstall ds=nocloud;", "http/user-data"},
+				"build.pkr.hcl":  {`source.qemu.ubuntu`, "apt-get dist-upgrade"},
+			},
+		},
+		{
+			name: "dnf services",
+			spec: ImageSpec{
+				Name:        "example-fedora-service",
+				Stage:       StageServices,
+				VNCPort:     5986,
+				SourceImage: "packer/output/example-fedora/example-fedora.qcow2",
+				Playbook:    "ansible/playbooks/provision_base_image.yaml",
+				Common:      HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
+				OS:          OSSpec{Distro: "fedora", Version: "44"},
+			},
+			wantInFile: map[string][]string{
+				"source.pkr.hcl": {`source "qemu" "guest"`, "disk_image   = true"},
+				"build.pkr.hcl":  {`source.qemu.guest`},
+			},
+			absentInFile: map[string][]string{
+				"source.pkr.hcl": {`source "qemu" "ubuntu"`, "autoinstall ds=nocloud;"},
+				"build.pkr.hcl":  {`source.qemu.ubuntu`, "apt-get dist-upgrade", "dnf upgrade"},
+			},
+		},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := MaterializeTemplates(c.spec, dir); err != nil {
+				t.Fatalf("MaterializeTemplates(%s): %v", c.name, err)
+			}
+			assertFileSubstrings(t, dir, c.wantInFile, true)
+			assertFileSubstrings(t, dir, c.absentInFile, false)
+		})
+	}
+
+	t.Run("unsupported distro fails closed", func(t *testing.T) {
+		unsupported := ImageSpec{
+			Name:     "example-unsupported",
+			Stage:    StageDistro,
+			VNCPort:  5985,
+			Playbook: "ansible/playbooks/provision_base_image.yaml",
+			Common:   HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
+			OS:       OSSpec{Distro: "archlinux", Version: "rolling", ISOURL: "https://example.invalid/arch.iso", ISOChecksum: "sha256:000"},
+		}
+		if err := MaterializeTemplates(unsupported, t.TempDir()); !errors.Is(err, ErrInvalidImageSpec) {
+			t.Errorf("MaterializeTemplates(archlinux) error = %v, want ErrInvalidImageSpec", err)
+		}
+	})
+}
+
+func TestSynthesizedSpecFields_OutputSubdirVMNameAnsibleGroupAndVNCRange(t *testing.T) {
+	spec := ImageSpec{
+		Name:         "ubuntu-26.04-baremetal-vault",
+		Stage:        StageServices,
+		VNCPortMin:   5900,
+		VNCPortMax:   6000,
+		OutputSubdir: "services/ubuntu/26.04/baremetal/baremetal-vault",
+		VMName:       "ubuntu-26.04-baremetal-vault.qcow2",
+		AnsibleGroup: "baremetal-vault",
+		SourceImage:  "packer/output/distro/ubuntu/ubuntu-26.04/ubuntu-26.04.qcow2",
+		Playbook:     "ansible/playbooks/provision_base_image.yaml",
+		Common:       HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
+		OS:           OSSpec{Distro: "ubuntu", Version: "26.04"},
+	}
+	if err := validateImageSpec(spec); err != nil {
+		t.Fatalf("validateImageSpec(synthesized): %v", err)
+	}
+
+	tplDir := t.TempDir()
+	if err := MaterializeTemplates(spec, tplDir); err != nil {
+		t.Fatalf("MaterializeTemplates: %v", err)
+	}
+	assertFileSubstrings(t, tplDir, map[string][]string{
+		"source.pkr.hcl":    {"var.vm_name != \"\"", "var.vnc_port > 0 ? var.vnc_port : var.vnc_port_min"},
+		"build.pkr.hcl":     {"var.ansible_group != \"\" ? var.ansible_group : var.build_name"},
+		"variables.pkr.hcl": {"variable \"vm_name\"", "variable \"ansible_group\"", "variable \"vnc_port_min\""},
+	}, true)
+
+	varPath := filepath.Join(t.TempDir(), "spec.auto.pkrvars.json")
+	if err := RenderSpecVarFile(spec, "/repo", spec.OutputSubdir, varPath); err != nil {
+		t.Fatalf("RenderSpecVarFile: %v", err)
+	}
+	raw, err := os.ReadFile(varPath)
+	if err != nil {
+		t.Fatalf("read var file: %v", err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("unmarshal var file: %v", err)
+	}
+	if got["output_directory"] != spec.OutputSubdir || got["vm_name"] != spec.VMName || got["ansible_group"] != spec.AnsibleGroup {
+		t.Errorf("rendered var file = %v, want output_subdir/vm_name/ansible_group", got)
+	}
+
+	outputRoot := t.TempDir()
+	nested := filepath.Join(outputRoot, filepath.FromSlash(spec.OutputSubdir))
+	if err := os.MkdirAll(nested, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := CleanSubdir(outputRoot, spec.OutputSubdir, "", noopLogger{}); err != nil {
+		t.Fatalf("CleanSubdir: %v", err)
+	}
+	if _, err := os.Stat(nested); !os.IsNotExist(err) {
+		t.Errorf("nested output %s still exists after CleanSubdir", nested)
+	}
+	if err := CleanSubdir(outputRoot, "../escape", "", noopLogger{}); err == nil {
+		t.Error("CleanSubdir(../escape) = nil, want error")
+	}
+}
+
+func TestBuildSpec_StagesAndMovesArtifactPreservingSiblings(t *testing.T) {
+	root := t.TempDir()
+	for _, dir := range []string{
+		filepath.Join(root, "ansible", "playbooks"),
+		filepath.Join(root, "packer", "output", "services", "ubuntu-26.04"),
+	} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, "ansible", "ansible.cfg"), []byte("[defaults]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "ansible", "playbooks", "provision_base_image.yaml"), []byte("---\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	keepPath := filepath.Join(root, "packer", "output", "services", "ubuntu-26.04", "keep.qcow2")
+	if err := os.WriteFile(keepPath, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	binDir := t.TempDir()
+	fakePacker := "#!/bin/sh\nset -eu\n" +
+		"if [ \"$1\" = \"build\" ]; then\n" +
+		"  var_file=\"${2#-var-file=}\"\n" +
+		"  out_dir=$(sed -n 's/.*\"output_directory\": \"\\([^\"]*\\)\".*/\\1/p' \"$var_file\")\n" +
+		"  mkdir -p \"$out_dir\"\n" +
+		"  printf 'fake-qcow2' > \"$out_dir/etcd.qcow2\"\n" +
+		"fi\n"
+	if err := os.WriteFile(filepath.Join(binDir, "packer"), []byte(fakePacker), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	spec := ImageSpec{
+		Name:         "ubuntu-26.04-etcd",
+		Stage:        StageServices,
+		VNCPortMin:   5900,
+		VNCPortMax:   6000,
+		OutputSubdir: "services/ubuntu-26.04",
+		VMName:       "etcd.qcow2",
+		AnsibleGroup: "baremetal-etcd",
+		SourceImage:  "packer/output/distro/ubuntu-26.04/base.qcow2",
+		Playbook:     "ansible/playbooks/provision_base_image.yaml",
+		Common:       HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
+		OS:           OSSpec{Distro: "ubuntu", Version: "26.04"},
+	}
+	if err := BuildSpec(t.Context(), root, spec, os.Environ(), noopLogger{}); err != nil {
+		t.Fatalf("BuildSpec: %v", err)
+	}
+	for _, want := range []string{
+		filepath.Join(root, "packer", "output", "services", "ubuntu-26.04", "etcd.qcow2"),
+		filepath.Join(root, "packer", "output", "services", "ubuntu-26.04", "etcd.qcow2.sha256"),
+		keepPath,
+	} {
+		if _, err := os.Stat(want); err != nil {
+			t.Errorf("expected %s to exist: %v", want, err)
+		}
+	}
+	stagingDir := filepath.Join(root, "packer", "output", "services", "ubuntu-26.04", ".build-ubuntu-26.04-etcd")
+	if _, err := os.Stat(stagingDir); !os.IsNotExist(err) {
+		t.Errorf("staging dir %s still exists after BuildSpec", stagingDir)
+	}
+}
+
+func TestCleanArtifact_RemovesOnlyTargetAndRejectsInvalidPaths(t *testing.T) {
+	outputRoot := t.TempDir()
+	svcDir := filepath.Join(outputRoot, "services", "ubuntu-26.04")
+	if err := os.MkdirAll(svcDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	targetImg := filepath.Join(svcDir, "etcd.qcow2")
+	targetSum := filepath.Join(svcDir, "etcd.qcow2.sha256")
+	siblingImg := filepath.Join(svcDir, "vault.qcow2")
+	for _, p := range []string{targetImg, targetSum, siblingImg} {
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := CleanArtifact(outputRoot, "services/ubuntu-26.04", "etcd.qcow2", "", noopLogger{}); err != nil {
+		t.Fatalf("CleanArtifact: %v", err)
+	}
+	if _, err := os.Stat(targetImg); !os.IsNotExist(err) {
+		t.Errorf("target %s should be removed", targetImg)
+	}
+	if _, err := os.Stat(targetSum); !os.IsNotExist(err) {
+		t.Errorf("target checksum %s should be removed", targetSum)
+	}
+	if _, err := os.Stat(siblingImg); err != nil {
+		t.Errorf("sibling %s must be preserved: %v", siblingImg, err)
+	}
+	if err := CleanArtifact(outputRoot, "../bad", "etcd.qcow2", "", noopLogger{}); err == nil {
+		t.Error("CleanArtifact(../bad) = nil, want error")
+	}
+	if err := CleanArtifact(outputRoot, "services/ubuntu-26.04", "../etcd.qcow2", "", noopLogger{}); err == nil {
+		t.Error("CleanArtifact(../etcd.qcow2) = nil, want error")
 	}
 }

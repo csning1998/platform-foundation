@@ -281,3 +281,32 @@ func TestBootstrapCommandEnv_PropagatesBootstrapError(t *testing.T) {
 		t.Fatal("bootstrapCommandEnv with file root = nil, want error")
 	}
 }
+
+func TestExecute_RunsCommandsAndHandlesErrors(t *testing.T) {
+	origArgs := os.Args
+	t.Cleanup(func() { os.Args = origArgs })
+
+	// Outside any git repository: execute returns 1.
+	t.Chdir(t.TempDir())
+	os.Args = []string{"platform", "packer", "list"}
+	if code := execute(); code != 1 {
+		t.Errorf("execute() outside git repo = %d, want 1", code)
+	}
+
+	// Inside a git repository: valid stdout command returns 0, unknown subcommand returns 1.
+	repo := t.TempDir()
+	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(repo)
+
+	os.Args = []string{"platform", "packer", "list"}
+	if code := execute(); code != 0 {
+		t.Errorf("execute(packer list) = %d, want 0", code)
+	}
+
+	os.Args = []string{"platform", "unknown-subcommand"}
+	if code := execute(); code != 1 {
+		t.Errorf("execute(unknown-subcommand) = %d, want 1", code)
+	}
+}

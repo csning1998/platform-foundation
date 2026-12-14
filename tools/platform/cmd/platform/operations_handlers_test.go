@@ -474,7 +474,7 @@ func TestBuildPackerImage_UsesEmbeddedSpecWithoutPackerDir(t *testing.T) {
 	a, _ := newOperationsApp(t, "")
 	a.packerDir = filepath.Join(t.TempDir(), "nonexistent-packer")
 
-	err := a.buildPackerImage(context.Background(), "base-baremetal-vault")
+	err := a.buildPackerImage(context.Background(), "services/ubuntu-26.04/vault-2.2.0")
 	if err == nil {
 		t.Fatal("buildPackerImage error = nil, want packer execution failure from fake binary")
 	}
@@ -507,7 +507,7 @@ func TestBuildPackerImage_AllBuildsDistroBeforeServices(t *testing.T) {
 	orderFile := installRecordingPacker(t)
 
 	a, _ := newOperationsApp(t, "")
-	a.env.Set(config.KeyAllPackerBases, "base-baremetal-etcd ubuntu-24-updated")
+	a.env.Set(config.KeyAllPackerBases, "services/ubuntu-24.04/etcd-3.5.14 distro/ubuntu-24.04")
 
 	if err := a.buildPackerImage(context.Background(), "all"); err != nil {
 		t.Fatalf("buildPackerImage(all): %v", err)
@@ -518,7 +518,7 @@ func TestBuildPackerImage_AllBuildsDistroBeforeServices(t *testing.T) {
 		t.Fatalf("read build order: %v", err)
 	}
 	got := strings.Fields(string(raw))
-	want := "ubuntu-24-updated base-baremetal-etcd"
+	want := "ubuntu-24.04 ubuntu-24.04-etcd-3.5.14"
 	if strings.Join(got, " ") != want {
 		t.Fatalf("build order = %q, want %q (distro MUST build before services)", strings.Join(got, " "), want)
 	}

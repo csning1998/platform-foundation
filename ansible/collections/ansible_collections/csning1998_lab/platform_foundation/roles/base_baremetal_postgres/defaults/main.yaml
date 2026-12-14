@@ -1,7 +1,9 @@
 ---
+base_baremetal_postgres_version: "18"
+
 base_baremetal_postgres_base:
   versions:
-    postgres: "18"
+    postgres: "{{ base_baremetal_postgres_version }}"
 
   apt_repositories:
     - id: "postgresql"

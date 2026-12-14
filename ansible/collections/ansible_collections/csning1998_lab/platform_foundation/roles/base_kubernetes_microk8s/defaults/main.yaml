@@ -1,13 +1,27 @@
 ---
+base_kubernetes_microk8s_version: "1.32"
+
 base_kubernetes_microk8s_base:
   prereq_service: "snapd"
 
   snap_config:
     name: "microk8s"
     classic: true
-    channel: "1.32/stable"
+    channel: "{{ base_kubernetes_microk8s_version }}/stable"
 
   user_group: "microk8s"
+  sudoers_snap_env_path: "/etc/sudoers.d/microk8s-snap-env"
+  sudoers_snap_env_vars:
+    - "SNAP"
+    - "SNAP_COMMON"
+    - "SNAP_CONTEXT"
+    - "SNAP_COOKIE"
+    - "SNAP_DATA"
+    - "SNAP_INSTANCE_NAME"
+    - "SNAP_NAME"
+    - "SNAP_REVISION"
+    - "SNAP_USER_COMMON"
+    - "SNAP_USER_DATA"
 
   commands:
     wait_snapd: "snap wait system seed.loaded"

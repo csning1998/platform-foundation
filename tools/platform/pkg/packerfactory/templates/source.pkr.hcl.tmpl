@@ -5,21 +5,22 @@ locals {
 
   final_hostname = var.build_name
 <%- if eq .Stage "distro" %>
-  final_vm_name  = "${var.os_spec.distro}-${var.os_spec.version}-updated.qcow2"
+  default_vm_name = "${var.os_spec.distro}-${var.os_spec.version}-updated.qcow2"
 <%- else %>
-  final_vm_name  = "${var.os_spec.distro}-${var.os_spec.version}-${var.build_name}.qcow2"
+  default_vm_name = "${var.os_spec.distro}-${var.os_spec.version}-${var.build_name}.qcow2"
 
   source_checksum = var.source_image_checksum != "none" ? var.source_image_checksum : (
     fileexists("${var.source_image}.sha256") ? "sha256:${split(" ", file("${var.source_image}.sha256"))[0]}" : "none"
   )
 <%- end %>
+  final_vm_name = var.vm_name != "" ? var.vm_name : local.default_vm_name
 }
 
-source "qemu" "ubuntu" {
+source "qemu" "guest" {
   vm_name          = local.final_vm_name
   output_directory = var.output_directory
-  vnc_port_min     = var.vnc_port
-  vnc_port_max     = var.vnc_port
+  vnc_port_min     = var.vnc_port > 0 ? var.vnc_port : var.vnc_port_min
+  vnc_port_max     = var.vnc_port > 0 ? var.vnc_port : var.vnc_port_max
 
 <%- if eq .Stage "distro" %>
   iso_url      = var.os_spec.iso_url
@@ -46,24 +47,27 @@ source "qemu" "ubuntu" {
   headless       = true
   format         = "qcow2"
 
-<%- if eq .Stage "distro" %>
+<%- if .UsesAutoinstall %>
   http_directory = "${path.root}/http"
 <%- end %>
   cd_content = {
+<%- if .UsesAutoinstall %>
     "/user-data" = templatefile("${path.root}/http/user-data", {
       hostname      = local.final_hostname
       username      = local.ssh_username
       password_hash = local.ssh_password_hash
     })
+<%- end %>
     "/meta-data" = "instance-id: ${local.final_hostname}\nlocal-hostname: ${local.final_hostname}"
   }
   cd_label = "cidata"
 
   boot_wait = "5s"
-<%- if eq .Stage "distro" %>
+<%- if and (eq .Stage "distro") (gt (len .BootCommand) 0) %>
   boot_command = [
-    "<wait2s>", "e<wait>", "<down><down><down><end>",
-    " autoinstall ds=nocloud;", "<f10>"
+<%- range .BootCommand %>
+    <% hclString . %>,
+<%- end %>
   ]
 <%- end %>
 

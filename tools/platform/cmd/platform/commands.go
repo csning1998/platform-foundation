@@ -89,13 +89,27 @@ func (a *app) packerCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "packer", Short: "Packer image build management"}
 
 	cmd.AddCommand(&cobra.Command{
-		Use:               "build <base>",
-		Short:             "Clean and build one Packer base (or 'all')",
+		Use:               "build <target|prefix|all>",
+		Short:             "Clean and build one Packer target, a folder prefix (e.g. services/ubuntu-26.04), or 'all'",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completePackerBase,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.buildPackerImage(cmd.Context(), args[0])
 		},
+	})
+	cmd.AddCommand(&cobra.Command{
+		Use:         "list",
+		Short:       "List all synthesized Packer target IDs",
+		Annotations: map[string]string{annotationStdoutPayload: "true"},
+		RunE:        func(cmd *cobra.Command, args []string) error { return a.listPackerTargets() },
+	})
+	cmd.AddCommand(&cobra.Command{
+		Use:               "render <target|prefix>",
+		Short:             "Render synthesized Packer spec JSON for one target or folder prefix",
+		Args:              cobra.ExactArgs(1),
+		ValidArgsFunction: completePackerBase,
+		Annotations:       map[string]string{annotationStdoutPayload: "true"},
+		RunE:              func(cmd *cobra.Command, args []string) error { return a.renderPackerTargets(args[0]) },
 	})
 	cmd.AddCommand(&cobra.Command{
 		Use:               "clean <base|all>",

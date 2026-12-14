@@ -1,18 +1,20 @@
 ---
+base_baremetal_redis_version: "8.12"
+
 base_baremetal_redis_base:
   apt_repositories:
     - id: "redis"
       url_base: "https://packages.redis.io/deb"
       gpg_url: "https://packages.redis.io/gpg"
-      gpg_keyring_path: "/etc/apt/keyrings/redis.gpg"
+      gpg_keyring_path: "/etc/apt/keyrings/redis.asc"
       distribution: "{{ ansible_distribution_release }}"
       components: "main"
       filename: "redis"
 
   packages:
     apt:
-      - redis-server
-      - redis-sentinel
+      - "redis-server=6:{{ base_baremetal_redis_version }}.*"
+      - "redis-sentinel=6:{{ base_baremetal_redis_version }}.*"
       - prometheus-redis-exporter
 
   services_to_disable:

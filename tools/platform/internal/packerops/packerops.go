@@ -3,6 +3,7 @@ package packerops
 import (
 	"context"
 	"path/filepath"
+	"strings"
 
 	vaultapi "github.com/hashicorp/vault/api"
 
@@ -44,8 +45,38 @@ func ReadGuestCredentialEnv(ctx context.Context, client *vaultapi.Client) ([]str
 	return packerfactory.ReadGuestCredentialEnv(ctx, client, guestCredentialPath)
 }
 
+func resolveCleanEntry(target string) packerfactory.CleanTarget {
+	if spec, err := LoadEmbeddedSpec(target); err == nil && spec.OutputSubdir != "" && spec.VMName != "" {
+		return packerfactory.CleanTarget{Subdir: spec.OutputSubdir, VMName: spec.VMName}
+	}
+	return packerfactory.CleanTarget{Subdir: target}
+}
+
 func Clean(packerDir, target string, allBases []string, cacheDir string, out *ui.Printer) error {
-	return packerfactory.Clean(filepath.Join(packerDir, "output"), target, allBases, cacheDir, uiLogger{out})
+	outputRoot := filepath.Join(packerDir, "output")
+	if target == "all" {
+		if len(allBases) == 0 {
+			return packerfactory.Clean(outputRoot, target, allBases, cacheDir, uiLogger{out})
+		}
+		targets := make([]packerfactory.CleanTarget, 0, len(allBases))
+		for _, base := range allBases {
+			targets = append(targets, resolveCleanEntry(base))
+		}
+		return packerfactory.CleanTargets(outputRoot, targets, cacheDir, uiLogger{out})
+	}
+	if strings.Contains(target, "/") {
+		entry := resolveCleanEntry(target)
+		if entry.VMName != "" {
+			return packerfactory.CleanArtifact(outputRoot, entry.Subdir, entry.VMName, cacheDir, uiLogger{out})
+		}
+		return packerfactory.CleanSubdir(outputRoot, entry.Subdir, cacheDir, uiLogger{out})
+	}
+	return packerfactory.Clean(outputRoot, target, allBases, cacheDir, uiLogger{out})
+}
+
+// CleanArtifact removes a single VM image (.qcow2 and .sha256) inside relSubdir, preserving sibling images.
+func CleanArtifact(packerDir, relSubdir, vmName, cacheDir string, out *ui.Printer) error {
+	return packerfactory.CleanArtifact(filepath.Join(packerDir, "output"), relSubdir, vmName, cacheDir, uiLogger{out})
 }
 
 // BuildFromSpec loads specPath and delegates image building to packerfactory.

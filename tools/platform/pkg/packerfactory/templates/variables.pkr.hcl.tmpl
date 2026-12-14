@@ -3,9 +3,34 @@ variable "build_name" {
   description = "The name of the build, derived from the image specification."
 }
 
+variable "vm_name" {
+  type        = string
+  default     = ""
+  description = "Optional explicit qcow2 filename override."
+}
+
+variable "ansible_group" {
+  type        = string
+  default     = ""
+  description = "Optional Ansible inventory group override."
+}
+
 variable "vnc_port" {
   type        = number
-  description = "VNC port for the build."
+  default     = 0
+  description = "Fixed VNC port for the build, or 0 to use vnc_port_min..vnc_port_max."
+}
+
+variable "vnc_port_min" {
+  type        = number
+  default     = 5900
+  description = "Minimum VNC port when auto-selecting from a range."
+}
+
+variable "vnc_port_max" {
+  type        = number
+  default     = 6000
+  description = "Maximum VNC port when auto-selecting from a range."
 }
 
 variable "output_directory" {

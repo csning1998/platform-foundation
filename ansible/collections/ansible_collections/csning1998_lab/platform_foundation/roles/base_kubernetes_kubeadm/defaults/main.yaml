@@ -3,11 +3,13 @@
 # in air-gap environments, e.g. 172.16.143.250/k8s-proxy/pause:3.10.1
 base_kubernetes_kubeadm_containerd_pause_image: "registry.k8s.io/pause:3.10.1"
 
+base_kubernetes_kubeadm_version: "1.32.0"
+
 base_kubernetes_kubeadm_base:
   versions:
-    repo_major: "v1.32"
-    binary_full: "v1.32.0"
-    package_spec: "1.32.0-1.1"
+    repo_major: "v{{ base_kubernetes_kubeadm_version.split('.')[:2] | join('.') }}"
+    binary_full: "v{{ base_kubernetes_kubeadm_version }}"
+    package_spec: "{{ base_kubernetes_kubeadm_version }}-1.1"
 
   binaries:
     - name: "crictl"

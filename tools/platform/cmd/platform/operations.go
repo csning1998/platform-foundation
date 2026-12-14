@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -195,13 +196,55 @@ func (a *app) buildNamedPackerTarget(ctx context.Context, base string, env []str
 	if _, statErr := os.Stat(specFile); statErr == nil {
 		return a.buildPackerSpecFile(ctx, specFile, env)
 	}
-	if !packerops.EmbeddedBaseExists(base) {
-		return fmt.Errorf("buildPackerImage: unknown Packer base %q", base)
+	targets, err := packerops.ResolveTargets(a.root, base)
+	if err != nil {
+		return fmt.Errorf("buildPackerImage: unknown Packer base %q: %w", base, err)
 	}
-	if err := packerops.Clean(a.packerDir, base, nil, a.packerCache, a.out); err != nil {
+	for _, target := range targets {
+		spec, err := packerops.LoadSpecFromRoot(a.root, target)
+		if err != nil {
+			return err
+		}
+		if err := packerops.CleanArtifact(a.packerDir, spec.OutputSubdir, spec.VMName, a.packerCache, a.out); err != nil {
+			return err
+		}
+		if err := packerops.BuildSpec(ctx, a.root, spec, env, a.out); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a *app) listPackerTargets() error {
+	targets, err := packerops.ListAllEmbeddedBases()
+	if err != nil {
 		return err
 	}
-	return packerops.BuildEmbeddedSpec(ctx, a.root, base, env, a.out)
+	for _, t := range targets {
+		a.out.PrintText(t + "\n")
+	}
+	return nil
+}
+
+func (a *app) renderPackerTargets(target string) error {
+	targets, err := packerops.ResolveTargets(a.root, target)
+	if err != nil {
+		return err
+	}
+	rendered := make([]packerfactory.ImageSpec, 0, len(targets))
+	for _, t := range targets {
+		spec, err := packerops.LoadSpecFromRoot(a.root, t)
+		if err != nil {
+			return err
+		}
+		rendered = append(rendered, spec)
+	}
+	raw, err := json.MarshalIndent(rendered, "", "  ")
+	if err != nil {
+		return err
+	}
+	a.out.PrintText(string(raw) + "\n")
+	return nil
 }
 
 func appendKVs(target map[string]string, kvs []string) {

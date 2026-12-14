@@ -5,8 +5,6 @@ import (
 	"embed"
 	"errors"
 	"fmt"
-	"io/fs"
-	"path"
 	"sort"
 	"strings"
 
@@ -14,82 +12,100 @@ import (
 	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/pkg/packerfactory"
 )
 
-//go:embed specs/distro/*.yaml specs/services/*.yaml
+//go:embed specs
 var embeddedSpecs embed.FS
 
-// ErrEmbeddedSpecNotFound reports that no embedded image specification exists for the requested name.
+// ErrEmbeddedSpecNotFound reports that no synthesized image specification exists for the requested target.
 var ErrEmbeddedSpecNotFound = errors.New("packerops: embedded image specification not found")
 
-// LoadEmbeddedSpec reads and validates the named embedded image specification.
-func LoadEmbeddedSpec(name string) (packerfactory.ImageSpec, error) {
-	if name == "" || strings.ContainsAny(name, "/\\") {
-		return packerfactory.ImageSpec{}, fmt.Errorf("%w: %s", ErrEmbeddedSpecNotFound, name)
-	}
-	for _, stage := range []packerfactory.Stage{packerfactory.StageDistro, packerfactory.StageServices} {
-		specPath := path.Join("specs", string(stage), name+".yaml")
-		raw, err := embeddedSpecs.ReadFile(specPath)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return packerfactory.ImageSpec{}, fmt.Errorf("packerops: read embedded spec %s: %w", specPath, err)
-		}
-		return packerfactory.LoadImageSpecBytes(raw, specPath)
-	}
-	return packerfactory.ImageSpec{}, fmt.Errorf("%w: %s", ErrEmbeddedSpecNotFound, name)
+func isInvalidTargetQuery(target string) bool {
+	return target == "" || strings.HasPrefix(target, "/") || strings.Contains(target, `\`) || strings.Contains(target, "..")
 }
 
-// ListEmbeddedSpecs returns sorted embedded image specification names for stage.
+// LoadSpecFromRoot resolves target from disk specs under projectRoot (when present) or embedded specs.
+func LoadSpecFromRoot(projectRoot, target string) (packerfactory.ImageSpec, error) {
+	if isInvalidTargetQuery(target) {
+		return packerfactory.ImageSpec{}, fmt.Errorf("%w: %s", ErrEmbeddedSpecNotFound, target)
+	}
+	cat, err := loadCatalog(projectRoot)
+	if err != nil {
+		return packerfactory.ImageSpec{}, err
+	}
+	spec, ok := cat.specs[target]
+	if !ok {
+		return packerfactory.ImageSpec{}, fmt.Errorf("%w: %s", ErrEmbeddedSpecNotFound, target)
+	}
+	return spec, nil
+}
+
+// LoadEmbeddedSpec reads and validates the named synthesized image specification.
+func LoadEmbeddedSpec(name string) (packerfactory.ImageSpec, error) {
+	return LoadSpecFromRoot("", name)
+}
+
+// ListEmbeddedSpecs returns sorted synthesized image specification target IDs for stage.
 func ListEmbeddedSpecs(stage packerfactory.Stage) ([]string, error) {
 	if stage != packerfactory.StageDistro && stage != packerfactory.StageServices {
 		return nil, fmt.Errorf("%w: unsupported stage %q", ErrInvalidImageSpec, stage)
 	}
-	dir := path.Join("specs", string(stage))
-	entries, err := fs.ReadDir(embeddedSpecs, dir)
+	cat, err := loadCatalog("")
 	if err != nil {
-		return nil, fmt.Errorf("packerops: read embedded specs %s: %w", dir, err)
+		return nil, err
 	}
-	var names []string
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".yaml") {
-			continue
-		}
-		names = append(names, strings.TrimSuffix(entry.Name(), ".yaml"))
+	if stage == packerfactory.StageDistro {
+		return cat.distroIDs, nil
 	}
-	sort.Strings(names)
-	return names, nil
+	return cat.serviceIDs, nil
 }
 
-// ListAllEmbeddedBases returns all sorted embedded image specification names across all stages.
+// ListAllEmbeddedBases returns all sorted synthesized image specification target IDs across all stages.
 func ListAllEmbeddedBases() ([]string, error) {
-	var all []string
-	for _, stage := range []packerfactory.Stage{packerfactory.StageDistro, packerfactory.StageServices} {
-		names, err := ListEmbeddedSpecs(stage)
-		if err != nil {
-			return nil, err
-		}
-		all = append(all, names...)
+	cat, err := loadCatalog("")
+	if err != nil {
+		return nil, err
 	}
+	all := make([]string, 0, len(cat.distroIDs)+len(cat.serviceIDs))
+	all = append(all, cat.distroIDs...)
+	all = append(all, cat.serviceIDs...)
 	sort.Strings(all)
 	return all, nil
 }
 
-// EmbeddedBaseExists reports whether an embedded image specification exists for name.
+// EmbeddedBaseExists reports whether a synthesized image specification exists for target.
 func EmbeddedBaseExists(name string) bool {
-	if name == "" || strings.ContainsAny(name, "/\\") {
-		return false
-	}
-	for _, stage := range []packerfactory.Stage{packerfactory.StageDistro, packerfactory.StageServices} {
-		if _, err := fs.Stat(embeddedSpecs, path.Join("specs", string(stage), name+".yaml")); err == nil {
-			return true
-		}
-	}
-	return false
+	_, err := LoadEmbeddedSpec(name)
+	return err == nil
 }
 
-// BuildEmbeddedSpec loads the named embedded specification and executes Packer via packerfactory.
+// ResolveTargets expands an exact target ID or folder prefix (e.g. "services/ubuntu-26.04") into sorted target IDs.
+func ResolveTargets(projectRoot, target string) ([]string, error) {
+	if isInvalidTargetQuery(target) {
+		return nil, fmt.Errorf("%w: %s", ErrEmbeddedSpecNotFound, target)
+	}
+	cleanTarget := strings.TrimSuffix(target, "/")
+	cat, err := loadCatalog(projectRoot)
+	if err != nil {
+		return nil, err
+	}
+	if _, ok := cat.specs[cleanTarget]; ok {
+		return []string{cleanTarget}, nil
+	}
+	prefix := cleanTarget + "/"
+	var matches []string
+	for _, id := range append(append([]string{}, cat.distroIDs...), cat.serviceIDs...) {
+		if strings.HasPrefix(id, prefix) {
+			matches = append(matches, id)
+		}
+	}
+	if len(matches) == 0 {
+		return nil, fmt.Errorf("%w: %s", ErrEmbeddedSpecNotFound, target)
+	}
+	return matches, nil
+}
+
+// BuildEmbeddedSpec loads the named synthesized specification and executes Packer via packerfactory.
 func BuildEmbeddedSpec(ctx context.Context, projectRoot, name string, env []string, out *ui.Printer) error {
-	spec, err := LoadEmbeddedSpec(name)
+	spec, err := LoadSpecFromRoot(projectRoot, name)
 	if err != nil {
 		return err
 	}
