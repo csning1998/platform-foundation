@@ -7,15 +7,17 @@ variable "domain_suffix" {
 variable "network_baseline" {
   description = "Base network configuration including CIDR, VIP offsets, and MAC prefixes."
   type = object({
-    cidr_block         = string
-    host_vip_offset    = number
-    global_mac_prefix  = string
-    global_mtu         = number
-    global_mss         = number
-    node_exporter_port = number
-    cidr_subnet_bits   = optional(number, 8)
-    cidr_nat_offset    = optional(number, 124)
-    cidr_index_max     = optional(number, 248)
+    cidr_block           = string
+    pod_network_cidr     = optional(string, "10.0.0.0/9")
+    service_network_cidr = optional(string, "10.128.0.0/12")
+    host_vip_offset      = number
+    global_mac_prefix    = string
+    global_mtu           = number
+    global_mss           = number
+    node_exporter_port   = number
+    cidr_subnet_bits     = optional(number, 8)
+    cidr_nat_offset      = optional(number, 124)
+    cidr_index_max       = optional(number, 248)
   })
 
   # Validate CIDR Block Format
@@ -45,6 +47,48 @@ variable "network_baseline" {
       var.network_baseline.cidr_index_max < pow(2, var.network_baseline.cidr_subnet_bits)
     )
     error_message = "cidr_nat_offset must be >= 1; cidr_index_max must be greater than cidr_nat_offset, no greater than 2 * cidr_nat_offset so the paired NAT range does not overlap the HostOnly range, and strictly less than 2^cidr_subnet_bits so cidrsubnet() never receives an out-of-range netnum."
+  }
+
+  # Validate Pod and Service network pool CIDR syntax
+  validation {
+    condition = (
+      can(cidrnetmask(var.network_baseline.pod_network_cidr)) &&
+      can(cidrnetmask(var.network_baseline.service_network_cidr))
+    )
+    error_message = "Both pod_network_cidr and service_network_cidr must be valid IPv4 CIDRs."
+  }
+
+  # Validate CIDR pool prefix lengths fit cidr_subnet_bits within IPv4 /32
+  validation {
+    condition = (
+      !can(cidrnetmask(var.network_baseline.cidr_block)) ||
+      !can(cidrnetmask(var.network_baseline.pod_network_cidr)) ||
+      !can(cidrnetmask(var.network_baseline.service_network_cidr)) ||
+      (
+        tonumber(split("/", var.network_baseline.cidr_block)[1]) + var.network_baseline.cidr_subnet_bits <= 32 &&
+        tonumber(split("/", var.network_baseline.pod_network_cidr)[1]) + var.network_baseline.cidr_subnet_bits <= 32 &&
+        tonumber(split("/", var.network_baseline.service_network_cidr)[1]) + var.network_baseline.cidr_subnet_bits <= 32
+      )
+    )
+    error_message = "cidr_block, pod_network_cidr, and service_network_cidr prefix lengths plus cidr_subnet_bits must not exceed 32."
+  }
+
+  # Validate Host, Pod, and Service CIDR pools are pairwise disjoint
+  validation {
+    condition = (
+      !can(cidrnetmask(var.network_baseline.cidr_block)) ||
+      !can(cidrnetmask(var.network_baseline.pod_network_cidr)) ||
+      !can(cidrnetmask(var.network_baseline.service_network_cidr)) ||
+      (
+        cidrhost("${cidrhost(var.network_baseline.pod_network_cidr, 0)}/${split("/", var.network_baseline.cidr_block)[1]}", 0) != cidrhost(var.network_baseline.cidr_block, 0) &&
+        cidrhost("${cidrhost(var.network_baseline.cidr_block, 0)}/${split("/", var.network_baseline.pod_network_cidr)[1]}", 0) != cidrhost(var.network_baseline.pod_network_cidr, 0) &&
+        cidrhost("${cidrhost(var.network_baseline.service_network_cidr, 0)}/${split("/", var.network_baseline.cidr_block)[1]}", 0) != cidrhost(var.network_baseline.cidr_block, 0) &&
+        cidrhost("${cidrhost(var.network_baseline.cidr_block, 0)}/${split("/", var.network_baseline.service_network_cidr)[1]}", 0) != cidrhost(var.network_baseline.service_network_cidr, 0) &&
+        cidrhost("${cidrhost(var.network_baseline.service_network_cidr, 0)}/${split("/", var.network_baseline.pod_network_cidr)[1]}", 0) != cidrhost(var.network_baseline.pod_network_cidr, 0) &&
+        cidrhost("${cidrhost(var.network_baseline.pod_network_cidr, 0)}/${split("/", var.network_baseline.service_network_cidr)[1]}", 0) != cidrhost(var.network_baseline.service_network_cidr, 0)
+      )
+    )
+    error_message = "cidr_block, pod_network_cidr, and service_network_cidr must not overlap."
   }
 }
 

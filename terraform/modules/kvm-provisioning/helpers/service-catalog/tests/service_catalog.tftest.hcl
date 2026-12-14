@@ -352,3 +352,199 @@ run "rejects_duplicate_hostname_mapped_to_conflicting_ips" {
     var.service_catalog,
   ]
 }
+
+run "derives_kubernetes_pod_service_and_egress_cidrs" {
+  command = plan
+
+  variables {
+    network_baseline = {
+      cidr_block           = "172.16.0.0/16"
+      pod_network_cidr     = "10.0.0.0/9"
+      service_network_cidr = "10.128.0.0/12"
+      host_vip_offset      = 250
+      global_mac_prefix    = "52:54:00"
+      global_mtu           = 1450
+      global_mss           = 1360
+      node_exporter_port   = 9100
+      cidr_subnet_bits     = 8
+    }
+
+    service_catalog = {
+      "svc-k8s" = {
+        owner        = "example-team"
+        project_code = "example-owner"
+        stage        = "production"
+        components = {
+          "control" = {
+            provider       = "kvm"
+            runtime        = "talos"
+            cidr_index     = 248
+            os_disk_format = "raw"
+            ip_range       = { start_ip = 200, end_ip = 202 }
+          }
+        }
+      }
+      "svc-vm" = {
+        owner        = "example-team"
+        project_code = "example-owner"
+        stage        = "production"
+        components = {
+          "app" = {
+            provider       = "kvm"
+            runtime        = "baremetal"
+            cidr_index     = 131
+            os_disk_format = "qcow2"
+            ip_range       = { start_ip = 200, end_ip = 200 }
+          }
+        }
+      }
+    }
+  }
+
+  assert {
+    condition     = output.topology_network["svc-k8s"]["control"].pod_cidr == "10.124.0.0/17"
+    error_message = "Kubernetes component pod_cidr must derive from pod_network_cidr and cidr_index."
+  }
+
+  assert {
+    condition     = output.topology_network["svc-k8s"]["control"].service_cidr == "10.143.128.0/20"
+    error_message = "Kubernetes component service_cidr must derive from service_network_cidr and cidr_index."
+  }
+
+  assert {
+    condition     = output.topology_network["svc-k8s"]["control"].egress_cidr == "172.16.248.0/24"
+    error_message = "Kubernetes component egress_cidr must equal its node cidr_block."
+  }
+
+  assert {
+    condition     = output.topology_network["svc-vm"]["app"].pod_cidr == null
+    error_message = "Non-Kubernetes component pod_cidr must be null."
+  }
+
+  assert {
+    condition     = output.topology_network["svc-vm"]["app"].service_cidr == null
+    error_message = "Non-Kubernetes component service_cidr must be null."
+  }
+
+  assert {
+    condition     = output.topology_network["svc-vm"]["app"].egress_cidr == "172.16.131.0/24"
+    error_message = "Non-Kubernetes component egress_cidr must equal its node cidr_block."
+  }
+}
+
+run "rejects_overlapping_pod_and_service_network_cidrs" {
+  command = plan
+
+  variables {
+    network_baseline = {
+      cidr_block           = "172.16.0.0/16"
+      pod_network_cidr     = "10.0.0.0/8"
+      service_network_cidr = "10.128.0.0/12"
+      host_vip_offset      = 250
+      global_mac_prefix    = "52:54:00"
+      global_mtu           = 1450
+      global_mss           = 1360
+      node_exporter_port   = 9100
+      cidr_subnet_bits     = 8
+    }
+
+    service_catalog = {
+      "svc-k8s" = {
+        owner        = "example-team"
+        project_code = "example-owner"
+        stage        = "production"
+        components = {
+          "control" = {
+            provider       = "kvm"
+            runtime        = "talos"
+            cidr_index     = 129
+            os_disk_format = "raw"
+            ip_range       = { start_ip = 200, end_ip = 200 }
+          }
+        }
+      }
+    }
+  }
+
+  expect_failures = [
+    var.network_baseline,
+  ]
+}
+
+run "rejects_overlapping_host_and_pod_network_cidrs" {
+  command = plan
+
+  variables {
+    network_baseline = {
+      cidr_block           = "172.16.0.0/16"
+      pod_network_cidr     = "172.16.0.0/12"
+      service_network_cidr = "10.128.0.0/12"
+      host_vip_offset      = 250
+      global_mac_prefix    = "52:54:00"
+      global_mtu           = 1450
+      global_mss           = 1360
+      node_exporter_port   = 9100
+      cidr_subnet_bits     = 8
+    }
+
+    service_catalog = {
+      "svc-k8s" = {
+        owner        = "example-team"
+        project_code = "example-owner"
+        stage        = "production"
+        components = {
+          "control" = {
+            provider       = "kvm"
+            runtime        = "talos"
+            cidr_index     = 129
+            os_disk_format = "raw"
+            ip_range       = { start_ip = 200, end_ip = 200 }
+          }
+        }
+      }
+    }
+  }
+
+  expect_failures = [
+    var.network_baseline,
+  ]
+}
+
+run "rejects_pod_network_cidr_exceeding_32_bits_with_subnet_bits" {
+  command = plan
+
+  variables {
+    network_baseline = {
+      cidr_block           = "172.16.0.0/16"
+      pod_network_cidr     = "10.0.0.0/25"
+      service_network_cidr = "10.128.0.0/12"
+      host_vip_offset      = 250
+      global_mac_prefix    = "52:54:00"
+      global_mtu           = 1450
+      global_mss           = 1360
+      node_exporter_port   = 9100
+      cidr_subnet_bits     = 8
+    }
+
+    service_catalog = {
+      "svc-k8s" = {
+        owner        = "example-team"
+        project_code = "example-owner"
+        stage        = "production"
+        components = {
+          "control" = {
+            provider       = "kvm"
+            runtime        = "talos"
+            cidr_index     = 129
+            os_disk_format = "raw"
+            ip_range       = { start_ip = 200, end_ip = 200 }
+          }
+        }
+      }
+    }
+  }
+
+  expect_failures = [
+    var.network_baseline,
+  ]
+}

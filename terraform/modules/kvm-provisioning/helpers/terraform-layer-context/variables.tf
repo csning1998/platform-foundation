@@ -22,6 +22,9 @@ variable "global_topology_network" {
   type = map(map(object({
     segment_key     = string
     cidr_block      = string
+    pod_cidr        = optional(string)
+    service_cidr    = optional(string)
+    egress_cidr     = optional(string)
     nat_gateway     = string
     nat_cidr_block  = string
     nat_cidr_index  = number

@@ -1,9 +1,10 @@
 
 output "inline_manifests" {
-  description = "Rendered manifests for cluster.inlineManifests, keyed by manifest name. The gateway-api entry exists when the Gateway API is enabled."
+  description = "Rendered manifests for cluster.inlineManifests, keyed by manifest name. Includes gateway-api when enabled and cilium-mesh-ca when clustermesh is enabled."
   value = merge(
     { cilium = data.helm_template.cilium.manifest },
-    local.gateway_api_enabled ? { "gateway-api" = data.http.gateway_api_crds[0].response_body } : {}
+    local.gateway_api_enabled ? { "gateway-api" = data.http.gateway_api_crds[0].response_body } : {},
+    var.clustermesh_config.enabled ? { "cilium-mesh-ca" = local.clustermesh_ca_manifest } : {}
   )
 }
 

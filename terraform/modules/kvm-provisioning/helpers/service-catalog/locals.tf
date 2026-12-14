@@ -100,8 +100,11 @@ locals {
   # Per-component CIDR, VIP, MAC, and node IP computation
   network_topology = {
     for key, item in local._flat_catalog : key => {
-      segment_key = key
-      cidr_block  = cidrsubnet(var.network_baseline.cidr_block, var.network_baseline.cidr_subnet_bits, item.config.cidr_index)
+      segment_key  = key
+      cidr_block   = cidrsubnet(var.network_baseline.cidr_block, var.network_baseline.cidr_subnet_bits, item.config.cidr_index)
+      pod_cidr     = contains(local.kubernetes_runtimes, item.config.runtime) ? cidrsubnet(var.network_baseline.pod_network_cidr, var.network_baseline.cidr_subnet_bits, item.config.cidr_index) : null
+      service_cidr = contains(local.kubernetes_runtimes, item.config.runtime) ? cidrsubnet(var.network_baseline.service_network_cidr, var.network_baseline.cidr_subnet_bits, item.config.cidr_index) : null
+      egress_cidr  = cidrsubnet(var.network_baseline.cidr_block, var.network_baseline.cidr_subnet_bits, item.config.cidr_index)
 
       # Paired NAT subnet
       nat_gateway    = cidrhost(cidrsubnet(var.network_baseline.cidr_block, var.network_baseline.cidr_subnet_bits, item.config.cidr_index - var.network_baseline.cidr_nat_offset), 1)

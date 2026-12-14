@@ -7,15 +7,17 @@ variable "domain_suffix" {
 variable "network_baseline" {
   description = "Base network configuration including CIDR, VIP offsets, and MAC prefixes."
   type = object({
-    cidr_block         = string
-    host_vip_offset    = number
-    global_mac_prefix  = string
-    global_mtu         = number
-    global_mss         = number
-    node_exporter_port = number
-    cidr_subnet_bits   = optional(number, 8)
-    cidr_nat_offset    = optional(number, 124)
-    cidr_index_max     = optional(number, 248)
+    cidr_block           = string
+    pod_network_cidr     = optional(string, "10.0.0.0/9")
+    service_network_cidr = optional(string, "10.128.0.0/12")
+    host_vip_offset      = number
+    global_mac_prefix    = string
+    global_mtu           = number
+    global_mss           = number
+    node_exporter_port   = number
+    cidr_subnet_bits     = optional(number, 8)
+    cidr_nat_offset      = optional(number, 124)
+    cidr_index_max       = optional(number, 248)
   })
 
   # Validates IPv4 CIDR block syntax.
