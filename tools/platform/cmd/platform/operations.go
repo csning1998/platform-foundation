@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -110,6 +111,15 @@ const hypervisorInventoryYAML = "---\nall:\n  hosts:\n    localhost:\n      ansi
 
 // A temporary inventory inside a.ansibleDir provides the base directory from which Ansible resolves group_vars.
 func (a *app) runHypervisorPlaybook(ctx context.Context) error {
+	readCIDR := a.readHypervisorMSSClampCIDR
+	if readCIDR == nil {
+		readCIDR = readNetworkCIDRThroughProxy
+	}
+	mssClampCIDR, err := readCIDR(ctx)
+	if err != nil {
+		return fmt.Errorf("ansible-playbook: resolve hypervisor_baseline_mss_clamp_cidr: %w", err)
+	}
+
 	inventory, err := os.CreateTemp(a.ansibleDir, "inventory-hypervisor-baseline-*.yaml")
 	if err != nil {
 		return fmt.Errorf("ansible-playbook: create temporary inventory: %w", err)
@@ -128,12 +138,34 @@ func (a *app) runHypervisorPlaybook(ctx context.Context) error {
 	opts := &playbook.AnsiblePlaybookOptions{
 		AskBecomePass: true,
 		Inventory:     inventory.Name(),
+		ExtraVars: map[string]any{
+			"hypervisor_baseline_mss_clamp_cidr": mssClampCIDR,
+		},
 	}
 	if err := ansibleops.RunPlaybook(ctx, a.ansibleDir, a.root, target, opts); err != nil {
 		return fmt.Errorf("ansible-playbook: %w", err)
 	}
 	a.out.Print(ui.OK, "Hypervisor configuration applied.")
 	return nil
+}
+
+func readNetworkCIDRThroughProxy(ctx context.Context) (string, error) {
+	if os.Getenv("VAULT_ADDR") == "" {
+		return "", errVaultProxyEnvironmentMissing
+	}
+	client, err := clusterops.NewBastionClient(os.Getenv)
+	if err != nil {
+		return "", err
+	}
+	cidr, ok := vaultops.ReadKVv2Field(ctx, client, "registry", "platform/network/allocation", "network_cidr")
+	cidr = strings.TrimSpace(cidr)
+	if !ok || cidr == "" {
+		return "", errors.New("network_cidr is missing or empty in registry/platform/network/allocation")
+	}
+	if _, err := netip.ParsePrefix(cidr); err != nil {
+		return "", fmt.Errorf("invalid network_cidr %q in registry/platform/network/allocation: %w", cidr, err)
+	}
+	return cidr, nil
 }
 
 func (a *app) purgeAllPackerArtifacts() error {

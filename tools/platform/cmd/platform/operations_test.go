@@ -39,8 +39,9 @@ func newOperationsApp(t *testing.T, input string) (*app, *bytes.Buffer) {
 		out:         ui.New(&out, io.Discard),
 		in:          bufio.NewReader(strings.NewReader(input)),
 
-		readGuestCredentialEnv: fakeGuestCredentialEnv,
-		resolveOwnerCode:       func() (string, error) { return "example-owner", nil },
+		readGuestCredentialEnv:     fakeGuestCredentialEnv,
+		readHypervisorMSSClampCIDR: func(context.Context) (string, error) { return "10.64.0.0/16", nil },
+		resolveOwnerCode:           func() (string, error) { return "example-owner", nil },
 	}
 	return a, &out
 }
@@ -56,12 +57,13 @@ func TestBuildPackerExecutionEnv_DoesNotDuplicateNetVars(t *testing.T) {
 	env.Set(config.KeyPKRVarNetDevice, "virtio-net")
 
 	a := &app{
-		root:                   dir,
-		home:                   dir,
-		env:                    env,
-		out:                    ui.New(io.Discard, io.Discard),
-		readGuestCredentialEnv: fakeGuestCredentialEnv,
-		resolveOwnerCode:       func() (string, error) { return "example-owner", nil },
+		root:                       dir,
+		home:                       dir,
+		env:                        env,
+		out:                        ui.New(io.Discard, io.Discard),
+		readGuestCredentialEnv:     fakeGuestCredentialEnv,
+		readHypervisorMSSClampCIDR: func(context.Context) (string, error) { return "10.64.0.0/16", nil },
+		resolveOwnerCode:           func() (string, error) { return "example-owner", nil },
 	}
 
 	got, err := buildPackerExecutionEnv(context.Background(), a)
