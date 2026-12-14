@@ -62,7 +62,7 @@ locals {
 
   # Every value is public. Ansible issues the secret ID and the listener key through the Vault Proxy, outside the state.
   ansible_extra_config = {
-    ansible_user = module.terraform_layer_context.security_vm_credentials.username
+    ansible_user = module.terraform_layer_context.guest_vm_credentials.username
 
     spire_vault_upstream_addr                  = local.registry_bastion.vault.endpoint
     spire_vault_upstream_pki_mount_path        = local.bastion_pki_spire.mount_path

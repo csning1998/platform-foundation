@@ -34,14 +34,14 @@ output "network_tier_topology_map" {
   value       = local.network_tier_topology_map
 }
 
-output "security_vm_credentials" {
+output "guest_vm_credentials" {
   description = "Login account of the guest VMs. The guests accept SSH keys only."
-  value       = local.security_vm_credentials
+  value       = local.guest_vm_credentials
 }
 
-output "downstream_vault_endpoint" {
-  description = "Downstream Vault HTTPS address constructed from downstream_vault_service_vip. Null for layers without Vault Agent integration."
-  value       = local.downstream_vault_endpoint
+output "vault_downstream_url" {
+  description = "Downstream Vault HTTPS address constructed from vault_downstream_service_vip. Null for layers without Vault Agent integration."
+  value       = local.vault_downstream_url
 }
 
 output "storage_pool_name" {
@@ -90,9 +90,9 @@ output "components_context" {
   value       = local.components_context
 }
 
-output "downstream_vault_service_vip" {
+output "vault_downstream_service_vip" {
   description = "Raw Downstream Vault system VIP address without protocol or port. Null for layers without Vault integration."
-  value       = var.downstream_vault_service_vip
+  value       = var.vault_downstream_service_vip
 }
 
 output "all_vault_agent_identity_bases" {

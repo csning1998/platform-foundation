@@ -17,7 +17,7 @@ locals {
   }
 
   vm_ansible_extra_config = merge(local.vm_ansible_unseal_vars, {
-    ansible_user                  = module.terraform_layer_context.security_vm_credentials.username
+    ansible_user                  = module.terraform_layer_context.guest_vm_credentials.username
     platform_vault_common_name    = module.terraform_layer_context.cluster_fqdn
     platform_vault_pki_mount_path = local.bastion_pki_platform.mount_path
     platform_vault_pki_role_name  = one(vault_pki_secret_backend_role.vm_listener[*].name)
@@ -76,7 +76,7 @@ module "establish_platform_vault_generic_cluster" {
   storage_infrastructure_map = local.state.foundation_libvirt_resources.foundation_storage.infrastructure
   ssh_config_path            = local.state.foundation_libvirt_resources.foundation_ssh.config_paths[local.vault_downstream_cluster_name]
 
-  credentials_system = merge(module.terraform_layer_context.security_vm_credentials, {
+  credentials_system = merge(module.terraform_layer_context.guest_vm_credentials, {
     ssh_private_key_path = local.state.foundation_libvirt_resources.foundation_ssh.identity_key_paths[local.vault_downstream_cluster_name]
     ssh_public_key_path  = local.state.foundation_libvirt_resources.foundation_ssh.public_key_paths[local.vault_downstream_cluster_name]
   })

@@ -56,10 +56,10 @@ locals {
 }
 
 locals {
-  downstream_vault_endpoint = var.downstream_vault_service_vip != null ? "https://${var.downstream_vault_service_vip}:443" : null
+  vault_downstream_url = var.vault_downstream_service_vip != null ? "https://${var.vault_downstream_service_vip}:443" : null
 
   # A cluster without SSH, such as a Talos cluster, lacks a guest username.
-  security_vm_credentials = {
+  guest_vm_credentials = {
     username = lookup(var.guest_usernames, local.cluster_identity.cluster_name, null)
   }
 }
@@ -100,14 +100,14 @@ locals {
 
 # Constructs partial Vault Agent identity maps augmented downstream with tenant JWT credentials.
 locals {
-  all_vault_agent_identity_bases = var.security_pki_outputs != null ? {
+  all_vault_agent_identity_bases = var.vault_downstream_pki_outputs != null ? {
     for role, ctx in local.components_context : role => {
-      vault_endpoint = local.downstream_vault_endpoint
-      role_name      = var.security_pki_outputs.downstream_pki_configuration.leaf_roles[var.global_pki_map[ctx.pki_key].key].name
-      ca_cert_b64    = var.security_pki_outputs.bastion_pki_chain_b64.content_b64
-      issuer_ca_b64  = var.security_pki_outputs.downstream_pki_issuer_cert_b64
+      vault_endpoint = local.vault_downstream_url
+      role_name      = var.vault_downstream_pki_outputs.vault_downstream_pki_configuration.leaf_roles[var.global_pki_map[ctx.pki_key].key].name
+      ca_cert_b64    = var.vault_downstream_pki_outputs.vault_bastion_pki_trust_anchors.content_b64
+      issuer_ca_b64  = var.vault_downstream_pki_outputs.vault_downstream_pki_issuer_cert_b64
       common_name    = var.global_pki_map[ctx.pki_key].dns_san[0]
-      pki_mount_path = var.security_pki_outputs.downstream_pki_configuration.path
+      pki_mount_path = var.vault_downstream_pki_outputs.vault_downstream_pki_configuration.path
     }
   } : {}
 

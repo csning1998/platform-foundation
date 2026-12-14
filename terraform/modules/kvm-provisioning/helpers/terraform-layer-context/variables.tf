@@ -132,16 +132,16 @@ variable "infrastructure_map" {
 }
 
 # Vault integration inputs. These are optional and only required for 30-tier layers featuring Vault Agent integration.
-variable "downstream_vault_service_vip" {
-  description = "Downstream Vault VIP for downstream_vault_endpoint construction. Required for layers with Vault Agent integration."
+variable "vault_downstream_service_vip" {
+  description = "Downstream Vault VIP for vault_downstream_url construction. Required for layers with Vault Agent integration."
   type        = string
   default     = null
 }
 
-variable "security_pki_outputs" {
-  description = "The `security_pki_outputs` variable MUST conform strictly to the output schema of `security-vault-downstream-pki`. Any attribute mismatch causes object type conversion failure during Terraform evaluation."
+variable "vault_downstream_pki_outputs" {
+  description = "The `vault_downstream_pki_outputs` variable MUST conform strictly to the output schema of `security-vault-downstream-pki`. Any attribute mismatch causes object type conversion failure during Terraform evaluation."
   type = object({
-    downstream_pki_configuration = object({
+    vault_downstream_pki_configuration = object({
       path = string
       leaf_roles = map(object({
         id              = string
@@ -149,11 +149,11 @@ variable "security_pki_outputs" {
         allowed_domains = list(string)
       }))
     })
-    bastion_pki_chain_b64 = object({
+    vault_bastion_pki_trust_anchors = object({
       path        = string
       content_b64 = string
     })
-    downstream_pki_issuer_cert_b64 = string
+    vault_downstream_pki_issuer_cert_b64 = string
   })
   default = null
 }
@@ -221,6 +221,11 @@ variable "service_config" {
       extra_networks = optional(map(string), {})
     })), {})
   }))
+
+  validation {
+    condition     = var.primary_role != null || length([for _, cfg in var.service_config : 1 if cfg.primary]) <= 1
+    error_message = "At most one role in service_config may set primary = true when primary_role is unset."
+  }
 }
 
 variable "guest_usernames" {

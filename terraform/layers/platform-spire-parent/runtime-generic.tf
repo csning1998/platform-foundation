@@ -29,7 +29,7 @@ module "establish_platform_spire_parent_generic_cluster" {
 
   # Guest authentication MUST combine cluster-specific SSH keypairs from foundation resources
   # with shared baseline credentials from Vault storage.
-  credentials_system = merge(module.terraform_layer_context.security_vm_credentials, {
+  credentials_system = merge(module.terraform_layer_context.guest_vm_credentials, {
     ssh_private_key_path = local.state.foundation_libvirt_resources.foundation_ssh.identity_key_paths[module.terraform_layer_context.cluster_identity.cluster_name]
     ssh_public_key_path  = local.state.foundation_libvirt_resources.foundation_ssh.public_key_paths[module.terraform_layer_context.cluster_identity.cluster_name]
   })
