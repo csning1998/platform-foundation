@@ -57,7 +57,6 @@ variable "global_pki_map" {
   description = "PKI role map from foundation-metadata."
   type = map(object({
     key         = string
-    role_name   = string
     ttl_stage   = string
     has_ingress = bool
     dns_san     = list(string)

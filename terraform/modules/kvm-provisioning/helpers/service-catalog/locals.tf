@@ -19,11 +19,12 @@ locals {
     }
   ]...)
 
+  kubernetes_runtimes = ["talos", "rke2", "kubeadm", "microk8s", "minikube"]
+
   # Component roles and DNS names
   component_roles = flatten([
     for key, item in local._flat_catalog : {
       key       = key
-      role_name = "${item.cluster_name}-role"
       ttl_stage = item.stage
 
       has_ingress = length(coalesce(item.config.ingress, {})) > 0
@@ -55,9 +56,10 @@ locals {
         "Tag=${join(",", coalesce(item.config.tags, []))}"
       ]
 
+      # Talos authenticates via SPIRE JWT-SVID rather than static in-cluster Kubernetes auth (ADR-172).
       auth_config = {
-        method = contains(["kubeadm", "microk8s"], item.config.runtime) ? "kubernetes" : "jwt"
-        path   = contains(["kubeadm", "microk8s"], item.config.runtime) ? "kubernetes/${item.service_name}/${item.comp_name}" : "jwt"
+        method = contains(["kubeadm", "microk8s", "rke2"], item.config.runtime) ? "kubernetes" : "jwt"
+        path   = contains(["kubeadm", "microk8s", "rke2"], item.config.runtime) ? "kubernetes/${item.service_name}/${item.comp_name}" : "jwt"
       }
 
       oidc_client = item.config.oidc_client != null ? merge(item.config.oidc_client, {
@@ -141,14 +143,46 @@ locals {
   }
 
   # Global DNS registry, SSoT for Libvirt DNS injection
-  dns_records = flatten([
-    for key, pki in local.pki_map : [
-      for san in pki.dns_san : {
-        hostname = san
-        ip       = local.network_topology[key].vip
-      }
+  _ingress_dns_records = flatten([
+    for key, item in local._flat_catalog : [
+      for i_key, i_data in coalesce(item.config.ingress, {}) : [
+        for sub in i_data.subdomains : {
+          key = key
+          hostname = join(".", compact([
+            sub,
+            lookup({ (item.service_name) = "" }, sub, item.service_name),
+            item.stage,
+            var.domain_suffix
+          ]))
+          ip = (
+            i_data.target == "vip_offset"
+            ? cidrhost(local.network_topology[key].cidr_block, var.network_baseline.host_vip_offset + i_data.ip_offset)
+            : i_data.target == "node"
+            ? sort(local.network_topology[key].node_ips)[i_data.node_index]
+            : local.network_topology[key].vip
+          )
+        }
+      ]
     ]
   ])
+
+  _default_dns_records = flatten([
+    for key, item in local._flat_catalog : [
+      for hostname in distinct(concat(
+        item.comp_name == "frontend" ? ["${item.service_name}.${item.stage}.${var.domain_suffix}"] : [],
+        ["${item.cluster_name}.${item.stage}.${var.domain_suffix}"]
+        )) : {
+        hostname = hostname
+        ip       = local.network_topology[key].vip
+      }
+      if !contains([for r in local._ingress_dns_records : r.hostname if r.key == key], hostname)
+    ]
+  ])
+
+  dns_records = distinct(concat(
+    [for r in local._ingress_dns_records : { hostname = r.hostname, ip = r.ip }],
+    local._default_dns_records
+  ))
 }
 
 # service-catalog: Volume Topology

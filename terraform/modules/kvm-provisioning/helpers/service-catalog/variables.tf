@@ -84,6 +84,9 @@ variable "service_catalog" {
       ingress = optional(map(object({
         subdomains  = list(string)
         node_groups = optional(list(string), [])
+        target      = optional(string, "vip")
+        ip_offset   = optional(number, null)
+        node_index  = optional(number, 0)
       })), {})
       oidc_client = optional(object({
         name          = string
@@ -97,7 +100,7 @@ variable "service_catalog" {
     condition = alltrue(flatten([
       for s in var.service_catalog : [
         for c in s.components : contains([
-          "baremetal", "docker", "podman", "microk8s", "kubeadm", "minikube", "talos", "external"
+          "baremetal", "docker", "podman", "microk8s", "kubeadm", "rke2", "minikube", "talos", "external"
         ], c.runtime)
       ]
     ]))
@@ -233,5 +236,52 @@ variable "service_catalog" {
       ]
     ]))
     error_message = "Every ingress entry must define at least one subdomain."
+  }
+
+  # Validate Ingress Target Enum
+  validation {
+    condition = alltrue(flatten([
+      for k, s in var.service_catalog : [
+        for c_k, c in s.components : [
+          for i_k, i_v in coalesce(c.ingress, {}) : contains(["vip", "vip_offset", "node"], i_v.target)
+        ]
+      ]
+    ]))
+    error_message = "Ingress target must be one of: vip, vip_offset, node."
+  }
+
+  # Validate Ingress vip_offset Bounds
+  validation {
+    condition = alltrue(flatten([
+      for k, s in var.service_catalog : [
+        for c_k, c in s.components : [
+          for i_k, i_v in coalesce(c.ingress, {}) : (
+            i_v.target != "vip_offset" || (
+              i_v.ip_offset != null &&
+              var.network_baseline.host_vip_offset + i_v.ip_offset > 0 &&
+              var.network_baseline.host_vip_offset + i_v.ip_offset < 255
+            )
+          )
+        ]
+      ]
+    ]))
+    error_message = "Ingress target 'vip_offset' requires ip_offset such that host_vip_offset + ip_offset is within 1..254."
+  }
+
+  # Validate Ingress node_index Bounds
+  validation {
+    condition = alltrue(flatten([
+      for k, s in var.service_catalog : [
+        for c_k, c in s.components : [
+          for i_k, i_v in coalesce(c.ingress, {}) : (
+            i_v.target != "node" || (
+              i_v.node_index >= 0 &&
+              i_v.node_index <= (c.ip_range.end_ip - c.ip_range.start_ip)
+            )
+          )
+        ]
+      ]
+    ]))
+    error_message = "Ingress target 'node' requires node_index within 0..(end_ip - start_ip)."
   }
 }
