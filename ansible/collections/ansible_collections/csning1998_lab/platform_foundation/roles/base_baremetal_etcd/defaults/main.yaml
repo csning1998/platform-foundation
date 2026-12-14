@@ -1,6 +1,8 @@
 ---
+base_baremetal_etcd_version: "3.5.14"
+
 base_baremetal_etcd_base:
-  version: "v3.5.14"
+  version: "v{{ base_baremetal_etcd_version }}"
   binary:
     url_base: "https://github.com/etcd-io/etcd/releases/download"
     install_path: "/usr/local/bin"

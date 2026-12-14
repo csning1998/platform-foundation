@@ -1,6 +1,8 @@
 ---
+base_docker_keycloak_version: "26.6.1"
+
 base_docker_keycloak_keycloak:
-  version: "26.6.1"
+  version: "{{ base_docker_keycloak_version }}"
   image: "quay.io/keycloak/keycloak"
 base_docker_keycloak_postgres:
   version: "18-alpine"

@@ -5,7 +5,7 @@
     - name: "Step 1. Install HAProxy, Keepalived and Utils"
       ansible.builtin.apt:
         name:
-          - haproxy
+          - "haproxy={{ base_baremetal_haproxy_version }}.*"
           - keepalived
           - socat # Used to communicate with HAProxy Socket
         state: present
