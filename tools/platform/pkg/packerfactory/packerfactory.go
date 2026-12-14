@@ -50,6 +50,12 @@ func emitDivider(log Logger, char string) {
 	}
 }
 
+const (
+	sha256Suffix         = ".sha256"
+	msgCleaningArtifacts = "Cleaning Packer artifacts..."
+	msgCleanupCompleted  = "Packer artifact cleanup completed."
+)
+
 func resolveBuildDirs(outputBaseDir string, spec ImageSpec) (relBuildDir, finalDir string, staged bool) {
 	if spec.OutputSubdir == "" {
 		return spec.Name, filepath.Join(outputBaseDir, spec.Name), false
@@ -62,7 +68,7 @@ func resolveBuildDirs(outputBaseDir string, spec ImageSpec) (relBuildDir, finalD
 }
 
 func moveStagedArtifacts(stagingDir, finalDir, vmName string) error {
-	for _, name := range []string{vmName, vmName + ".sha256"} {
+	for _, name := range []string{vmName, vmName + sha256Suffix} {
 		src := filepath.Join(stagingDir, name)
 		if _, err := os.Stat(src); os.IsNotExist(err) {
 			continue
@@ -145,6 +151,12 @@ func BuildFromSpec(ctx context.Context, projectRoot, specPath string, env []stri
 	return BuildSpec(ctx, projectRoot, spec, env, log)
 }
 
+func finishClean(cacheDir string, log Logger) {
+	sweepHostCache(cacheDir, log)
+	emit(log, LevelOK, msgCleanupCompleted)
+	emitDivider(log, "")
+}
+
 // Clean removes Packer output directories under outputRoot and sweeps non-ISO entries from cacheDir.
 func Clean(outputRoot, target string, allBases []string, cacheDir string, log Logger) error {
 	targets := resolveCleanTargets(target, allBases, log)
@@ -153,16 +165,14 @@ func Clean(outputRoot, target string, allBases []string, cacheDir string, log Lo
 			return fmt.Errorf("packerfactory: invalid clean target %q", base)
 		}
 	}
-	emit(log, LevelStep, "Cleaning Packer artifacts...")
+	emit(log, LevelStep, msgCleaningArtifacts)
 	for _, base := range targets {
 		emit(log, LevelTask, "Cleaning output for layer: "+base)
 		if err := os.RemoveAll(filepath.Join(outputRoot, base)); err != nil {
 			return fmt.Errorf("packerfactory: remove output for %s: %w", base, err)
 		}
 	}
-	sweepHostCache(cacheDir, log)
-	emit(log, LevelOK, "Packer artifact cleanup completed.")
-	emitDivider(log, "")
+	finishClean(cacheDir, log)
 	return nil
 }
 
@@ -171,14 +181,12 @@ func CleanSubdir(outputRoot, relTarget, cacheDir string, log Logger) error {
 	if !isSafeRelativeSubdir(relTarget) {
 		return fmt.Errorf("packerfactory: invalid clean target %q", relTarget)
 	}
-	emit(log, LevelStep, "Cleaning Packer artifacts...")
+	emit(log, LevelStep, msgCleaningArtifacts)
 	emit(log, LevelTask, "Cleaning output for layer: "+relTarget)
 	if err := os.RemoveAll(filepath.Join(outputRoot, filepath.FromSlash(relTarget))); err != nil {
 		return fmt.Errorf("packerfactory: remove output for %s: %w", relTarget, err)
 	}
-	sweepHostCache(cacheDir, log)
-	emit(log, LevelOK, "Packer artifact cleanup completed.")
-	emitDivider(log, "")
+	finishClean(cacheDir, log)
 	return nil
 }
 
@@ -187,17 +195,15 @@ func CleanArtifact(outputRoot, relSubdir, vmName, cacheDir string, log Logger) e
 	if !isSafeRelativeSubdir(relSubdir) || isUnsafePathSegment(vmName) {
 		return fmt.Errorf("packerfactory: invalid clean artifact %q/%q", relSubdir, vmName)
 	}
-	emit(log, LevelStep, "Cleaning Packer artifacts...")
+	emit(log, LevelStep, msgCleaningArtifacts)
 	emit(log, LevelTask, "Cleaning output artifact: "+path.Join(relSubdir, vmName))
 	dir := filepath.Join(outputRoot, filepath.FromSlash(relSubdir))
-	for _, name := range []string{vmName, vmName + ".sha256"} {
+	for _, name := range []string{vmName, vmName + sha256Suffix} {
 		if err := os.Remove(filepath.Join(dir, name)); err != nil && !os.IsNotExist(err) {
 			return fmt.Errorf("packerfactory: remove artifact %s: %w", name, err)
 		}
 	}
-	sweepHostCache(cacheDir, log)
-	emit(log, LevelOK, "Packer artifact cleanup completed.")
-	emitDivider(log, "")
+	finishClean(cacheDir, log)
 	return nil
 }
 
@@ -273,7 +279,7 @@ func generateQcow2Checksum(outputDir, targetImage string, log Logger) error {
 	}
 
 	line := fmt.Sprintf("%s  %s\n", hex.EncodeToString(h.Sum(nil)), image)
-	sumPath := filepath.Join(outputDir, image+".sha256")
+	sumPath := filepath.Join(outputDir, image+sha256Suffix)
 	if err := os.WriteFile(sumPath, []byte(line), 0o600); err != nil {
 		return fmt.Errorf("packerfactory: write %s: %w", sumPath, err)
 	}
