@@ -315,6 +315,24 @@
       become: false
       no_log: true
 
+    - name: "Step E4. Set join_token retention metadata in the operator Vault"
+      ansible.builtin.uri:
+        url: "{{ operator_vault_url }}/v1/secret/metadata/{{ utils_spire_agent_join_token_vault_path }}"
+        method: POST
+        headers:
+          X-Vault-Token: "{{ utils_vault_operator_login_token }}"
+        ca_path: "{{ operator_vault_ca_cert_path }}"
+        client_cert: "{{ operator_vault_client_cert | default(omit, true) }}"
+        client_key: "{{ operator_vault_client_key | default(omit, true) }}"
+        validate_certs: true
+        body_format: json
+        body:
+          delete_version_after: "168h"
+        status_code: [200, 204]
+      delegate_to: localhost
+      become: false
+      no_log: true
+
   rescue:
     - name: "Block E: Provision join_token failed"
       ansible.builtin.fail:

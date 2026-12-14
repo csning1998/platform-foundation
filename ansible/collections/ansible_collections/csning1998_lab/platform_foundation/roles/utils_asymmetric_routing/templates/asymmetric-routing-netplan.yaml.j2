@@ -1,0 +1,12 @@
+---
+network:
+  version: 2
+  ethernets:
+    {{ _utils_asymmetric_routing_netplan_id }}:
+      routes:
+{% for route in routing_static_routes %}
+        - to: {{ route.to }}
+          via: {{ route.via }}
+          metric: {{ route.metric | default(100, true) }}
+          advertised-mss: {{ global_mss }}
+{% endfor %}

@@ -46,22 +46,63 @@
   ansible.builtin.set_fact:
     utils_asymmetric_routing_hostonly_iface: "{{ utils_asymmetric_routing_egress_ifaces[0] }}"
 
-- name: "Step 5. Deploy Routing Fix Service"
+- name: "Step 5a. Read the netplan ethernet definitions"
+  ansible.builtin.command:
+    cmd: netplan get ethernets
+  register: _utils_asymmetric_routing_netplan_ethernets
+  changed_when: false
+
+- name: "Step 5b. Resolve netplan definition ID for host-only egress interface"
+  ansible.builtin.set_fact:
+    _utils_asymmetric_routing_netplan_id: >-
+      {{
+        (
+          (
+            _entries | selectattr('value.set-name', 'defined')
+            | selectattr('value.set-name', 'equalto', utils_asymmetric_routing_hostonly_iface)
+            | map(attribute='key') | list
+          )
+          +
+          (
+            _entries | selectattr('key', 'equalto', utils_asymmetric_routing_hostonly_iface)
+            | map(attribute='key') | list
+          )
+          + ['']
+        ) | first
+      }}
+  vars:
+    _entries: "{{ _utils_asymmetric_routing_netplan_ethernets.stdout | from_yaml | dict2items }}"
+
+- name: "Step 5c. Assert a netplan definition exists for host-only egress interface"
+  ansible.builtin.assert:
+    that:
+      - _utils_asymmetric_routing_netplan_id | length > 0
+    fail_msg: "No netplan definition matches interface {{ utils_asymmetric_routing_hostonly_iface }}."
+
+- name: "Step 6. Declare asymmetric static routes in netplan"
   ansible.builtin.template:
-    src: fix-routes.service.j2
-    dest: /etc/systemd/system/fix-vault-routes.service
+    src: asymmetric-routing-netplan.yaml.j2
+    dest: /etc/netplan/60-asymmetric-routing.yaml
     owner: root
     group: root
-    mode: "0644"
-  notify: Restart Asymmetric Route Service
+    mode: "0600"
+  notify: Apply Netplan
 
-- name: "Step 6. Immediate Route Enforcement"
-  ansible.builtin.command:
-    cmd: >-
-      /usr/sbin/ip route replace {{ item.to }}
-      via {{ item.via }}
-      dev {{ utils_asymmetric_routing_hostonly_iface }}
-      metric {{ item.metric | default(100) }}
-      advmss {{ global_mss }}
-  loop: "{{ routing_static_routes }}"
-  changed_when: false
+- name: "Step 7. Check for legacy fix-vault-routes.service"
+  ansible.builtin.stat:
+    path: /etc/systemd/system/fix-vault-routes.service
+  register: _utils_asymmetric_routing_legacy_service
+
+- name: "Step 7a. Disable legacy fix-vault-routes.service"
+  ansible.builtin.systemd:
+    name: fix-vault-routes.service
+    state: stopped
+    enabled: false
+  when: _utils_asymmetric_routing_legacy_service.stat.exists
+
+- name: "Step 7b. Remove legacy fix-vault-routes.service unit"
+  ansible.builtin.file:
+    path: /etc/systemd/system/fix-vault-routes.service
+    state: absent
+  when: _utils_asymmetric_routing_legacy_service.stat.exists
+  notify: Reload Systemd
