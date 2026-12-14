@@ -1,0 +1,8 @@
+---
+env: baremetal
+service: vault
+playbook: ansible/playbooks/provision_base_image.yaml
+common_spec:
+  cpus: 2
+  memory: 4096
+  disk_size: 20480

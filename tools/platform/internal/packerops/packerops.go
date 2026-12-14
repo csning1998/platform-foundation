@@ -3,6 +3,7 @@ package packerops
 import (
 	"context"
 	"path/filepath"
+	"strings"
 
 	vaultapi "github.com/hashicorp/vault/api"
 
@@ -45,7 +46,27 @@ func ReadGuestCredentialEnv(ctx context.Context, client *vaultapi.Client) ([]str
 }
 
 func Clean(packerDir, target string, allBases []string, cacheDir string, out *ui.Printer) error {
-	return packerfactory.Clean(filepath.Join(packerDir, "output"), target, allBases, cacheDir, uiLogger{out})
+	outputRoot := filepath.Join(packerDir, "output")
+	if strings.Contains(target, "/") {
+		return packerfactory.CleanSubdir(outputRoot, target, cacheDir, uiLogger{out})
+	}
+	if target != "all" || len(allBases) == 0 {
+		return packerfactory.Clean(outputRoot, target, allBases, cacheDir, uiLogger{out})
+	}
+	var flatBases []string
+	for _, base := range allBases {
+		if !strings.Contains(base, "/") {
+			flatBases = append(flatBases, base)
+			continue
+		}
+		if err := packerfactory.CleanSubdir(outputRoot, base, cacheDir, uiLogger{out}); err != nil {
+			return err
+		}
+	}
+	if len(flatBases) == 0 {
+		return nil
+	}
+	return packerfactory.Clean(outputRoot, target, flatBases, cacheDir, uiLogger{out})
 }
 
 // BuildFromSpec loads specPath and delegates image building to packerfactory.

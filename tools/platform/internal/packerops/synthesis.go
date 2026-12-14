@@ -1,0 +1,204 @@
+package packerops
+
+import (
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/pkg/packerfactory"
+)
+
+const (
+	defaultVNCPortMin = 5900
+	defaultVNCPortMax = 6000
+)
+
+// ServiceTemplate declares an OS-independent service image template under specs/services/.
+type ServiceTemplate struct {
+	Env            string                     `yaml:"env"`
+	Service        string                     `yaml:"service"`
+	ServiceVersion string                     `yaml:"service_version,omitempty"`
+	Distros        []string                   `yaml:"distros,omitempty"`
+	Playbook       string                     `yaml:"playbook"`
+	AnsibleDir     string                     `yaml:"ansible_dir,omitempty"`
+	AnsibleConfig  string                     `yaml:"ansible_config,omitempty"`
+	ExtraVars      map[string]string          `yaml:"extra_vars,omitempty"`
+	Common         packerfactory.HardwareSpec `yaml:"common_spec"`
+}
+
+type synthesizedCatalog struct {
+	specs      map[string]packerfactory.ImageSpec
+	distroIDs  []string
+	serviceIDs []string
+}
+
+func resolveSpecsFS(projectRoot string) fs.FS {
+	if projectRoot != "" {
+		candidate := filepath.Join(projectRoot, "tools", "platform", "internal", "packerops")
+		if info, err := os.Stat(filepath.Join(candidate, "specs")); err == nil && info.IsDir() {
+			return os.DirFS(candidate)
+		}
+	}
+	return embeddedSpecs
+}
+
+func walkYAMLFiles(fsys fs.FS, rootDir string) ([]string, error) {
+	var paths []string
+	err := fs.WalkDir(fsys, rootDir, func(p string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if !d.IsDir() && strings.HasSuffix(d.Name(), ".yaml") {
+			paths = append(paths, p)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Strings(paths)
+	return paths, nil
+}
+
+func normalizeDistroSpec(spec packerfactory.ImageSpec) (targetID string, normalized packerfactory.ImageSpec) {
+	targetID = path.Join("distro", spec.OS.Distro, spec.Name)
+	spec.OutputSubdir = targetID
+	spec.VMName = spec.Name + ".qcow2"
+	spec.AnsibleGroup = spec.Name
+	if spec.VNCPort == 0 && spec.VNCPortMin == 0 {
+		spec.VNCPortMin = defaultVNCPortMin
+		spec.VNCPortMax = defaultVNCPortMax
+	}
+	return targetID, spec
+}
+
+func loadDistroCatalog(fsys fs.FS) ([]string, map[string]packerfactory.ImageSpec, error) {
+	files, err := walkYAMLFiles(fsys, "specs/distros")
+	if err != nil {
+		return nil, nil, fmt.Errorf("packerops: walk distro specs: %w", err)
+	}
+	specs := make(map[string]packerfactory.ImageSpec, len(files))
+	ids := make([]string, 0, len(files))
+	for _, specPath := range files {
+		raw, err := fs.ReadFile(fsys, specPath)
+		if err != nil {
+			return nil, nil, fmt.Errorf("packerops: read distro spec %s: %w", specPath, err)
+		}
+		spec, err := packerfactory.LoadImageSpecBytes(raw, specPath)
+		if err != nil {
+			return nil, nil, err
+		}
+		if spec.Stage != packerfactory.StageDistro {
+			return nil, nil, fmt.Errorf("%w: %s has stage %q, want distro", ErrInvalidImageSpec, specPath, spec.Stage)
+		}
+		id, normalized := normalizeDistroSpec(spec)
+		specs[id] = normalized
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids, specs, nil
+}
+
+func loadServiceTemplates(fsys fs.FS) ([]ServiceTemplate, error) {
+	files, err := walkYAMLFiles(fsys, "specs/services")
+	if err != nil {
+		return nil, fmt.Errorf("packerops: walk service templates: %w", err)
+	}
+	templates := make([]ServiceTemplate, 0, len(files))
+	for _, tplPath := range files {
+		raw, err := fs.ReadFile(fsys, tplPath)
+		if err != nil {
+			return nil, fmt.Errorf("packerops: read service template %s: %w", tplPath, err)
+		}
+		var tpl ServiceTemplate
+		if err := yaml.Unmarshal(raw, &tpl); err != nil {
+			return nil, fmt.Errorf("%w: parse %s: %w", ErrInvalidImageSpec, tplPath, err)
+		}
+		if err := validateServiceTemplate(tpl, tplPath); err != nil {
+			return nil, err
+		}
+		templates = append(templates, tpl)
+	}
+	return templates, nil
+}
+
+func validateServiceTemplate(tpl ServiceTemplate, tplPath string) error {
+	if tpl.Env == "" || tpl.Service == "" || tpl.Playbook == "" {
+		return fmt.Errorf("%w: %s requires env, service, and playbook", ErrInvalidImageSpec, tplPath)
+	}
+	if tpl.Common.CPUs <= 0 || tpl.Common.Memory <= 0 || tpl.Common.DiskSize <= 0 {
+		return fmt.Errorf("%w: %s common_spec must be positive", ErrInvalidImageSpec, tplPath)
+	}
+	return nil
+}
+
+func distroMatchesTemplate(distro packerfactory.ImageSpec, allowlist []string) bool {
+	if len(allowlist) == 0 {
+		return true
+	}
+	return slices.Contains(allowlist, distro.OS.Distro) || slices.Contains(allowlist, distro.Name)
+}
+
+func synthesizeServiceSpec(distroID string, distro packerfactory.ImageSpec, tpl ServiceTemplate) (string, packerfactory.ImageSpec) {
+	svcLeaf := tpl.Env + "-" + tpl.Service
+	if tpl.ServiceVersion != "" {
+		svcLeaf += "-" + tpl.ServiceVersion
+	}
+	targetID := path.Join("services", distro.OS.Distro, distro.OS.Version, tpl.Env, svcLeaf)
+	imgName := distro.OS.Distro + "-" + distro.OS.Version + "-" + svcLeaf
+
+	return targetID, packerfactory.ImageSpec{
+		Name:          imgName,
+		Stage:         packerfactory.StageServices,
+		VNCPortMin:    defaultVNCPortMin,
+		VNCPortMax:    defaultVNCPortMax,
+		OutputSubdir:  targetID,
+		VMName:        imgName + ".qcow2",
+		AnsibleGroup:  tpl.Env + "-" + tpl.Service,
+		SourceImage:   path.Join("packer", "output", distroID, distro.VMName),
+		Playbook:      tpl.Playbook,
+		AnsibleDir:    tpl.AnsibleDir,
+		AnsibleConfig: tpl.AnsibleConfig,
+		ExtraVars:     tpl.ExtraVars,
+		Common:        tpl.Common,
+		OS: packerfactory.OSSpec{
+			Distro:         distro.OS.Distro,
+			Version:        distro.OS.Version,
+			PackageManager: distro.OS.PackageManager,
+		},
+	}
+}
+
+func loadCatalog(projectRoot string) (synthesizedCatalog, error) {
+	fsys := resolveSpecsFS(projectRoot)
+	distroIDs, specs, err := loadDistroCatalog(fsys)
+	if err != nil {
+		return synthesizedCatalog{}, err
+	}
+	templates, err := loadServiceTemplates(fsys)
+	if err != nil {
+		return synthesizedCatalog{}, err
+	}
+
+	var serviceIDs []string
+	for _, dID := range distroIDs {
+		distro := specs[dID]
+		for _, tpl := range templates {
+			if !distroMatchesTemplate(distro, tpl.Distros) {
+				continue
+			}
+			sID, svcSpec := synthesizeServiceSpec(dID, distro, tpl)
+			specs[sID] = svcSpec
+			serviceIDs = append(serviceIDs, sID)
+		}
+	}
+	sort.Strings(serviceIDs)
+	return synthesizedCatalog{specs: specs, distroIDs: distroIDs, serviceIDs: serviceIDs}, nil
+}

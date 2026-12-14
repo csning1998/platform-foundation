@@ -15,6 +15,7 @@ import (
 
 	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/config"
 	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/ui"
+	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/pkg/packerfactory"
 )
 
 func newGuestCredentialClient(t *testing.T, data map[string]any) *vaultapi.Client {
@@ -131,6 +132,19 @@ func TestCleanAll_RemovesEveryListedBase(t *testing.T) {
 	}
 }
 
+func TestClean_RemovesNestedSubdirTargets(t *testing.T) {
+	dir := t.TempDir()
+	nested := filepath.Join(dir, "output", "services", "ubuntu", "26.04", "baremetal", "baremetal-vault")
+	mustMkdirAll(t, nested)
+	out := ui.New(discard{}, discard{})
+	if err := Clean(dir, "all", []string{"services/ubuntu/26.04/baremetal/baremetal-vault"}, t.TempDir(), out); err != nil {
+		t.Fatalf("Clean(all, nested): %v", err)
+	}
+	if _, err := os.Stat(nested); !os.IsNotExist(err) {
+		t.Errorf("nested output %s still exists after Clean", nested)
+	}
+}
+
 func TestCleanCacheSweep_PreservesISORemovesOtherEntries(t *testing.T) {
 	dir := t.TempDir()
 	cacheDir := t.TempDir()
@@ -186,6 +200,12 @@ func TestBuildFromSpec_PropagatesMissingFile(t *testing.T) {
 	err := BuildFromSpec(t.Context(), t.TempDir(), filepath.Join(t.TempDir(), "missing.yaml"), nil, out)
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("BuildFromSpec(missing) = %v, want os.ErrNotExist", err)
+	}
+	if err := BuildSpec(t.Context(), t.TempDir(), packerfactory.ImageSpec{}, nil, out); !errors.Is(err, ErrInvalidImageSpec) {
+		t.Fatalf("BuildSpec(empty) = %v, want ErrInvalidImageSpec", err)
+	}
+	if err := Clean(t.TempDir(), "../bad", nil, "", out); err == nil {
+		t.Fatal("Clean(../bad) = nil, want error")
 	}
 }
 
