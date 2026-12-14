@@ -478,11 +478,11 @@ func TestClean_HandlesAllTargetsAndEmptyBases(t *testing.T) {
 }
 
 func TestGenerateQcow2Checksum_EdgeAndErrorCases(t *testing.T) {
-	if err := generateQcow2Checksum(filepath.Join(t.TempDir(), "missing"), noopLogger{}); err != nil {
+	if err := generateQcow2Checksum(filepath.Join(t.TempDir(), "missing"), "", noopLogger{}); err != nil {
 		t.Fatalf("missing outputDir = %v, want nil", err)
 	}
 	emptyDir := t.TempDir()
-	if err := generateQcow2Checksum(emptyDir, noopLogger{}); err != nil {
+	if err := generateQcow2Checksum(emptyDir, "", noopLogger{}); err != nil {
 		t.Fatalf("empty outputDir = %v, want nil", err)
 	}
 
@@ -494,7 +494,7 @@ func TestGenerateQcow2Checksum_EdgeAndErrorCases(t *testing.T) {
 	if err := os.WriteFile(imgPath, []byte("qcow2"), 0o000); err != nil {
 		t.Fatal(err)
 	}
-	if err := generateQcow2Checksum(unreadableDir, noopLogger{}); err == nil {
+	if err := generateQcow2Checksum(unreadableDir, "", noopLogger{}); err == nil {
 		t.Fatal("unreadable qcow2 = nil, want open error")
 	}
 
@@ -506,7 +506,7 @@ func TestGenerateQcow2Checksum_EdgeAndErrorCases(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(roDir, 0o700) })
-	if err := generateQcow2Checksum(roDir, noopLogger{}); err == nil {
+	if err := generateQcow2Checksum(roDir, "", noopLogger{}); err == nil {
 		t.Fatal("read-only outputDir = nil, want write checksum error")
 	}
 }
@@ -919,5 +919,104 @@ func TestSynthesizedSpecFields_OutputSubdirVMNameAnsibleGroupAndVNCRange(t *test
 	}
 	if err := CleanSubdir(outputRoot, "../escape", "", noopLogger{}); err == nil {
 		t.Error("CleanSubdir(../escape) = nil, want error")
+	}
+}
+
+func TestBuildSpec_StagesAndMovesArtifactPreservingSiblings(t *testing.T) {
+	root := t.TempDir()
+	for _, dir := range []string{
+		filepath.Join(root, "ansible", "playbooks"),
+		filepath.Join(root, "packer", "output", "services", "ubuntu-26.04"),
+	} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, "ansible", "ansible.cfg"), []byte("[defaults]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "ansible", "playbooks", "provision_base_image.yaml"), []byte("---\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	keepPath := filepath.Join(root, "packer", "output", "services", "ubuntu-26.04", "keep.qcow2")
+	if err := os.WriteFile(keepPath, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	binDir := t.TempDir()
+	fakePacker := "#!/bin/sh\nset -eu\n" +
+		"if [ \"$1\" = \"build\" ]; then\n" +
+		"  var_file=\"${2#-var-file=}\"\n" +
+		"  out_dir=$(sed -n 's/.*\"output_directory\": \"\\([^\"]*\\)\".*/\\1/p' \"$var_file\")\n" +
+		"  mkdir -p \"$out_dir\"\n" +
+		"  printf 'fake-qcow2' > \"$out_dir/etcd.qcow2\"\n" +
+		"fi\n"
+	if err := os.WriteFile(filepath.Join(binDir, "packer"), []byte(fakePacker), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	spec := ImageSpec{
+		Name:         "ubuntu-26.04-etcd",
+		Stage:        StageServices,
+		VNCPortMin:   5900,
+		VNCPortMax:   6000,
+		OutputSubdir: "services/ubuntu-26.04",
+		VMName:       "etcd.qcow2",
+		AnsibleGroup: "baremetal-etcd",
+		SourceImage:  "packer/output/distro/ubuntu-26.04/base.qcow2",
+		Playbook:     "ansible/playbooks/provision_base_image.yaml",
+		Common:       HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
+		OS:           OSSpec{Distro: "ubuntu", Version: "26.04"},
+	}
+	if err := BuildSpec(t.Context(), root, spec, os.Environ(), noopLogger{}); err != nil {
+		t.Fatalf("BuildSpec: %v", err)
+	}
+	for _, want := range []string{
+		filepath.Join(root, "packer", "output", "services", "ubuntu-26.04", "etcd.qcow2"),
+		filepath.Join(root, "packer", "output", "services", "ubuntu-26.04", "etcd.qcow2.sha256"),
+		keepPath,
+	} {
+		if _, err := os.Stat(want); err != nil {
+			t.Errorf("expected %s to exist: %v", want, err)
+		}
+	}
+	stagingDir := filepath.Join(root, "packer", "output", "services", "ubuntu-26.04", ".build-ubuntu-26.04-etcd")
+	if _, err := os.Stat(stagingDir); !os.IsNotExist(err) {
+		t.Errorf("staging dir %s still exists after BuildSpec", stagingDir)
+	}
+}
+
+func TestCleanArtifact_RemovesOnlyTargetAndRejectsInvalidPaths(t *testing.T) {
+	outputRoot := t.TempDir()
+	svcDir := filepath.Join(outputRoot, "services", "ubuntu-26.04")
+	if err := os.MkdirAll(svcDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	targetImg := filepath.Join(svcDir, "etcd.qcow2")
+	targetSum := filepath.Join(svcDir, "etcd.qcow2.sha256")
+	siblingImg := filepath.Join(svcDir, "vault.qcow2")
+	for _, p := range []string{targetImg, targetSum, siblingImg} {
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := CleanArtifact(outputRoot, "services/ubuntu-26.04", "etcd.qcow2", "", noopLogger{}); err != nil {
+		t.Fatalf("CleanArtifact: %v", err)
+	}
+	if _, err := os.Stat(targetImg); !os.IsNotExist(err) {
+		t.Errorf("target %s should be removed", targetImg)
+	}
+	if _, err := os.Stat(targetSum); !os.IsNotExist(err) {
+		t.Errorf("target checksum %s should be removed", targetSum)
+	}
+	if _, err := os.Stat(siblingImg); err != nil {
+		t.Errorf("sibling %s must be preserved: %v", siblingImg, err)
+	}
+	if err := CleanArtifact(outputRoot, "../bad", "etcd.qcow2", "", noopLogger{}); err == nil {
+		t.Error("CleanArtifact(../bad) = nil, want error")
+	}
+	if err := CleanArtifact(outputRoot, "services/ubuntu-26.04", "../etcd.qcow2", "", noopLogger{}); err == nil {
+		t.Error("CleanArtifact(../etcd.qcow2) = nil, want error")
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
 )
@@ -49,6 +50,30 @@ func emitDivider(log Logger, char string) {
 	}
 }
 
+func resolveBuildDirs(outputBaseDir string, spec ImageSpec) (relBuildDir, finalDir string, staged bool) {
+	if spec.OutputSubdir == "" {
+		return spec.Name, filepath.Join(outputBaseDir, spec.Name), false
+	}
+	finalDir = filepath.Join(outputBaseDir, filepath.FromSlash(spec.OutputSubdir))
+	if spec.VMName == "" {
+		return spec.OutputSubdir, finalDir, false
+	}
+	return path.Join(spec.OutputSubdir, ".build-"+spec.Name), finalDir, true
+}
+
+func moveStagedArtifacts(stagingDir, finalDir, vmName string) error {
+	for _, name := range []string{vmName, vmName + ".sha256"} {
+		src := filepath.Join(stagingDir, name)
+		if _, err := os.Stat(src); os.IsNotExist(err) {
+			continue
+		}
+		if err := os.Rename(src, filepath.Join(finalDir, name)); err != nil {
+			return fmt.Errorf("packerfactory: move %s to %s: %w", name, finalDir, err)
+		}
+	}
+	return nil
+}
+
 // BuildSpec materializes embedded templates into a temporary directory, executes Packer for spec, and cleans up.
 func BuildSpec(ctx context.Context, projectRoot string, spec ImageSpec, env []string, log Logger) error {
 	if err := validateImageSpec(spec); err != nil {
@@ -74,16 +99,17 @@ func BuildSpec(ctx context.Context, projectRoot string, spec ImageSpec, env []st
 	if err := os.MkdirAll(outputBaseDir, 0o755); err != nil {
 		return fmt.Errorf("packerfactory: create output dir %s: %w", outputBaseDir, err)
 	}
-	relOutputDir := spec.Name
-	if spec.OutputSubdir != "" {
-		relOutputDir = spec.OutputSubdir
+	relBuildDir, finalDir, staged := resolveBuildDirs(outputBaseDir, spec)
+	buildDir := filepath.Join(outputBaseDir, filepath.FromSlash(relBuildDir))
+	if err := os.MkdirAll(filepath.Dir(buildDir), 0o755); err != nil {
+		return fmt.Errorf("packerfactory: create output parent dir %s: %w", filepath.Dir(buildDir), err)
 	}
-	outputDir := filepath.Join(outputBaseDir, relOutputDir)
-	if err := os.MkdirAll(filepath.Dir(outputDir), 0o755); err != nil {
-		return fmt.Errorf("packerfactory: create output parent dir %s: %w", filepath.Dir(outputDir), err)
+	if staged {
+		_ = os.RemoveAll(buildDir)
+		defer func() { _ = os.RemoveAll(buildDir) }()
 	}
 	varFile := filepath.Join(tmpDir, "spec.auto.pkrvars.json")
-	if err := RenderSpecVarFile(spec, absRoot, relOutputDir, varFile); err != nil {
+	if err := RenderSpecVarFile(spec, absRoot, relBuildDir, varFile); err != nil {
 		return err
 	}
 
@@ -96,8 +122,13 @@ func BuildSpec(ctx context.Context, projectRoot string, spec ImageSpec, env []st
 		}
 	}
 
-	if err := generateQcow2Checksum(outputDir, log); err != nil {
+	if err := generateQcow2Checksum(buildDir, spec.VMName, log); err != nil {
 		return err
+	}
+	if staged {
+		if err := moveStagedArtifacts(buildDir, finalDir, spec.VMName); err != nil {
+			return err
+		}
 	}
 
 	emit(log, LevelOK, fmt.Sprintf("Packer build complete. New image for [%s] is ready.", spec.Name))
@@ -151,6 +182,25 @@ func CleanSubdir(outputRoot, relTarget, cacheDir string, log Logger) error {
 	return nil
 }
 
+// CleanArtifact removes a single VM image (.qcow2 and .sha256) inside relSubdir, preserving sibling images.
+func CleanArtifact(outputRoot, relSubdir, vmName, cacheDir string, log Logger) error {
+	if !isSafeRelativeSubdir(relSubdir) || isUnsafePathSegment(vmName) {
+		return fmt.Errorf("packerfactory: invalid clean artifact %q/%q", relSubdir, vmName)
+	}
+	emit(log, LevelStep, "Cleaning Packer artifacts...")
+	emit(log, LevelTask, "Cleaning output artifact: "+path.Join(relSubdir, vmName))
+	dir := filepath.Join(outputRoot, filepath.FromSlash(relSubdir))
+	for _, name := range []string{vmName, vmName + ".sha256"} {
+		if err := os.Remove(filepath.Join(dir, name)); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("packerfactory: remove artifact %s: %w", name, err)
+		}
+	}
+	sweepHostCache(cacheDir, log)
+	emit(log, LevelOK, "Packer artifact cleanup completed.")
+	emitDivider(log, "")
+	return nil
+}
+
 func resolveCleanTargets(target string, allBases []string, log Logger) []string {
 	if target != "all" {
 		return []string{target}
@@ -185,18 +235,27 @@ func removeCacheEntry(entryPath string, log Logger) {
 	}
 }
 
-func generateQcow2Checksum(outputDir string, log Logger) error {
+func findQcow2Image(outputDir, targetImage string) string {
+	if targetImage != "" {
+		if _, err := os.Stat(filepath.Join(outputDir, targetImage)); err == nil {
+			return targetImage
+		}
+		return ""
+	}
 	entries, err := os.ReadDir(outputDir)
 	if err != nil {
-		return nil
+		return ""
 	}
-	var image string
 	for _, entry := range entries {
 		if strings.HasSuffix(entry.Name(), ".qcow2") {
-			image = entry.Name()
-			break
+			return entry.Name()
 		}
 	}
+	return ""
+}
+
+func generateQcow2Checksum(outputDir, targetImage string, log Logger) error {
+	image := findQcow2Image(outputDir, targetImage)
 	if image == "" {
 		return nil
 	}
