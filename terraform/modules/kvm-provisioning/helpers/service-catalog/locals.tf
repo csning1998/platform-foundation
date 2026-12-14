@@ -56,7 +56,7 @@ locals {
         "Tag=${join(",", coalesce(item.config.tags, []))}"
       ]
 
-      # Talos authenticates via SPIRE JWT-SVID rather than static in-cluster Kubernetes auth (ADR-172).
+      # Talos authenticates via SPIRE JWT-SVID rather than static in-cluster Kubernetes auth.
       auth_config = {
         method = contains(["kubeadm", "microk8s", "rke2"], item.config.runtime) ? "kubernetes" : "jwt"
         path   = contains(["kubeadm", "microk8s", "rke2"], item.config.runtime) ? "kubernetes/${item.service_name}/${item.comp_name}" : "jwt"
@@ -158,7 +158,7 @@ locals {
             i_data.target == "vip_offset"
             ? cidrhost(local.network_topology[key].cidr_block, var.network_baseline.host_vip_offset + i_data.ip_offset)
             : i_data.target == "node"
-            ? sort(local.network_topology[key].node_ips)[i_data.node_index]
+            ? local.network_topology[key].node_ips[i_data.node_index]
             : local.network_topology[key].vip
           )
         }
@@ -192,7 +192,7 @@ locals {
   _volume_topology_raw = flatten([
     for key, item in local._flat_catalog : [
       for i in range(item.config.ip_range.end_ip - item.config.ip_range.start_ip + 1) : [
-        for disk in item.config.data_disks : {
+        for disk in coalesce(item.config.data_disks, []) : {
           base_id        = item.cluster_name
           pool_name      = item.storage_pool_name
           volume_name    = "${item.cluster_name}-node-${item.config.ip_range.start_ip + i}-${disk.name_suffix}.${item.config.os_disk_format}"
@@ -201,7 +201,6 @@ locals {
         }
       ]
     ]
-    if length(coalesce(item.config.data_disks, [])) > 0
   ])
 
   # Volume topology, keyed by volume name

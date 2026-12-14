@@ -258,14 +258,19 @@ variable "service_catalog" {
           for i_k, i_v in coalesce(c.ingress, {}) : (
             i_v.target != "vip_offset" || (
               i_v.ip_offset != null &&
+              i_v.ip_offset != 0 &&
               var.network_baseline.host_vip_offset + i_v.ip_offset > 0 &&
-              var.network_baseline.host_vip_offset + i_v.ip_offset < 255
+              var.network_baseline.host_vip_offset + i_v.ip_offset < 255 &&
+              (
+                var.network_baseline.host_vip_offset + i_v.ip_offset < c.ip_range.start_ip ||
+                var.network_baseline.host_vip_offset + i_v.ip_offset > c.ip_range.end_ip
+              )
             )
           )
         ]
       ]
     ]))
-    error_message = "Ingress target 'vip_offset' requires ip_offset such that host_vip_offset + ip_offset is within 1..254."
+    error_message = "Ingress target 'vip_offset' requires non-zero ip_offset within 1..254 and outside the component node ip_range."
   }
 
   # Validate Ingress node_index Bounds
@@ -283,5 +288,18 @@ variable "service_catalog" {
       ]
     ]))
     error_message = "Ingress target 'node' requires node_index within 0..(end_ip - start_ip)."
+  }
+
+  # Validate No Duplicate Subdomains Across Component Ingresses
+  validation {
+    condition = alltrue(flatten([
+      for k, s in var.service_catalog : [
+        for c_k, c in s.components : (
+          length(flatten([for i_k, i_v in coalesce(c.ingress, {}) : i_v.subdomains])) ==
+          length(distinct(flatten([for i_k, i_v in coalesce(c.ingress, {}) : i_v.subdomains])))
+        )
+      ]
+    ]))
+    error_message = "Duplicate subdomain detected across ingress entries of the same component."
   }
 }

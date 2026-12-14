@@ -234,3 +234,121 @@ run "rejects_out_of_bounds_node_index" {
     var.service_catalog,
   ]
 }
+
+run "resolves_ha_node_index_numerically_across_digit_boundary" {
+  command = plan
+
+  variables {
+    service_catalog = {
+      "svc-ha" = {
+        owner        = "example-team"
+        project_code = "example-owner"
+        stage        = "production"
+        components = {
+          "cluster" = {
+            provider       = "kvm"
+            runtime        = "baremetal"
+            cidr_index     = 136
+            os_disk_format = "qcow2"
+            ip_range       = { start_ip = 9, end_ip = 11 }
+            data_disks     = null
+            ingress = {
+              "node0" = { subdomains = ["n0"], target = "node", node_index = 0 }
+              "node1" = { subdomains = ["n1"], target = "node", node_index = 1 }
+              "node2" = { subdomains = ["n2"], target = "node", node_index = 2 }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  assert {
+    condition = contains(output.dns_records, {
+      hostname = "n0.svc-ha.production.example.invalid"
+      ip       = "172.16.136.9"
+    })
+    error_message = "node_index 0 must resolve numerically to .9."
+  }
+
+  assert {
+    condition = contains(output.dns_records, {
+      hostname = "n1.svc-ha.production.example.invalid"
+      ip       = "172.16.136.10"
+    })
+    error_message = "node_index 1 must resolve numerically to .10 rather than lexicographically sorting .10 before .9."
+  }
+
+  assert {
+    condition = contains(output.dns_records, {
+      hostname = "n2.svc-ha.production.example.invalid"
+      ip       = "172.16.136.11"
+    })
+    error_message = "node_index 2 must resolve numerically to .11."
+  }
+}
+
+run "rejects_vip_offset_colliding_with_node_ip_range" {
+  command = plan
+
+  variables {
+    service_catalog = {
+      "svc-collision" = {
+        owner        = "example-team"
+        project_code = "example-owner"
+        stage        = "production"
+        components = {
+          "frontend" = {
+            provider       = "kvm"
+            runtime        = "baremetal"
+            cidr_index     = 137
+            os_disk_format = "qcow2"
+            ip_range       = { start_ip = 200, end_ip = 202 }
+            ingress = {
+              "bad" = {
+                subdomains = ["bad"]
+                target     = "vip_offset"
+                ip_offset  = -50
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  expect_failures = [
+    var.service_catalog,
+  ]
+}
+
+run "rejects_duplicate_hostname_mapped_to_conflicting_ips" {
+  command = plan
+
+  variables {
+    service_catalog = {
+      "svc-dns-race" = {
+        owner        = "example-team"
+        project_code = "example-owner"
+        stage        = "production"
+        components = {
+          "frontend" = {
+            provider       = "kvm"
+            runtime        = "baremetal"
+            cidr_index     = 138
+            os_disk_format = "qcow2"
+            ip_range       = { start_ip = 200, end_ip = 202 }
+            ingress = {
+              "vip_stats"  = { subdomains = ["stats"], target = "vip" }
+              "node_stats" = { subdomains = ["stats"], target = "node", node_index = 0 }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  expect_failures = [
+    var.service_catalog,
+  ]
+}
