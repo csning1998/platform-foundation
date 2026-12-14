@@ -1,6 +1,7 @@
 package packerops
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -142,6 +143,87 @@ func TestClean_RemovesNestedSubdirTargets(t *testing.T) {
 	}
 	if _, err := os.Stat(nested); !os.IsNotExist(err) {
 		t.Errorf("nested output %s still exists after Clean", nested)
+	}
+}
+
+func TestClean_RemovesSynthesizedServiceArtifactAndPreservesSibling(t *testing.T) {
+	dir := t.TempDir()
+	svcDir := filepath.Join(dir, "output", "services", "ubuntu-26.04")
+	mustMkdirAll(t, svcDir)
+	mustWriteFile(t, filepath.Join(svcDir, "vault-2.2.0.qcow2"), "vault")
+	mustWriteFile(t, filepath.Join(svcDir, "vault-2.2.0.qcow2.sha256"), "sum")
+	mustWriteFile(t, filepath.Join(svcDir, "etcd-3.5.14.qcow2"), "etcd")
+
+	cacheDir := t.TempDir()
+	mustWriteFile(t, filepath.Join(cacheDir, "keep.iso"), "iso")
+	mustWriteFile(t, filepath.Join(cacheDir, "junk.txt"), "junk")
+
+	out := ui.New(discard{}, discard{})
+	if err := Clean(dir, "services/ubuntu-26.04/vault-2.2.0", nil, cacheDir, out); err != nil {
+		t.Fatalf("Clean(services/ubuntu-26.04/vault-2.2.0): %v", err)
+	}
+
+	for _, removed := range []string{"vault-2.2.0.qcow2", "vault-2.2.0.qcow2.sha256"} {
+		if _, err := os.Stat(filepath.Join(svcDir, removed)); !os.IsNotExist(err) {
+			t.Errorf("%s should have been removed, stat err = %v", removed, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(svcDir, "etcd-3.5.14.qcow2")); err != nil {
+		t.Errorf("sibling etcd-3.5.14.qcow2 must be preserved: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(cacheDir, "keep.iso")); err != nil {
+		t.Errorf("keep.iso must be preserved: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(cacheDir, "junk.txt")); !os.IsNotExist(err) {
+		t.Errorf("junk.txt should have been swept, stat err = %v", err)
+	}
+}
+
+func TestCleanAll_RemovesSynthesizedServiceArtifactsWithSingleBanner(t *testing.T) {
+	dir := t.TempDir()
+	svcDir := filepath.Join(dir, "output", "services", "ubuntu-26.04")
+	mustMkdirAll(t, svcDir)
+	for _, name := range []string{
+		"vault-2.2.0.qcow2",
+		"vault-2.2.0.qcow2.sha256",
+		"etcd-3.5.14.qcow2",
+		"etcd-3.5.14.qcow2.sha256",
+		"keep.qcow2",
+	} {
+		mustWriteFile(t, filepath.Join(svcDir, name), name)
+	}
+
+	cacheDir := t.TempDir()
+	mustWriteFile(t, filepath.Join(cacheDir, "junk.txt"), "junk")
+
+	var buf bytes.Buffer
+	out := ui.New(&buf, &buf)
+	targets := []string{"services/ubuntu-26.04/vault-2.2.0", "services/ubuntu-26.04/etcd-3.5.14"}
+	if err := Clean(dir, "all", targets, cacheDir, out); err != nil {
+		t.Fatalf("Clean(all, synthesized): %v", err)
+	}
+
+	for _, removed := range []string{
+		"vault-2.2.0.qcow2",
+		"vault-2.2.0.qcow2.sha256",
+		"etcd-3.5.14.qcow2",
+		"etcd-3.5.14.qcow2.sha256",
+	} {
+		if _, err := os.Stat(filepath.Join(svcDir, removed)); !os.IsNotExist(err) {
+			t.Errorf("%s should have been removed, stat err = %v", removed, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(svcDir, "keep.qcow2")); err != nil {
+		t.Errorf("unlisted sibling keep.qcow2 must be preserved: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(cacheDir, "junk.txt")); !os.IsNotExist(err) {
+		t.Errorf("junk.txt should have been swept, stat err = %v", err)
+	}
+	if got := strings.Count(buf.String(), "Cleaning Packer artifacts..."); got != 1 {
+		t.Errorf("start banner count = %d, want 1", got)
+	}
+	if got := strings.Count(buf.String(), "Packer artifact cleanup completed."); got != 1 {
+		t.Errorf("completion banner count = %d, want 1", got)
 	}
 }
 

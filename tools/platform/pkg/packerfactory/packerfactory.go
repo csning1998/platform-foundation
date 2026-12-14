@@ -176,35 +176,58 @@ func Clean(outputRoot, target string, allBases []string, cacheDir string, log Lo
 	return nil
 }
 
-// CleanSubdir removes a validated relative output subdirectory under outputRoot and sweeps non-ISO entries from cacheDir.
-func CleanSubdir(outputRoot, relTarget, cacheDir string, log Logger) error {
-	if !isSafeRelativeSubdir(relTarget) {
-		return fmt.Errorf("packerfactory: invalid clean target %q", relTarget)
+// CleanTarget identifies a relative output subdirectory or a single VM artifact inside it.
+type CleanTarget struct {
+	Subdir string
+	VMName string
+}
+
+func removeCleanTarget(outputRoot string, target CleanTarget, log Logger) error {
+	if target.VMName != "" {
+		emit(log, LevelTask, "Cleaning output artifact: "+path.Join(target.Subdir, target.VMName))
+		dir := filepath.Join(outputRoot, filepath.FromSlash(target.Subdir))
+		for _, name := range []string{target.VMName, target.VMName + sha256Suffix} {
+			if err := os.Remove(filepath.Join(dir, name)); err != nil && !os.IsNotExist(err) {
+				return fmt.Errorf("packerfactory: remove artifact %s: %w", name, err)
+			}
+		}
+		return nil
+	}
+	emit(log, LevelTask, "Cleaning output for layer: "+target.Subdir)
+	if err := os.RemoveAll(filepath.Join(outputRoot, filepath.FromSlash(target.Subdir))); err != nil {
+		return fmt.Errorf("packerfactory: remove output for %s: %w", target.Subdir, err)
+	}
+	return nil
+}
+
+// CleanTargets validates and removes all targets under outputRoot with a single host-cache sweep.
+func CleanTargets(outputRoot string, targets []CleanTarget, cacheDir string, log Logger) error {
+	for _, t := range targets {
+		if !isSafeRelativeSubdir(t.Subdir) || (t.VMName != "" && isUnsafePathSegment(t.VMName)) {
+			return fmt.Errorf("packerfactory: invalid clean target %q/%q", t.Subdir, t.VMName)
+		}
 	}
 	emit(log, LevelStep, msgCleaningArtifacts)
-	emit(log, LevelTask, "Cleaning output for layer: "+relTarget)
-	if err := os.RemoveAll(filepath.Join(outputRoot, filepath.FromSlash(relTarget))); err != nil {
-		return fmt.Errorf("packerfactory: remove output for %s: %w", relTarget, err)
+	for _, t := range targets {
+		if err := removeCleanTarget(outputRoot, t, log); err != nil {
+			return err
+		}
 	}
 	finishClean(cacheDir, log)
 	return nil
 }
 
+// CleanSubdir removes a validated relative output subdirectory under outputRoot and sweeps non-ISO entries from cacheDir.
+func CleanSubdir(outputRoot, relTarget, cacheDir string, log Logger) error {
+	return CleanTargets(outputRoot, []CleanTarget{{Subdir: relTarget}}, cacheDir, log)
+}
+
 // CleanArtifact removes a single VM image (.qcow2 and .sha256) inside relSubdir, preserving sibling images.
 func CleanArtifact(outputRoot, relSubdir, vmName, cacheDir string, log Logger) error {
-	if !isSafeRelativeSubdir(relSubdir) || isUnsafePathSegment(vmName) {
+	if isUnsafePathSegment(vmName) {
 		return fmt.Errorf("packerfactory: invalid clean artifact %q/%q", relSubdir, vmName)
 	}
-	emit(log, LevelStep, msgCleaningArtifacts)
-	emit(log, LevelTask, "Cleaning output artifact: "+path.Join(relSubdir, vmName))
-	dir := filepath.Join(outputRoot, filepath.FromSlash(relSubdir))
-	for _, name := range []string{vmName, vmName + sha256Suffix} {
-		if err := os.Remove(filepath.Join(dir, name)); err != nil && !os.IsNotExist(err) {
-			return fmt.Errorf("packerfactory: remove artifact %s: %w", name, err)
-		}
-	}
-	finishClean(cacheDir, log)
-	return nil
+	return CleanTargets(outputRoot, []CleanTarget{{Subdir: relSubdir, VMName: vmName}}, cacheDir, log)
 }
 
 func resolveCleanTargets(target string, allBases []string, log Logger) []string {
