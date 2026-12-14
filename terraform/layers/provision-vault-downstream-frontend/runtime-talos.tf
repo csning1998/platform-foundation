@@ -125,9 +125,9 @@ data "kubernetes_resource" "cert_manager_webhook" {
 
 # Vault validates the ServiceAccount tokens of this cluster through the TokenReview API of the cluster.
 # The token reviewer authenticates to the API server on its own, with the VIP of the cluster and its root CA.
-module "vault_token_reviewer" {
+module "manifest_vault_token_reviewer" {
   count      = local.is_runtime_talos ? 1 : 0
-  source     = "../../modules/kubernetes-addons/vault-token-reviewer"
+  source     = "../../modules/kubernetes-addons/manifest-vault-token-reviewer"
   depends_on = [ephemeral.talos_cluster_health.this]
   providers  = { vault = vault.bastion }
 
@@ -139,23 +139,23 @@ module "vault_token_reviewer" {
   reviewer_service_account = { namespace = local.vault_downstream_talos_cluster.cluster_issuer.namespace }
 }
 
-module "platform_cluster_issuer" {
+module "manifest_cluster_issuer" {
   count      = local.is_runtime_talos ? 1 : 0
-  source     = "../../modules/kubernetes-addons/platform-cluster-issuer"
-  depends_on = [data.kubernetes_resource.cert_manager_webhook, module.vault_token_reviewer]
+  source     = "../../modules/kubernetes-addons/manifest-cluster-issuer"
+  depends_on = [data.kubernetes_resource.cert_manager_webhook, module.manifest_vault_token_reviewer]
 
   vault_config = {
     address   = local.registry_bastion.vault.endpoint
-    auth_path = module.vault_token_reviewer[0].vault_auth_path
+    auth_path = module.manifest_vault_token_reviewer[0].vault_auth_path
     ca_cert   = local.registry_bastion.vault.listener_ca_cert_pem
   }
   issuer_config = local.vault_downstream_talos_cluster.cluster_issuer
 }
 
 # The raft data resides on the Talos user volume of each node, which outlives the pods.
-module "local_path_provisioner" {
+module "helm_chart_local_path_provisioner" {
   count      = local.is_runtime_talos ? 1 : 0
-  source     = "../../modules/kubernetes-addons/local-path-provisioner"
+  source     = "../../modules/kubernetes-addons/helm-chart-local-path-provisioner"
   depends_on = [ephemeral.talos_cluster_health.this]
 
   helm_config = {
@@ -183,9 +183,9 @@ resource "kubernetes_namespace_v1" "vault" {
 }
 
 # pki-leaf-platform rejects a loopback and a bare name, hence the certificate contains the cluster domain names of the chart.
-module "vault_listener_certificate" {
+module "manifest_certificate" {
   count  = local.is_runtime_talos ? 1 : 0
-  source = "../../modules/kubernetes-addons/platform-certificate"
+  source = "../../modules/kubernetes-addons/manifest-certificate"
 
   certificate_config = {
     name         = "vault-listener-tls"
@@ -194,7 +194,7 @@ module "vault_listener_certificate" {
     dns_names    = concat(local.state.platform_vault_downstream_frontend.listener_identity.dns_names, module.helm_chart_vault[0].listener_names.dns_names)
     ip_addresses = local.state.platform_vault_downstream_frontend.listener_identity.ip_addresses
   }
-  issuer_ref = module.platform_cluster_issuer[0].cluster_issuer
+  issuer_ref = module.manifest_cluster_issuer[0].cluster_issuer
 }
 
 module "helm_chart_vault" {
@@ -210,8 +210,8 @@ module "helm_chart_vault" {
     replicas = length(local.vault_downstream_talos_cluster.hostonly_addresses)
   }
   vault_config = {
-    tls_secret_name = module.vault_listener_certificate[0].secret_name
-    storage_class   = module.local_path_provisioner[0].storage_class_name
+    tls_secret_name = module.manifest_certificate[0].secret_name
+    storage_class   = module.helm_chart_local_path_provisioner[0].storage_class_name
     storage_size    = var.vault_config.storage_size
     service_account = local.vault_downstream_talos_cluster.vault_workload.service_account
   }

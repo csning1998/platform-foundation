@@ -63,8 +63,8 @@ data "kubernetes_resource" "external_secrets_webhook" {
 }
 
 # Vault validates the ServiceAccount tokens of this cluster through the TokenReview API of the cluster.
-module "vault_token_reviewer" {
-  source     = "../../modules/kubernetes-addons/vault-token-reviewer"
+module "manifest_vault_token_reviewer" {
+  source     = "../../modules/kubernetes-addons/manifest-vault-token-reviewer"
   depends_on = [ephemeral.talos_cluster_health.this]
   providers  = { vault = vault.downstream }
 
@@ -73,21 +73,21 @@ module "vault_token_reviewer" {
   reviewer_service_account = { namespace = local.cilium_hubble_cluster_issuer.namespace }
 }
 
-module "platform_cluster_issuer" {
-  source     = "../../modules/kubernetes-addons/platform-cluster-issuer"
-  depends_on = [data.kubernetes_resource.cert_manager_webhook, module.vault_token_reviewer]
+module "manifest_cluster_issuer" {
+  source     = "../../modules/kubernetes-addons/manifest-cluster-issuer"
+  depends_on = [data.kubernetes_resource.cert_manager_webhook, module.manifest_vault_token_reviewer]
 
   vault_config = {
     address   = local.downstream_vault.address
-    auth_path = module.vault_token_reviewer.vault_auth_path
+    auth_path = module.manifest_vault_token_reviewer.vault_auth_path
     ca_cert   = local.downstream_vault.ca_cert
   }
   issuer_config = local.cilium_hubble_cluster_issuer
 }
 
 # The Cilium chart mounts these Secrets, and the Hubble server and relay start serving mTLS once cert-manager writes the Secrets.
-module "hubble_tls_certificates" {
-  source   = "../../modules/kubernetes-addons/platform-certificate"
+module "manifest_certificate" {
+  source   = "../../modules/kubernetes-addons/manifest-certificate"
   for_each = local.state.platform_cilium_hubble.hubble_tls_certificates
 
   certificate_config = {
@@ -97,7 +97,7 @@ module "hubble_tls_certificates" {
     dns_names   = each.value.dns_names
     usages      = each.value.usages
   }
-  issuer_ref = module.platform_cluster_issuer.cluster_issuer
+  issuer_ref = module.manifest_cluster_issuer.cluster_issuer
 }
 
 resource "kubernetes_service_account_v1" "external_secrets_vault" {

@@ -175,8 +175,8 @@ resource "helm_release" "spire_crds" {
 }
 
 # The datastore claim lives on the Talos user volume of the platform layer and survives a release removal.
-module "local_path_provisioner" {
-  source     = "../../modules/kubernetes-addons/local-path-provisioner"
+module "helm_chart_local_path_provisioner" {
+  source     = "../../modules/kubernetes-addons/helm-chart-local-path-provisioner"
   depends_on = [ephemeral.talos_cluster_health.this]
 
   helm_config = {
@@ -252,7 +252,7 @@ locals {
     }
 
     "internal-spire-server" = {
-      persistence = { type = "pvc", size = "1Gi", storageClass = module.local_path_provisioner.storage_class_name } # to preserve data after reboot
+      persistence = { type = "pvc", size = "1Gi", storageClass = module.helm_chart_local_path_provisioner.storage_class_name } # to preserve data after reboot
 
       # Agents outside the cluster reach the server through the agent VIP and attest with a single use join token.
       service = {
