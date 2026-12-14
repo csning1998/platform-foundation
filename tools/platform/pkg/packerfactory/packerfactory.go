@@ -74,9 +74,16 @@ func BuildSpec(ctx context.Context, projectRoot string, spec ImageSpec, env []st
 	if err := os.MkdirAll(outputBaseDir, 0o755); err != nil {
 		return fmt.Errorf("packerfactory: create output dir %s: %w", outputBaseDir, err)
 	}
-	outputDir := filepath.Join(outputBaseDir, spec.Name)
+	relOutputDir := spec.Name
+	if spec.OutputSubdir != "" {
+		relOutputDir = spec.OutputSubdir
+	}
+	outputDir := filepath.Join(outputBaseDir, relOutputDir)
+	if err := os.MkdirAll(filepath.Dir(outputDir), 0o755); err != nil {
+		return fmt.Errorf("packerfactory: create output parent dir %s: %w", filepath.Dir(outputDir), err)
+	}
 	varFile := filepath.Join(tmpDir, "spec.auto.pkrvars.json")
-	if err := RenderSpecVarFile(spec, absRoot, spec.Name, varFile); err != nil {
+	if err := RenderSpecVarFile(spec, absRoot, relOutputDir, varFile); err != nil {
 		return err
 	}
 
@@ -121,6 +128,22 @@ func Clean(outputRoot, target string, allBases []string, cacheDir string, log Lo
 		if err := os.RemoveAll(filepath.Join(outputRoot, base)); err != nil {
 			return fmt.Errorf("packerfactory: remove output for %s: %w", base, err)
 		}
+	}
+	sweepHostCache(cacheDir, log)
+	emit(log, LevelOK, "Packer artifact cleanup completed.")
+	emitDivider(log, "")
+	return nil
+}
+
+// CleanSubdir removes a validated relative output subdirectory under outputRoot and sweeps non-ISO entries from cacheDir.
+func CleanSubdir(outputRoot, relTarget, cacheDir string, log Logger) error {
+	if !isSafeRelativeSubdir(relTarget) {
+		return fmt.Errorf("packerfactory: invalid clean target %q", relTarget)
+	}
+	emit(log, LevelStep, "Cleaning Packer artifacts...")
+	emit(log, LevelTask, "Cleaning output for layer: "+relTarget)
+	if err := os.RemoveAll(filepath.Join(outputRoot, filepath.FromSlash(relTarget))); err != nil {
+		return fmt.Errorf("packerfactory: remove output for %s: %w", relTarget, err)
 	}
 	sweepHostCache(cacheDir, log)
 	emit(log, LevelOK, "Packer artifact cleanup completed.")

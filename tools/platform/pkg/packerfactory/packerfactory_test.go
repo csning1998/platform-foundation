@@ -861,3 +861,63 @@ func TestMaterializeTemplates_DispatchesByDistroAndUsesNeutralSource(t *testing.
 		}
 	})
 }
+
+func TestSynthesizedSpecFields_OutputSubdirVMNameAnsibleGroupAndVNCRange(t *testing.T) {
+	spec := ImageSpec{
+		Name:         "ubuntu-26.04-baremetal-vault",
+		Stage:        StageServices,
+		VNCPortMin:   5900,
+		VNCPortMax:   6000,
+		OutputSubdir: "services/ubuntu/26.04/baremetal/baremetal-vault",
+		VMName:       "ubuntu-26.04-baremetal-vault.qcow2",
+		AnsibleGroup: "baremetal-vault",
+		SourceImage:  "packer/output/distro/ubuntu/ubuntu-26.04/ubuntu-26.04.qcow2",
+		Playbook:     "ansible/playbooks/provision_base_image.yaml",
+		Common:       HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
+		OS:           OSSpec{Distro: "ubuntu", Version: "26.04"},
+	}
+	if err := validateImageSpec(spec); err != nil {
+		t.Fatalf("validateImageSpec(synthesized): %v", err)
+	}
+
+	tplDir := t.TempDir()
+	if err := MaterializeTemplates(spec, tplDir); err != nil {
+		t.Fatalf("MaterializeTemplates: %v", err)
+	}
+	assertFileSubstrings(t, tplDir, map[string][]string{
+		"source.pkr.hcl":    {"var.vm_name != \"\"", "var.vnc_port > 0 ? var.vnc_port : var.vnc_port_min"},
+		"build.pkr.hcl":     {"var.ansible_group != \"\" ? var.ansible_group : var.build_name"},
+		"variables.pkr.hcl": {"variable \"vm_name\"", "variable \"ansible_group\"", "variable \"vnc_port_min\""},
+	}, true)
+
+	varPath := filepath.Join(t.TempDir(), "spec.auto.pkrvars.json")
+	if err := RenderSpecVarFile(spec, "/repo", spec.OutputSubdir, varPath); err != nil {
+		t.Fatalf("RenderSpecVarFile: %v", err)
+	}
+	raw, err := os.ReadFile(varPath)
+	if err != nil {
+		t.Fatalf("read var file: %v", err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("unmarshal var file: %v", err)
+	}
+	if got["output_directory"] != spec.OutputSubdir || got["vm_name"] != spec.VMName || got["ansible_group"] != spec.AnsibleGroup {
+		t.Errorf("rendered var file = %v, want output_subdir/vm_name/ansible_group", got)
+	}
+
+	outputRoot := t.TempDir()
+	nested := filepath.Join(outputRoot, filepath.FromSlash(spec.OutputSubdir))
+	if err := os.MkdirAll(nested, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := CleanSubdir(outputRoot, spec.OutputSubdir, "", noopLogger{}); err != nil {
+		t.Fatalf("CleanSubdir: %v", err)
+	}
+	if _, err := os.Stat(nested); !os.IsNotExist(err) {
+		t.Errorf("nested output %s still exists after CleanSubdir", nested)
+	}
+	if err := CleanSubdir(outputRoot, "../escape", "", noopLogger{}); err == nil {
+		t.Error("CleanSubdir(../escape) = nil, want error")
+	}
+}

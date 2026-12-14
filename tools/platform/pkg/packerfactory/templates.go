@@ -151,6 +151,16 @@ func RenderSpecVarFile(spec ImageSpec, projectRoot, outputDir, varFilePath strin
 		"common_spec":      spec.Common,
 		"os_spec":          spec.OS,
 	}
+	if spec.VNCPortMin > 0 && spec.VNCPortMax >= spec.VNCPortMin {
+		vars["vnc_port_min"] = spec.VNCPortMin
+		vars["vnc_port_max"] = spec.VNCPortMax
+	}
+	if spec.VMName != "" {
+		vars["vm_name"] = spec.VMName
+	}
+	if spec.AnsibleGroup != "" {
+		vars["ansible_group"] = spec.AnsibleGroup
+	}
 	if len(spec.ExtraVars) > 0 {
 		vars["extra_vars"] = encodeExtraVarArgs(spec.ExtraVars)
 	}
