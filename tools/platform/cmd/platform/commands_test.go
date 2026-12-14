@@ -170,7 +170,7 @@ func TestCompletePackerBase_ListsEmbeddedBases(t *testing.T) {
 }
 
 func TestCompletePackerBase_FiltersByPrefix(t *testing.T) {
-	const prefix = "services/ubuntu/26.04/baremetal/"
+	const prefix = "services/ubuntu-26.04/"
 	got, directive := completePackerBase(nil, nil, prefix)
 	if directive != cobra.ShellCompDirectiveNoFileComp {
 		t.Errorf("directive = %v, want ShellCompDirectiveNoFileComp", directive)
@@ -186,7 +186,7 @@ func TestCompletePackerBase_FiltersByPrefix(t *testing.T) {
 }
 
 func TestCompletePackerBase_StopsAfterFirstArg(t *testing.T) {
-	got, directive := completePackerBase(nil, []string{"distro/ubuntu/ubuntu-24.04"}, "")
+	got, directive := completePackerBase(nil, []string{"distro/ubuntu-24.04"}, "")
 	if len(got) != 0 || directive != cobra.ShellCompDirectiveNoFileComp {
 		t.Errorf("second arg completion = (%v, %v), want (nil, NoFileComp)", got, directive)
 	}
@@ -197,7 +197,7 @@ func TestPackerCmd_ExecutesBuildAndClean(t *testing.T) {
 	cleanCmd := a.packerCmd()
 	cleanCmd.SetOut(io.Discard)
 	cleanCmd.SetErr(io.Discard)
-	cleanCmd.SetArgs([]string{"clean", "distro/ubuntu/ubuntu-24.04"})
+	cleanCmd.SetArgs([]string{"clean", "distro/ubuntu-24.04"})
 	if err := cleanCmd.Execute(); err != nil {
 		t.Fatalf("packer clean: %v", err)
 	}
@@ -209,15 +209,15 @@ func TestPackerCmd_ExecutesBuildAndClean(t *testing.T) {
 	if err := listCmd.Execute(); err != nil {
 		t.Fatalf("packer list: %v", err)
 	}
-	if !strings.Contains(out.String(), "services/ubuntu/26.04/baremetal/baremetal-vault") {
-		t.Errorf("packer list output missing baremetal-vault: %q", out.String())
+	if !strings.Contains(out.String(), "services/ubuntu-26.04/vault") {
+		t.Errorf("packer list output missing vault: %q", out.String())
 	}
 
 	out.Reset()
 	renderCmd := a.packerCmd()
 	renderCmd.SetOut(io.Discard)
 	renderCmd.SetErr(io.Discard)
-	renderCmd.SetArgs([]string{"render", "services/ubuntu/26.04/baremetal/baremetal-vault"})
+	renderCmd.SetArgs([]string{"render", "services/ubuntu-26.04/vault"})
 	if err := renderCmd.Execute(); err != nil {
 		t.Fatalf("packer render: %v", err)
 	}
@@ -229,7 +229,7 @@ func TestPackerCmd_ExecutesBuildAndClean(t *testing.T) {
 	buildCmd := a.packerCmd()
 	buildCmd.SetOut(io.Discard)
 	buildCmd.SetErr(io.Discard)
-	buildCmd.SetArgs([]string{"build", "distro/ubuntu/ubuntu-24.04"})
+	buildCmd.SetArgs([]string{"build", "distro/ubuntu-24.04"})
 	if err := buildCmd.Execute(); err == nil {
 		t.Fatal("packer build without VAULT_ADDR = nil, want error")
 	}

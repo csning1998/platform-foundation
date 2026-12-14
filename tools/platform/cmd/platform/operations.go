@@ -201,10 +201,14 @@ func (a *app) buildNamedPackerTarget(ctx context.Context, base string, env []str
 		return fmt.Errorf("buildPackerImage: unknown Packer base %q: %w", base, err)
 	}
 	for _, target := range targets {
-		if err := packerops.Clean(a.packerDir, target, nil, a.packerCache, a.out); err != nil {
+		spec, err := packerops.LoadSpecFromRoot(a.root, target)
+		if err != nil {
 			return err
 		}
-		if err := packerops.BuildEmbeddedSpec(ctx, a.root, target, env, a.out); err != nil {
+		if err := packerops.CleanArtifact(a.packerDir, spec.OutputSubdir, spec.VMName, a.packerCache, a.out); err != nil {
+			return err
+		}
+		if err := packerops.BuildSpec(ctx, a.root, spec, env, a.out); err != nil {
 			return err
 		}
 	}
