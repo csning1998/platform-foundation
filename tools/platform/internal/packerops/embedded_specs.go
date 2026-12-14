@@ -77,7 +77,7 @@ func EmbeddedBaseExists(name string) bool {
 	return err == nil
 }
 
-// ResolveTargets expands an exact target ID or folder prefix (e.g. "services/ubuntu/26.04") into sorted target IDs.
+// ResolveTargets expands an exact target ID or folder prefix (e.g. "services/ubuntu-26.04") into sorted target IDs.
 func ResolveTargets(projectRoot, target string) ([]string, error) {
 	if isInvalidTargetQuery(target) {
 		return nil, fmt.Errorf("%w: %s", ErrEmbeddedSpecNotFound, target)

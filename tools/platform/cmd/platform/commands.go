@@ -90,7 +90,7 @@ func (a *app) packerCmd() *cobra.Command {
 
 	cmd.AddCommand(&cobra.Command{
 		Use:               "build <target|prefix|all>",
-		Short:             "Clean and build one Packer target, a folder prefix (e.g. services/ubuntu/26.04), or 'all'",
+		Short:             "Clean and build one Packer target, a folder prefix (e.g. services/ubuntu-26.04), or 'all'",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completePackerBase,
 		RunE: func(cmd *cobra.Command, args []string) error {
