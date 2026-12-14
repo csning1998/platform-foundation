@@ -111,7 +111,7 @@ func TestResolveCategoryBases_ListsEmbeddedSpecs(t *testing.T) {
 func TestBuildCategoryPackerImages_PropagatesEnvErrorAndInvokesPacker(t *testing.T) {
 	t.Setenv("VAULT_ADDR", "")
 	a, _ := newOperationsApp(t, "")
-	if err := a.buildCategoryPackerImages(context.Background(), "distro", []string{"ubuntu-24-updated"}); !errors.Is(err, errVaultProxyEnvironmentMissing) {
+	if err := a.buildCategoryPackerImages(context.Background(), "distro", []string{"distro/ubuntu/ubuntu-24.04"}); !errors.Is(err, errVaultProxyEnvironmentMissing) {
 		t.Fatalf("buildCategoryPackerImages without VAULT_ADDR = %v, want errVaultProxyEnvironmentMissing", err)
 	}
 
@@ -124,7 +124,7 @@ func TestBuildCategoryPackerImages_PropagatesEnvErrorAndInvokesPacker(t *testing
 	}
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	if err := a.buildCategoryPackerImages(context.Background(), "distro", []string{"ubuntu-24-updated"}); err != nil {
+	if err := a.buildCategoryPackerImages(context.Background(), "distro", []string{"distro/ubuntu/ubuntu-24.04"}); err != nil {
 		t.Fatalf("buildCategoryPackerImages = %v, want nil", err)
 	}
 	if _, statErr := os.Stat(marker); statErr != nil {
@@ -134,7 +134,7 @@ func TestBuildCategoryPackerImages_PropagatesEnvErrorAndInvokesPacker(t *testing
 	if err := os.WriteFile(filepath.Join(binDir, "packer"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.buildCategoryPackerImages(context.Background(), "distro", []string{"ubuntu-24-updated"}); err == nil {
+	if err := a.buildCategoryPackerImages(context.Background(), "distro", []string{"distro/ubuntu/ubuntu-24.04"}); err == nil {
 		t.Fatal("buildCategoryPackerImages with failing packer = nil, want error")
 	}
 }

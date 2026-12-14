@@ -170,7 +170,7 @@ func TestCompletePackerBase_ListsEmbeddedBases(t *testing.T) {
 }
 
 func TestCompletePackerBase_FiltersByPrefix(t *testing.T) {
-	const prefix = "base-baremetal-"
+	const prefix = "services/ubuntu/26.04/baremetal/"
 	got, directive := completePackerBase(nil, nil, prefix)
 	if directive != cobra.ShellCompDirectiveNoFileComp {
 		t.Errorf("directive = %v, want ShellCompDirectiveNoFileComp", directive)
@@ -186,28 +186,59 @@ func TestCompletePackerBase_FiltersByPrefix(t *testing.T) {
 }
 
 func TestCompletePackerBase_StopsAfterFirstArg(t *testing.T) {
-	got, directive := completePackerBase(nil, []string{"ubuntu-24-updated"}, "")
+	got, directive := completePackerBase(nil, []string{"distro/ubuntu/ubuntu-24.04"}, "")
 	if len(got) != 0 || directive != cobra.ShellCompDirectiveNoFileComp {
 		t.Errorf("second arg completion = (%v, %v), want (nil, NoFileComp)", got, directive)
 	}
 }
 
 func TestPackerCmd_ExecutesBuildAndClean(t *testing.T) {
-	a, _ := newOperationsApp(t, "")
+	a, out := newOperationsApp(t, "")
 	cleanCmd := a.packerCmd()
 	cleanCmd.SetOut(io.Discard)
 	cleanCmd.SetErr(io.Discard)
-	cleanCmd.SetArgs([]string{"clean", "ubuntu-24-updated"})
+	cleanCmd.SetArgs([]string{"clean", "distro/ubuntu/ubuntu-24.04"})
 	if err := cleanCmd.Execute(); err != nil {
 		t.Fatalf("packer clean: %v", err)
+	}
+
+	listCmd := a.packerCmd()
+	listCmd.SetOut(io.Discard)
+	listCmd.SetErr(io.Discard)
+	listCmd.SetArgs([]string{"list"})
+	if err := listCmd.Execute(); err != nil {
+		t.Fatalf("packer list: %v", err)
+	}
+	if !strings.Contains(out.String(), "services/ubuntu/26.04/baremetal/baremetal-vault") {
+		t.Errorf("packer list output missing baremetal-vault: %q", out.String())
+	}
+
+	out.Reset()
+	renderCmd := a.packerCmd()
+	renderCmd.SetOut(io.Discard)
+	renderCmd.SetErr(io.Discard)
+	renderCmd.SetArgs([]string{"render", "services/ubuntu/26.04/baremetal/baremetal-vault"})
+	if err := renderCmd.Execute(); err != nil {
+		t.Fatalf("packer render: %v", err)
+	}
+	if !strings.Contains(out.String(), `"ansible_group": "baremetal-vault"`) {
+		t.Errorf("packer render output missing ansible_group: %q", out.String())
 	}
 
 	t.Setenv("VAULT_ADDR", "")
 	buildCmd := a.packerCmd()
 	buildCmd.SetOut(io.Discard)
 	buildCmd.SetErr(io.Discard)
-	buildCmd.SetArgs([]string{"build", "ubuntu-24-updated"})
+	buildCmd.SetArgs([]string{"build", "distro/ubuntu/ubuntu-24.04"})
 	if err := buildCmd.Execute(); err == nil {
 		t.Fatal("packer build without VAULT_ADDR = nil, want error")
+	}
+
+	badRender := a.packerCmd()
+	badRender.SetOut(io.Discard)
+	badRender.SetErr(io.Discard)
+	badRender.SetArgs([]string{"render", "nonexistent/target"})
+	if err := badRender.Execute(); err == nil {
+		t.Fatal("packer render nonexistent target = nil, want error")
 	}
 }
