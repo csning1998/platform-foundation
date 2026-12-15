@@ -20,13 +20,15 @@
         path: "/home/{{ ssh_user }}/.ssh/authorized_keys"
         state: present
 
-    - name: "Step 4. Remove installer netplan configurations"
+    - name: "Step 4. Remove installer netplan and cloud-init network overrides"
       ansible.builtin.file:
         path: "{{ item }}"
         state: absent
       loop:
         - /etc/netplan/00-installer-config.yaml
         - /etc/netplan/50-cloud-init.yaml
+        - /etc/cloud/cloud.cfg.d/subiquity-disable-cloudinit-networking.cfg
+        - /etc/cloud/cloud.cfg.d/90-installer-network.cfg
 
     - name: "Step 5. Clean cloud-init state to prepare image for cloning"
       ansible.builtin.command: cloud-init clean --logs --seed
