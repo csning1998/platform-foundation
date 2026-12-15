@@ -34,6 +34,14 @@ include:
           "tools/platform/go.mod",
           "tools/platform/go.sum",
         ]
+  - component: $CI_SERVER_FQDN/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/lang-python@1.8.6
+    inputs:
+      package_manager: uv
+      python_image: ghcr.io/astral-sh/uv:python3.11-alpine
+      python_globs: ["ansible/**/*.py", "pyproject.toml"]
+      python_test_cmd: >-
+        sh -c 'pytest; rc=$?; [ "$rc" -eq 0 ] || [ "$rc" -eq 5 ]'
+      test_stage: test
   - component: $CI_SERVER_FQDN/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/auto-tag@1.8.6
     inputs:
       reviewer_image: $CI_REGISTRY/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/reviewer:1.8.6

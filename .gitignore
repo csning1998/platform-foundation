@@ -68,6 +68,17 @@ ollama_data/
 /iac-tool
 /platform
 
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ruff_cache/
+.pytest_cache/
+.venv/
+.coverage
+coverage.xml
+junit.xml
+
 # IDEs
 .vscode
 .idea
