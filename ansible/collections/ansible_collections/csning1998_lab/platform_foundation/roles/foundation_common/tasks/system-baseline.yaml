@@ -30,14 +30,15 @@
     state: present
     update_cache: true
 
-- name: "System: Install Ghostty xterm-ghostty terminfo"
+- name: "System: Configure Ghostty xterm-ghostty TERM fallback"
   become: true
   ansible.builtin.copy:
     dest: /etc/profile.d/ghostty-term.sh
     content: |
-      export TERM=xterm-256color
+      if [ "${TERM:-}" = "xterm-ghostty" ] && ! infocmp xterm-ghostty >/dev/null 2>&1; then
+        export TERM=xterm-256color
+      fi
     mode: "0644"
-  when: ansible_distribution == "Ubuntu" and ansible_distribution_version is match("24.04")
 
 - name: "Network: Enable Loose Mode Reverse Path Filtering"
   become: true
