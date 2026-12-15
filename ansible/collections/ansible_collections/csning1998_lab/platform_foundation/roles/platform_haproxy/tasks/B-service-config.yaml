@@ -185,12 +185,29 @@
 
 - name: "Block B4: Policy-Based Routing for symmetric VIP return traffic"
   block:
-    - name: "B4a. Ensure custom routing tables exist"
-      ansible.builtin.lineinfile:
-        path: /etc/iproute2/rt_tables
-        line: "{{ item.vrid }} rt_{{ item.name | replace('-', '_') }}"
-        regexp: "^{{ item.vrid }} "
-      loop: "{{ platform_haproxy_lb_service_segments }}"
+    # iproute2 >= 6.x on Ubuntu 26.04 stores default tables in /usr/share/iproute2/rt_tables;
+    # a drop-in under rt_tables.d/ merges additively on Ubuntu 24.04 and 26.04 without shadowing main/local.
+    - name: "B4a-i. Ensure iproute2 rt_tables.d directory exists"
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      loop:
+        - /etc/iproute2
+        - /etc/iproute2/rt_tables.d
+
+    - name: "B4a-ii. Declare custom routing tables in iproute2 drop-in"
+      ansible.builtin.copy:
+        dest: /etc/iproute2/rt_tables.d/60-platform-haproxy.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          {% for item in platform_haproxy_lb_service_segments %}
+          {{ item.vrid }} rt_{{ item.name | replace('-', '_') }}
+          {% endfor %}
 
     - name: "B4b. Read the netplan ethernet definitions"
       ansible.builtin.command:
