@@ -64,7 +64,9 @@ func resolveBuildDirs(outputBaseDir string, spec ImageSpec) (relBuildDir, finalD
 	if spec.VMName == "" {
 		return spec.OutputSubdir, finalDir, false
 	}
-	return path.Join(spec.OutputSubdir, ".build-"+spec.Name), finalDir, true
+	// Hash spec.Name to a fixed 8-hex suffix so QEMU QMP UNIX sockets stay under Linux UNIX_PATH_MAX (108 bytes).
+	sum := sha256.Sum256([]byte(spec.Name))
+	return path.Join(spec.OutputSubdir, fmt.Sprintf(".build-%x", sum[:4])), finalDir, true
 }
 
 func moveStagedArtifacts(stagingDir, finalDir, vmName string) error {
