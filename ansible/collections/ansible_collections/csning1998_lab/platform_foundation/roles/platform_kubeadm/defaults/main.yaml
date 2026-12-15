@@ -9,6 +9,9 @@ platform_kubeadm_haproxy_maxconn: 4096
 platform_kubeadm_haproxy_timeout_connect: 5000
 platform_kubeadm_haproxy_timeout_client: 50000
 platform_kubeadm_haproxy_timeout_server: 50000
+# Parameterized TCP frontends routed from the HA VIP to worker NodePorts.
+# Each entry declares {name, bind_port, backend_port} and optional backend_group (default 'worker').
+platform_kubeadm_haproxy_frontends: []
 
 # Keepalived Tuning
 platform_kubeadm_keepalived_router_id: "k8s_master"

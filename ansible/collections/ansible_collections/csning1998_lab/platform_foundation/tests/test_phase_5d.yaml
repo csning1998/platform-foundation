@@ -1,0 +1,126 @@
+---
+- name: "Test Phase 5D template and contract invariants"
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    _collection_root: "{{ playbook_dir | dirname }}"
+  tasks:
+    - name: "Register synthetic master host for kubeadm template test"
+      ansible.builtin.add_host:
+        name: "example-master-00"
+        groups:
+          - master
+
+    - name: "Case 1. Render platform_kubeadm kubeadm-config.yaml.j2"
+      vars:
+        platform_kubeadm_cri_socket: "unix:///var/run/containerd/containerd.sock"
+        platform_kubeadm_cgroup_driver: "systemd"
+        platform_kubeadm_advertise_ip: "10.64.10.200"
+        platform_kubeadm_version: "v1.32.0"
+        kubeadm_registry_vip: "10.64.143.250"
+        platform_kubeadm_ha_vip: "10.64.10.250"
+        platform_kubeadm_extra_sans: ["kubernetes"]
+        platform_kubeadm_master_ips: ["10.64.10.200"]
+        platform_kubeadm_pod_subnet: "10.244.0.0/16"
+        _kubeadm_tpl: "{{ _collection_root }}/roles/platform_kubeadm/templates/kubeadm-config.yaml.j2"
+      ansible.builtin.set_fact:
+        _rendered_kubeadm: "{{ lookup('ansible.builtin.template', _kubeadm_tpl) }}"
+
+    - name: "Case 1. Assert Ruling P uses kubernetes-registry-proxy"
+      ansible.builtin.assert:
+        that:
+          - "'10.64.143.250/kubernetes-registry-proxy' in _rendered_kubeadm"
+          - "'10.64.143.250/kubernetes-registry-proxy/coredns' in _rendered_kubeadm"
+          - "'k8s-proxy' not in _rendered_kubeadm"
+
+    - name: "Case 2. Render platform_kubeadm haproxy.cfg.j2 with parameterized frontends"
+      vars:
+        platform_kubeadm_haproxy_maxconn: 4096
+        platform_kubeadm_haproxy_timeout_connect: 5000
+        platform_kubeadm_haproxy_timeout_client: 50000
+        platform_kubeadm_haproxy_timeout_server: 50000
+        platform_kubeadm_ha_vip: "10.64.10.250"
+        platform_kubeadm_haproxy_frontends:
+          - name: "example_http"
+            bind_port: 80
+            backend_port: 30080
+          - name: "example_https"
+            bind_port: 443
+            backend_port: 30443
+        _haproxy_tpl: "{{ _collection_root }}/roles/platform_kubeadm/templates/haproxy.cfg.j2"
+      ansible.builtin.set_fact:
+        _rendered_kubeadm_haproxy: "{{ lookup('ansible.builtin.template', _haproxy_tpl) }}"
+
+    - name: "Case 2. Assert parameterized frontends rendered without hardcoded gitlab blocks"
+      ansible.builtin.assert:
+        that:
+          - "'frontend example_http' in _rendered_kubeadm_haproxy"
+          - "'bind 10.64.10.250:80' in _rendered_kubeadm_haproxy"
+          - "'frontend example_https' in _rendered_kubeadm_haproxy"
+          - "'bind 10.64.10.250:443' in _rendered_kubeadm_haproxy"
+          - "'gitlab_http' not in _rendered_kubeadm_haproxy"
+          - "'gitlab_https' not in _rendered_kubeadm_haproxy"
+
+    - name: "Case 3. Render platform_spire_parent server.conf.j2 with telemetry scraper CIDRs"
+      vars:
+        spire_parent_node_ip: "10.64.125.200"
+        spire_server_port: 8081
+        spire_trust_domain: "production.example.invalid"
+        spire_oidc_discovery_port: 8443
+        utils_common_defaults_spire_dir_data: "/var/lib/spire"
+        platform_spire_parent_log_level: "INFO"
+        platform_spire_parent_ca_ttl: "8760h"
+        platform_spire_parent_default_svid_ttl: "1h"
+        platform_spire_parent_k8s_psat_clusters: []
+        platform_spire_parent_k8s_psat_dir: "/etc/spire/k8s-psat"
+        spire_vault_upstream_addr: "https://vault.example.invalid:8200"
+        spire_vault_upstream_pki_mount_path: "pki-intermediate-spire"
+        platform_spire_parent_upstream_ca_cert_path: "/etc/spire/upstream-ca.pem"
+        platform_spire_parent_upstream_approle_auth_mount_point: "approle"
+        spire_vault_upstream_role_id: "example-role-id"
+        platform_spire_parent_telemetry_enabled: true
+        platform_spire_parent_telemetry_host: "10.64.125.200"
+        platform_spire_parent_telemetry_port: 9988
+        platform_spire_parent_telemetry_source_cidrs: '["10.64.155.0/24"]'
+        _spire_tpl: "{{ _collection_root }}/roles/platform_spire_parent/templates/server.conf.j2"
+      ansible.builtin.set_fact:
+        _rendered_spire_enabled: "{{ lookup('ansible.builtin.template', _spire_tpl) }}"
+
+    - name: "Case 3. Assert SPIRE Parent telemetry block is rendered when scraper CIDRs provided"
+      ansible.builtin.assert:
+        that:
+          - "'telemetry {' in _rendered_spire_enabled"
+          - "'Prometheus {' in _rendered_spire_enabled"
+          - '''host = "10.64.125.200"'' in _rendered_spire_enabled'
+          - "'port = 9988' in _rendered_spire_enabled"
+
+    - name: "Case 4. Render platform_spire_parent server.conf.j2 without scraper CIDRs"
+      vars:
+        spire_parent_node_ip: "10.64.125.200"
+        spire_server_port: 8081
+        spire_trust_domain: "production.example.invalid"
+        spire_oidc_discovery_port: 8443
+        utils_common_defaults_spire_dir_data: "/var/lib/spire"
+        platform_spire_parent_log_level: "INFO"
+        platform_spire_parent_ca_ttl: "8760h"
+        platform_spire_parent_default_svid_ttl: "1h"
+        platform_spire_parent_k8s_psat_clusters: []
+        platform_spire_parent_k8s_psat_dir: "/etc/spire/k8s-psat"
+        spire_vault_upstream_addr: "https://vault.example.invalid:8200"
+        spire_vault_upstream_pki_mount_path: "pki-intermediate-spire"
+        platform_spire_parent_upstream_ca_cert_path: "/etc/spire/upstream-ca.pem"
+        platform_spire_parent_upstream_approle_auth_mount_point: "approle"
+        spire_vault_upstream_role_id: "example-role-id"
+        platform_spire_parent_telemetry_enabled: true
+        platform_spire_parent_telemetry_host: "10.64.125.200"
+        platform_spire_parent_telemetry_port: 9988
+        platform_spire_parent_telemetry_source_cidrs: []
+        _spire_tpl: "{{ _collection_root }}/roles/platform_spire_parent/templates/server.conf.j2"
+      ansible.builtin.set_fact:
+        _rendered_spire_disabled: "{{ lookup('ansible.builtin.template', _spire_tpl) }}"
+
+    - name: "Case 4. Assert SPIRE Parent telemetry block is omitted when scraper CIDRs empty"
+      ansible.builtin.assert:
+        that:
+          - "'telemetry {' not in _rendered_spire_disabled"
