@@ -11,7 +11,7 @@ locals {
 
 # Ansible issues the secret ID through the Vault Proxy and writes the secret ID to the host, outside the state.
 resource "vault_approle_auth_backend_role" "spire_parent_upstream_authority" {
-  backend               = local.registry_bastion.vault.approle_mount_path
+  backend               = local.registry_bastion.vault.approle_auth_mount
   role_name             = "${module.terraform_layer_context.cluster_identity.cluster_name}-upstream-authority"
   token_policies        = [local.bastion_pki_spire.assignable_policy]
   token_ttl             = 60 * 60     # 1 Hour

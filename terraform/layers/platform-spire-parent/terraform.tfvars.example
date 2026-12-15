@@ -1,7 +1,7 @@
 
 image_config = {
-  distro  = "ubuntu"
-  version = "26.04"
+  distro          = "ubuntu"
+  version         = "26.04"
   service         = "spire-parent"
   service_version = "1.15.3"
 }

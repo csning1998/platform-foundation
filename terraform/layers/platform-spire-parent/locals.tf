@@ -66,7 +66,7 @@ locals {
 
     spire_vault_upstream_addr                  = local.registry_bastion.vault.endpoint
     spire_vault_upstream_pki_mount_path        = local.bastion_pki_spire.mount_path
-    spire_vault_upstream_approle_mount_path    = local.registry_bastion.vault.approle_mount_path
+    spire_vault_upstream_approle_mount_path    = local.registry_bastion.vault.approle_auth_mount
     spire_vault_upstream_role_name             = vault_approle_auth_backend_role.spire_parent_upstream_authority.role_name
     spire_vault_upstream_role_id               = vault_approle_auth_backend_role.spire_parent_upstream_authority.role_id
     spire_vault_upstream_ca_cert_b64           = base64encode(local.registry_bastion.vault.listener_ca_cert_pem)
