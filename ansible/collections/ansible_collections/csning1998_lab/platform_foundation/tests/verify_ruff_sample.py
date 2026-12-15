@@ -1,7 +1,3 @@
-def badly_formatted_func(x, y):
-    unused_var = 123
-    return {
-        "a": x,
-        "b": y,
-        "long": "this line is intentionally longer than eighty characters to trigger E501",
-    }
+def python_lint_test():
+    """Test if the linter works in CI."""
+    print("Hello")
