@@ -16,6 +16,11 @@
     url: "{{ _base_docker_gpg_url }}"
     dest: "{{ _base_docker_gpg_path }}"
     mode: "a+r"
+    timeout: 60
+  register: _base_docker_gpg_download
+  retries: 3
+  delay: 5
+  until: _base_docker_gpg_download is succeeded
 
 - name: "Step 4. Add Docker's APT repository"
   ansible.builtin.apt_repository:

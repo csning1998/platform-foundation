@@ -12,10 +12,11 @@
         url: "{{ _base_baremetal_redis_repo_data.gpg_url }}"
         dest: "{{ _base_baremetal_redis_repo_data.gpg_keyring_path }}"
         mode: "0644"
+        timeout: 60
       register: base_baremetal_redis_gpg_key_result
       until: base_baremetal_redis_gpg_key_result is succeeded
       retries: 5
-      delay: 2
+      delay: 5
 
     - name: "Step 3. Add Redis APT repository"
       ansible.builtin.apt_repository:

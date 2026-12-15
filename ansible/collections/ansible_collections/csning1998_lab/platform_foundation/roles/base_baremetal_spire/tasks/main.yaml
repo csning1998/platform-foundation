@@ -32,6 +32,11 @@
         dest: "/tmp/spire-install/{{ base_baremetal_spire_tarball }}"
         checksum: "sha256:{{ base_baremetal_spire_target_sha256 }}"
         mode: "0644"
+        timeout: 60
+      register: _base_baremetal_spire_download
+      retries: 3
+      delay: 5
+      until: _base_baremetal_spire_download is succeeded
       when: >-
         base_baremetal_spire_installed_version.rc != 0 or
         base_baremetal_spire_installed_version.stdout | default('') | trim != base_baremetal_spire_target_version
@@ -142,6 +147,11 @@
             dest: "/tmp/spire-extras-install/{{ base_baremetal_spire_extras_tarball }}"
             checksum: "sha256:{{ base_baremetal_spire_extras_target_sha256 }}"
             mode: "0644"
+            timeout: 60
+          register: _base_baremetal_spire_extras_download
+          retries: 3
+          delay: 5
+          until: _base_baremetal_spire_extras_download is succeeded
 
         - name: "Step B1c. Unarchive spire-extras (v{{ base_baremetal_spire_target_version }})"
           ansible.builtin.unarchive:

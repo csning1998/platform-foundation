@@ -11,6 +11,11 @@
     dest: "/tmp/{{ base_docker_harbor_preload.installer_filename }}"
     checksum: "sha256:{{ base_docker_harbor_sha256 }}"
     mode: "0644"
+    timeout: 60
+  register: _base_docker_harbor_download
+  retries: 3
+  delay: 5
+  until: _base_docker_harbor_download is succeeded
 
 - name: "Step 3. Unarchive Harbor Installer"
   ansible.builtin.unarchive:

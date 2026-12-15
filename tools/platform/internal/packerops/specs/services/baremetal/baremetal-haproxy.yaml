@@ -1,7 +1,9 @@
 ---
 env: baremetal
 service: haproxy
-versions: ["3.2"]
+distro_versions:
+  ubuntu-24.04: ["2.8"]
+  ubuntu-26.04: ["3.2"]
 version_var: base_baremetal_haproxy_version
 playbook: ansible/playbooks/provision_base_image.yaml
 common_spec:

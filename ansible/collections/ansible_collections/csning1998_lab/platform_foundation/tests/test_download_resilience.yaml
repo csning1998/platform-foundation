@@ -1,0 +1,26 @@
+---
+- name: "Test download resilience across base and foundation roles"
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    _roles_dir: "{{ playbook_dir | dirname }}/roles"
+  tasks:
+    - name: "Scan base_* and foundation_* get_url tasks for timeout and retry policy"
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - "{{ playbook_dir }}/check_download_resilience.py"
+          - "--json"
+          - "{{ _roles_dir }}"
+      register: _resilience_scan
+      changed_when: false
+      failed_when: false
+
+    - name: "Assert every base_* and foundation_* get_url task satisfies download resilience policy"
+      ansible.builtin.assert:
+        that:
+          - (_resilience_scan.stdout | from_json) | length == 0
+        fail_msg: >-
+          Found get_url tasks without standardized timeout/retry policy:
+          {{ _resilience_scan.stdout | from_json }}

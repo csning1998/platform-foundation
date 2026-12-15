@@ -29,6 +29,11 @@
             dest: "{{ base_docker_spiffe_helper_build_dir }}/{{ base_docker_spiffe_helper_tarball }}"
             checksum: "sha256:{{ base_docker_spiffe_helper_target_sha256 }}"
             mode: "0644"
+            timeout: 60
+          register: _base_docker_spiffe_helper_download
+          retries: 3
+          delay: 5
+          until: _base_docker_spiffe_helper_download is succeeded
 
         - name: "Step A1c. Unarchive spiffe-helper"
           ansible.builtin.unarchive:

@@ -6,6 +6,11 @@
         url: "{{ _base_kubernetes_kubeadm_repo_k8s_gpg_url }}"
         dest: "{{ _base_kubernetes_kubeadm_repo_k8s_data.gpg_key_temp_path }}"
         mode: "0644"
+        timeout: 60
+      register: _base_kubernetes_kubeadm_k8s_gpg_download
+      retries: 3
+      delay: 5
+      until: _base_kubernetes_kubeadm_k8s_gpg_download is succeeded
 
     - name: "Step 2. Dearmor Kubernetes GPG key"
       ansible.builtin.command:

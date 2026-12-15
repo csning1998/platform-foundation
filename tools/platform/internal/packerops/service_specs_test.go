@@ -1,6 +1,9 @@
 package packerops
 
 import (
+	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/pkg/packerfactory"
@@ -43,5 +46,102 @@ func TestEmbeddedSpecs_HAProxyUsesUbuntu26Distro(t *testing.T) {
 	const wantSource = "packer/output/distro/ubuntu-26.04/base.qcow2"
 	if haproxy.SourceImage != wantSource {
 		t.Errorf("haproxy source_image = %q, want %q", haproxy.SourceImage, wantSource)
+	}
+}
+
+func TestEmbeddedSpecs_HAProxyVersionMatrix(t *testing.T) {
+	haproxy24, err := LoadEmbeddedSpec("services/ubuntu-24.04/haproxy-2.8")
+	if err != nil {
+		t.Fatalf("LoadEmbeddedSpec(services/ubuntu-24.04/haproxy-2.8): %v", err)
+	}
+	if haproxy24.OS.Version != "24.04" || haproxy24.VMName != "haproxy-2.8.qcow2" {
+		t.Errorf("haproxy24 os/vm_name = (%q, %q), want (24.04, haproxy-2.8.qcow2)", haproxy24.OS.Version, haproxy24.VMName)
+	}
+	if haproxy24.ExtraVars["base_baremetal_haproxy_version"] != "2.8" {
+		t.Errorf("haproxy24 extra_vars = %v, want base_baremetal_haproxy_version=2.8", haproxy24.ExtraVars)
+	}
+	if _, err := LoadEmbeddedSpec("services/ubuntu-24.04/haproxy-3.2"); err == nil {
+		t.Error("LoadEmbeddedSpec(services/ubuntu-24.04/haproxy-3.2) succeeded; want error because Ubuntu 24.04 ships HAProxy 2.8")
+	}
+}
+
+func TestValidateServiceTemplate_DistroVersions(t *testing.T) {
+	base := ServiceTemplate{
+		Env:      "baremetal",
+		Service:  "example-service",
+		Playbook: "ansible/playbooks/provision_base_image.yaml",
+		Common:   packerfactory.HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
+	}
+
+	both := base
+	both.Versions = []string{"1.0"}
+	both.DistroVersions = map[string][]string{"ubuntu-24.04": {"1.0"}}
+	if err := validateServiceTemplate(both, "example.yaml"); !errors.Is(err, ErrInvalidImageSpec) {
+		t.Errorf("validateServiceTemplate(both versions and distro_versions) = %v, want ErrInvalidImageSpec", err)
+	}
+
+	emptySlice := base
+	emptySlice.DistroVersions = map[string][]string{"ubuntu-24.04": {}}
+	if err := validateServiceTemplate(emptySlice, "example.yaml"); !errors.Is(err, ErrInvalidImageSpec) {
+		t.Errorf("validateServiceTemplate(empty distro_versions slice) = %v, want ErrInvalidImageSpec", err)
+	}
+
+	bothDistros := base
+	bothDistros.Distros = []string{"ubuntu-24.04"}
+	bothDistros.DistroVersions = map[string][]string{"ubuntu-24.04": {"1.0"}}
+	if err := validateServiceTemplate(bothDistros, "example.yaml"); !errors.Is(err, ErrInvalidImageSpec) {
+		t.Errorf("validateServiceTemplate(both distros and distro_versions) = %v, want ErrInvalidImageSpec", err)
+	}
+}
+
+func TestLoadCatalog_RejectsUnknownDistroVersionsKey(t *testing.T) {
+	root := t.TempDir()
+	distrosDir := filepath.Join(root, "tools", "platform", "internal", "packerops", "specs", "distros")
+	servicesDir := filepath.Join(root, "tools", "platform", "internal", "packerops", "specs", "services")
+	if err := os.MkdirAll(distrosDir, 0o755); err != nil {
+		t.Fatalf("MkdirAll(distrosDir): %v", err)
+	}
+	if err := os.MkdirAll(servicesDir, 0o755); err != nil {
+		t.Fatalf("MkdirAll(servicesDir): %v", err)
+	}
+
+	distroYAML := `---
+name: ubuntu-24.04
+stage: distro
+vnc_port_min: 5900
+vnc_port_max: 6000
+playbook: ansible/playbooks/provision_base_image.yaml
+common_spec:
+  cpus: 2
+  memory: 4096
+  disk_size: 20480
+os_spec:
+  distro: ubuntu
+  version: "24.04"
+  iso_url: https://releases.ubuntu.com/noble/ubuntu-24.04.3-live-server-amd64.iso
+  iso_checksum: sha256:c3514bf0056180d09376462a7a1b4f213c1d6e8ea67fae5c25099c6fd3d8274b
+`
+	if err := os.WriteFile(filepath.Join(distrosDir, "ubuntu-24.04.yaml"), []byte(distroYAML), 0o600); err != nil {
+		t.Fatalf("WriteFile(distro): %v", err)
+	}
+
+	serviceYAML := `---
+env: baremetal
+service: example
+playbook: ansible/playbooks/provision_base_image.yaml
+common_spec:
+  cpus: 2
+  memory: 4096
+  disk_size: 20480
+distro_versions:
+  ubuntu-2604:
+    - "3.2"
+`
+	if err := os.WriteFile(filepath.Join(servicesDir, "example.yaml"), []byte(serviceYAML), 0o600); err != nil {
+		t.Fatalf("WriteFile(service): %v", err)
+	}
+
+	if _, err := loadCatalog(root); !errors.Is(err, ErrInvalidImageSpec) {
+		t.Errorf("loadCatalog(unknown distro_versions key) = %v, want ErrInvalidImageSpec", err)
 	}
 }

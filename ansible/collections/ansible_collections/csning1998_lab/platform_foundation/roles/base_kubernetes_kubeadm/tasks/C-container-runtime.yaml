@@ -6,8 +6,11 @@
         url: "{{ _base_kubernetes_kubeadm_repo_docker_gpg_url }}"
         dest: "{{ _base_kubernetes_kubeadm_repo_docker_data.gpg_key_temp_path }}"
         mode: "0644"
+        timeout: 60
+      register: _base_kubernetes_kubeadm_docker_gpg_download
       retries: 5
       delay: 10
+      until: _base_kubernetes_kubeadm_docker_gpg_download is succeeded
 
     - name: "Step 2. Dearmor Docker GPG key"
       ansible.builtin.command:
@@ -57,8 +60,11 @@
         url: "{{ _base_kubernetes_kubeadm_crictl_download_url }}"
         dest: "{{ _base_kubernetes_kubeadm_crictl_temp_path }}"
         mode: "0644"
+        timeout: 60
+      register: _base_kubernetes_kubeadm_crictl_download
       retries: 5
       delay: 10
+      until: _base_kubernetes_kubeadm_crictl_download is succeeded
 
     - name: "Step 9. Unarchive crictl"
       ansible.builtin.unarchive:
