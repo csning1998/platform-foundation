@@ -20,7 +20,15 @@
         path: "/home/{{ ssh_user }}/.ssh/authorized_keys"
         state: present
 
-    - name: "Step 4. Clean cloud-init state to prepare image for cloning"
+    - name: "Step 4. Remove installer netplan configurations"
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/netplan/00-installer-config.yaml
+        - /etc/netplan/50-cloud-init.yaml
+
+    - name: "Step 5. Clean cloud-init state to prepare image for cloning"
       ansible.builtin.command: cloud-init clean --logs --seed
       changed_when: true
 

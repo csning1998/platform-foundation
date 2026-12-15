@@ -27,6 +27,7 @@ autoinstall:
         match:
           name: e*
         dhcp4: true
+        optional: true
 
   # User and Hostname Configuration
   identity:
