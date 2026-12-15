@@ -46,6 +46,48 @@
         mode: "0644"
       notify: Restart SPIRE Server Service
 
+    - name: "B1d. Check if UFW is installed"
+      ansible.builtin.stat:
+        path: /usr/sbin/ufw
+      register: _platform_spire_parent_ufw_stat
+
+    - name: "B1e. Allow SPIRE Parent telemetry from observability scraper CIDRs"
+      vars:
+        _telemetry_sources: >-
+          {{
+            (platform_spire_parent_telemetry_source_cidrs | from_json)
+            if platform_spire_parent_telemetry_source_cidrs is string
+            else platform_spire_parent_telemetry_source_cidrs
+          }}
+      community.general.ufw:
+        rule: allow
+        port: "{{ platform_spire_parent_telemetry_port }}"
+        proto: tcp
+        src: "{{ item }}"
+      loop: "{{ _telemetry_sources }}"
+      when:
+        - _platform_spire_parent_ufw_stat.stat.exists
+        - platform_spire_parent_telemetry_enabled | bool
+        - _telemetry_sources | length > 0
+
+    - name: "B1f. Deny SPIRE Parent telemetry from all other sources"
+      vars:
+        _telemetry_sources: >-
+          {{
+            (platform_spire_parent_telemetry_source_cidrs | from_json)
+            if platform_spire_parent_telemetry_source_cidrs is string
+            else platform_spire_parent_telemetry_source_cidrs
+          }}
+      community.general.ufw:
+        rule: deny
+        port: "{{ platform_spire_parent_telemetry_port }}"
+        proto: tcp
+        src: "0.0.0.0/0"
+      when:
+        - _platform_spire_parent_ufw_stat.stat.exists
+        - platform_spire_parent_telemetry_enabled | bool
+        - _telemetry_sources | length > 0
+
   rescue:
     - name: "Block B1: System & Service Configuration failed"
       ansible.builtin.fail:

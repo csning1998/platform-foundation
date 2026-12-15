@@ -55,3 +55,16 @@ variable "service_config" {
     })), {})
   }))
 }
+
+variable "observability_config" {
+  description = "Observability scraper segments allowed to reach SPIRE Parent Prometheus telemetry (ADR-172). An empty list keeps telemetry disabled."
+  type = object({
+    scraper_cidrs = optional(list(string), [])
+  })
+  default = {}
+
+  validation {
+    condition     = alltrue([for cidr in var.observability_config.scraper_cidrs : can(cidrnetmask(cidr))])
+    error_message = "observability_config.scraper_cidrs MUST contain IPv4 CIDR blocks."
+  }
+}

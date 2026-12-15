@@ -63,3 +63,14 @@ plugins {
     }
   }
 }
+{% set _telemetry_sources = (platform_spire_parent_telemetry_source_cidrs | from_json)
+    if platform_spire_parent_telemetry_source_cidrs is string else platform_spire_parent_telemetry_source_cidrs %}
+{% if (platform_spire_parent_telemetry_enabled | bool) and (_telemetry_sources | length > 0) %}
+
+telemetry {
+  Prometheus {
+    host = "{{ platform_spire_parent_telemetry_host }}"
+    port = {{ platform_spire_parent_telemetry_port }}
+  }
+}
+{% endif %}

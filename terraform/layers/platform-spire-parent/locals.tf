@@ -64,18 +64,19 @@ locals {
   ansible_extra_config = {
     ansible_user = module.terraform_layer_context.guest_vm_credentials.username
 
-    spire_vault_upstream_addr                  = local.registry_bastion.vault.endpoint
-    spire_vault_upstream_pki_mount_path        = local.bastion_pki_spire.mount_path
-    spire_vault_upstream_approle_mount_path    = local.registry_bastion.vault.approle_auth_mount
-    spire_vault_upstream_role_name             = vault_approle_auth_backend_role.spire_parent_upstream_authority.role_name
-    spire_vault_upstream_role_id               = vault_approle_auth_backend_role.spire_parent_upstream_authority.role_id
-    spire_vault_upstream_ca_cert_b64           = base64encode(local.registry_bastion.vault.listener_ca_cert_pem)
-    spire_oidc_pki_mount_path                  = vault_pki_secret_backend_role.oidc_discovery.backend
-    spire_oidc_pki_role_name                   = vault_pki_secret_backend_role.oidc_discovery.name
-    spire_oidc_common_name                     = module.terraform_layer_context.cluster_fqdn
-    spire_oidc_ip_sans                         = join(",", module.terraform_layer_context.cluster_network.node_ips)
-    spire_oidc_ca_chain_b64                    = base64encode(local.oidc_ca_chain_pem)
-    spire_parent_trust_domain_reinitialization = var.spire_trust_domain_reinitialization
+    spire_vault_upstream_addr                    = local.registry_bastion.vault.endpoint
+    spire_vault_upstream_pki_mount_path          = local.bastion_pki_spire.mount_path
+    spire_vault_upstream_approle_mount_path      = local.registry_bastion.vault.approle_auth_mount
+    spire_vault_upstream_role_name               = vault_approle_auth_backend_role.spire_parent_upstream_authority.role_name
+    spire_vault_upstream_role_id                 = vault_approle_auth_backend_role.spire_parent_upstream_authority.role_id
+    spire_vault_upstream_ca_cert_b64             = base64encode(local.registry_bastion.vault.listener_ca_cert_pem)
+    spire_oidc_pki_mount_path                    = vault_pki_secret_backend_role.oidc_discovery.backend
+    spire_oidc_pki_role_name                     = vault_pki_secret_backend_role.oidc_discovery.name
+    spire_oidc_common_name                       = module.terraform_layer_context.cluster_fqdn
+    spire_oidc_ip_sans                           = join(",", module.terraform_layer_context.cluster_network.node_ips)
+    spire_oidc_ca_chain_b64                      = base64encode(local.oidc_ca_chain_pem)
+    spire_parent_trust_domain_reinitialization   = var.spire_trust_domain_reinitialization
+    platform_spire_parent_telemetry_source_cidrs = jsonencode(var.observability_config.scraper_cidrs)
   }
 }
 
