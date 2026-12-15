@@ -143,6 +143,9 @@ func validateServiceTemplate(tpl ServiceTemplate, tplPath string) error {
 		if len(tpl.Versions) > 0 || tpl.ServiceVersion != "" {
 			return fmt.Errorf("%w: %s cannot set both distro_versions and versions/service_version", ErrInvalidImageSpec, tplPath)
 		}
+		if len(tpl.Distros) > 0 {
+			return fmt.Errorf("%w: %s cannot set both distro_versions and distros", ErrInvalidImageSpec, tplPath)
+		}
 		for distroKey, vers := range tpl.DistroVersions {
 			if len(vers) == 0 {
 				return fmt.Errorf("%w: %s distro_versions[%q] must be non-empty", ErrInvalidImageSpec, tplPath, distroKey)
@@ -232,6 +235,31 @@ func synthesizeServiceSpec(distroID string, distro packerfactory.ImageSpec, tpl 
 	}
 }
 
+func validateDistroVersionKeys(templates []ServiceTemplate, distroIDs []string, specs map[string]packerfactory.ImageSpec) error {
+	known := make(map[string]struct{}, len(distroIDs)*2)
+	for _, dID := range distroIDs {
+		distro := specs[dID]
+		known[distro.Name] = struct{}{}
+		known[distro.OS.Distro] = struct{}{}
+	}
+	for _, tpl := range templates {
+		if len(tpl.DistroVersions) == 0 {
+			continue
+		}
+		keys := make([]string, 0, len(tpl.DistroVersions))
+		for distroKey := range tpl.DistroVersions {
+			keys = append(keys, distroKey)
+		}
+		sort.Strings(keys)
+		for _, distroKey := range keys {
+			if _, ok := known[distroKey]; !ok {
+				return fmt.Errorf("%w: service %s/%s distro_versions key %q matches no loaded distro", ErrInvalidImageSpec, tpl.Env, tpl.Service, distroKey)
+			}
+		}
+	}
+	return nil
+}
+
 func loadCatalog(projectRoot string) (synthesizedCatalog, error) {
 	fsys := resolveSpecsFS(projectRoot)
 	distroIDs, specs, err := loadDistroCatalog(fsys)
@@ -240,6 +268,9 @@ func loadCatalog(projectRoot string) (synthesizedCatalog, error) {
 	}
 	templates, err := loadServiceTemplates(fsys)
 	if err != nil {
+		return synthesizedCatalog{}, err
+	}
+	if err := validateDistroVersionKeys(templates, distroIDs, specs); err != nil {
 		return synthesizedCatalog{}, err
 	}
 
