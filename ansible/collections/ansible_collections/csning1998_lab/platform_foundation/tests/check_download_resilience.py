@@ -61,7 +61,14 @@ def find_violations(roles_dir: Path) -> list[str]:
     """Scan base_* and foundation_* role task files for get_url violations."""
     violations: list[str] = []
     for pattern in ROLE_PATTERNS:
-        for task_file in sorted(roles_dir.glob(f"{pattern}/tasks/*.yaml")):
+        task_files = sorted(
+            {
+                p
+                for ext in ("yaml", "yml")
+                for p in roles_dir.glob(f"{pattern}/tasks/**/*.{ext}")
+            }
+        )
+        for task_file in task_files:
             rel_path = str(task_file.relative_to(roles_dir))
             with task_file.open(encoding="utf-8") as handle:
                 walk_tasks(yaml.safe_load(handle), rel_path, violations)
