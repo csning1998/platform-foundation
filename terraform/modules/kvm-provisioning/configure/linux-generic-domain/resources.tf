@@ -118,14 +118,19 @@ resource "libvirt_volume" "base_image" {
   }
 }
 
+resource "terraform_data" "node_base_image" {
+  for_each = var.guest_config.all_nodes_map
+  input    = abspath(each.value.base_image_path)
+}
+
 # The backing_store overlay mechanism is qcow2-only. A raw target volume is declared
 # empty here at the target capacity. An Ansible role converts base_image content into
 # the raw volume path (qemu-img convert) before first boot.
 resource "libvirt_volume" "os_disk" {
   depends_on = [libvirt_volume.base_image]
 
-  for_each = var.guest_config.all_nodes_map
-  name     = "${each.key}-os.${var.os_disk_format}"
+  for_each = local.os_disk_map
+  name     = "${each.value.node_name}-${substr(sha256(each.value.base_image_key), 0, 8)}-os.${var.os_disk_format}"
   pool     = values(var.libvirt_infrastructure)[0].storage_pool_name
   capacity = each.value.os_disk_capacity_gib * 1024 * 1024 * 1024
 
@@ -136,7 +141,7 @@ resource "libvirt_volume" "os_disk" {
   }
 
   backing_store = var.os_disk_format == "qcow2" ? {
-    path = libvirt_volume.base_image[basename(abspath(each.value.base_image_path))].path
+    path = libvirt_volume.base_image[each.value.base_image_key].path
     format = {
       type = "qcow2"
     }
@@ -257,7 +262,7 @@ resource "libvirt_domain" "nodes" {
         source = {
           volume = {
             pool   = values(var.libvirt_infrastructure)[0].storage_pool_name
-            volume = libvirt_volume.os_disk[each.key].name
+            volume = libvirt_volume.os_disk[local.node_os_disk_key[each.key]].name
           }
         }
         driver = {
@@ -393,6 +398,7 @@ resource "libvirt_domain" "nodes" {
 
   # 4. Lifecycle Management: Ignore Changes for Devices
   lifecycle {
+    replace_triggered_by = [terraform_data.node_base_image[each.key]]
     ignore_changes = [
       devices,
     ]

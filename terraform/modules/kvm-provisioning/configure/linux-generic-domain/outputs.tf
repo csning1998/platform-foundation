@@ -26,7 +26,7 @@ output "guest_status_trigger" {
 
 output "os_disk_paths" {
   description = "Host filesystem path per node's OS disk volume. For os_disk_format = raw, an Ansible role targets these paths with qemu-img convert before start_domains flips to true."
-  value       = { for key, vol in libvirt_volume.os_disk : key => vol.path }
+  value       = { for node_name, _ in var.guest_config.all_nodes_map : node_name => libvirt_volume.os_disk[local.node_os_disk_key[node_name]].path }
 }
 
 output "guest_host_public_keys" {
