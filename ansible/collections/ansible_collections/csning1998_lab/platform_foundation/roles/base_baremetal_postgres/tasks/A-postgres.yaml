@@ -13,10 +13,11 @@
         url: "{{ _base_baremetal_postgres_repo_data.gpg_url }}"
         dest: "{{ _base_baremetal_postgres_repo_data.gpg_store_path }}"
         mode: "0644"
+        timeout: 60
       register: base_baremetal_postgres_gpg_key_result
       until: base_baremetal_postgres_gpg_key_result is succeeded
       retries: 5
-      delay: 2
+      delay: 5
 
     - name: "Step 3. Create the Postgres repository configuration file"
       ansible.builtin.apt_repository:
