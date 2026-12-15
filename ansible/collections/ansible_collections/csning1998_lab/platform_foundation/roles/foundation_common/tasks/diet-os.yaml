@@ -12,12 +12,10 @@
   loop:
     # Snapd only MicroK8s will unmask/enable this explicitly
     - snapd.service
-    - snapd.socket
     - snapd.seeded.service
 
     # Storage is not needed for KVM qcow2 since Multipath is for SAN/FibreChannel
     - multipathd.service
-    - multipathd.socket
 
     # Automatic updates restart systemd-networkd, which drops routing rules absent from its .network files.
     # unattended-upgrades.service only finishes an interrupted upgrade at shutdown.
@@ -39,31 +37,32 @@
     item ~ '.service' in ansible_facts.services or
     item | regex_replace('\.service$', '') in ansible_facts.services
 
-# The timers resolve from the unit files because service_facts lists service units alone.
-- name: "Gather timer unit files"
+# Sockets and timers resolve from the unit files because service_facts lists service units alone.
+- name: "Gather socket and timer unit files"
   ansible.builtin.stat:
     path: "/usr/lib/systemd/system/{{ item }}"
   loop:
+    - snapd.socket
+    - multipathd.socket
     - apt-daily.timer
     - apt-daily-upgrade.timer
     - ua-timer.timer
     - motd-news.timer
-  register: _foundation_common_timer_units
+  register: _foundation_common_aux_units
 
-- name: "Minimal: Stop and Mask unnecessary timers"
+- name: "Minimal: Stop and Mask unnecessary sockets and timers"
   become: true
   ansible.builtin.systemd:
     name: "{{ item.item }}"
     state: stopped
     enabled: false
     masked: true
-  loop: "{{ _foundation_common_timer_units.results }}"
+  loop: "{{ _foundation_common_aux_units.results }}"
   loop_control:
     label: "{{ item.item }}"
   when: item.stat.exists
 
-# dbus-activated packagekit is installed by the gitlab-ce package during dpkg configuration,
-# which makes that masked unit activation fail with UnitMasked
+# D-Bus activation invokes packagekit.service during apt/dpkg hooks; masking it causes UnitMasked failures.
 - name: "Minimal: Stop and disable packagekit without masking"
   become: true
   ansible.builtin.systemd:
