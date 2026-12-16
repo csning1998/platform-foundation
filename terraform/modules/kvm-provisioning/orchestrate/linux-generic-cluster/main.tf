@@ -23,7 +23,10 @@ resource "local_file" "known_hosts" {
 }
 
 resource "terraform_data" "guest_image_trigger" {
-  input = { for k, v in local.flat_node_map : k => abspath(v.base_image_path) }
+  input = {
+    for k, v in local.flat_node_map :
+    k => "${basename(dirname(v.base_image_path))}-${basename(v.base_image_path)}"
+  }
 }
 
 # Provisioning execution MUST block until guests complete SSH handshakes
@@ -44,7 +47,10 @@ module "ansible_runner" {
   depends_on = [sshclient_reachability.guest_ready]
   status_trigger = {
     (var.cluster_identity.cluster_name) = local_file.known_hosts.id
-    base_images                         = sha256(jsonencode({ for k, v in local.flat_node_map : k => abspath(v.base_image_path) }))
+    base_images = sha256(jsonencode({
+      for k, v in local.flat_node_map :
+      k => "${basename(dirname(v.base_image_path))}-${basename(v.base_image_path)}"
+    }))
   }
 
   inventory_data = local.ansible_inventory_data

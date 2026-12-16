@@ -120,7 +120,7 @@ resource "libvirt_volume" "base_image" {
 
 resource "terraform_data" "node_base_image" {
   for_each = var.guest_config.all_nodes_map
-  input    = abspath(each.value.base_image_path)
+  input    = local.node_base_image_key[each.key]
 }
 
 # The backing_store overlay mechanism is qcow2-only. A raw target volume is declared
