@@ -51,6 +51,71 @@
         path: /usr/sbin/ufw
       register: _platform_spire_parent_ufw_stat
 
+    - name: "B1d-ii. Read existing UFW rules for SPIRE Parent telemetry port"
+      ansible.builtin.command:
+        cmd: ufw show added
+      register: _platform_spire_parent_ufw_status
+      changed_when: false
+      when:
+        - _platform_spire_parent_ufw_stat.stat.exists
+
+    - name: "B1d-iii. Remove stale SPIRE Parent telemetry allow rules"
+      vars:
+        _telemetry_sources: >-
+          {{
+            (platform_spire_parent_telemetry_source_cidrs | from_json)
+            if platform_spire_parent_telemetry_source_cidrs is string
+            else platform_spire_parent_telemetry_source_cidrs
+          }}
+        _desired_sources: >-
+          {{
+            _telemetry_sources if (platform_spire_parent_telemetry_enabled | bool) else []
+          }}
+        _existing_allow_sources: >-
+          {{
+            (_platform_spire_parent_ufw_status.stdout | default(''))
+            | regex_findall(
+              '^ufw allow from ([^ ]+) to any port ' ~ (platform_spire_parent_telemetry_port | string) ~ ' proto tcp$',
+              multiline=True
+            )
+          }}
+      community.general.ufw:
+        rule: allow
+        port: "{{ platform_spire_parent_telemetry_port }}"
+        proto: tcp
+        src: "{{ item }}"
+        delete: true
+      loop: "{{ _existing_allow_sources | difference(_desired_sources) }}"
+      when:
+        - _platform_spire_parent_ufw_stat.stat.exists
+
+    - name: "B1d-iv. Remove catch-all telemetry deny rule before appending new scraper CIDRs"
+      vars:
+        _telemetry_sources: >-
+          {{
+            (platform_spire_parent_telemetry_source_cidrs | from_json)
+            if platform_spire_parent_telemetry_source_cidrs is string
+            else platform_spire_parent_telemetry_source_cidrs
+          }}
+        _existing_allow_sources: >-
+          {{
+            (_platform_spire_parent_ufw_status.stdout | default(''))
+            | regex_findall(
+              '^ufw allow from ([^ ]+) to any port ' ~ (platform_spire_parent_telemetry_port | string) ~ ' proto tcp$',
+              multiline=True
+            )
+          }}
+      community.general.ufw:
+        rule: deny
+        port: "{{ platform_spire_parent_telemetry_port }}"
+        proto: tcp
+        src: "0.0.0.0/0"
+        delete: true
+      when:
+        - _platform_spire_parent_ufw_stat.stat.exists
+        - platform_spire_parent_telemetry_enabled | bool
+        - (_telemetry_sources | difference(_existing_allow_sources)) | length > 0
+
     - name: "B1e. Allow SPIRE Parent telemetry from observability scraper CIDRs"
       vars:
         _telemetry_sources: >-

@@ -124,3 +124,117 @@
       ansible.builtin.assert:
         that:
           - "'telemetry {' not in _rendered_spire_disabled"
+
+    - name: "Case 5. Load platform_spire_parent B-configure.yaml task contract"
+      vars:
+        _b_configure_path: "{{ _collection_root }}/roles/platform_spire_parent/tasks/B-configure.yaml"
+      ansible.builtin.set_fact:
+        _spire_b_configure: "{{ lookup('ansible.builtin.file', _b_configure_path) | from_yaml }}"
+
+    - name: "Case 5. Assert telemetry UFW reconciles active or inactive rules without stale CIDRs"
+      vars:
+        _b1_tasks: "{{ _spire_b_configure[0].block }}"
+        _ufw_configs: >-
+          {%- set out = [] -%}
+          {%- for t in _b1_tasks -%}
+            {%- if 'community.general.ufw' in t -%}
+              {%- set _ = out.append(t['community.general.ufw']) -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {{ out }}
+        _ufw_prune_allow: >-
+          {{
+            _ufw_configs
+            | selectattr('rule', 'equalto', 'allow')
+            | selectattr('delete', 'defined')
+            | selectattr('delete', 'equalto', true)
+            | list
+          }}
+        _ufw_prune_deny: >-
+          {{
+            _ufw_configs
+            | selectattr('rule', 'equalto', 'deny')
+            | selectattr('delete', 'defined')
+            | selectattr('delete', 'equalto', true)
+            | list
+          }}
+        _ufw_allow_tasks: >-
+          {{
+            _ufw_configs
+            | selectattr('rule', 'equalto', 'allow')
+            | rejectattr('delete', 'defined')
+            | list
+          }}
+        _ufw_deny_tasks: >-
+          {{
+            _ufw_configs
+            | selectattr('rule', 'equalto', 'deny')
+            | rejectattr('delete', 'defined')
+            | list
+          }}
+      ansible.builtin.assert:
+        that:
+          - "'ufw show added' in (_b1_tasks | to_json)"
+          - _ufw_prune_allow | length == 1
+          - _ufw_prune_deny | length == 1
+          - _ufw_allow_tasks | length == 1
+          - _ufw_deny_tasks | length == 1
+
+    - name: "Case 6. Evaluate B1d-iii and B1d-iv vars through real ansible-playbook"
+      block:
+        - name: "Case 6. Create temporary directory for synthetic playbook evaluation"
+          ansible.builtin.tempfile:
+            state: directory
+            prefix: "test-phase-5d-ufw."
+          register: _case6_dir
+
+        - name: "Case 6. Write synthetic playbook embedding B1d-iii and B1d-iv vars"
+          vars:
+            _b1_tasks: "{{ _spire_b_configure[0].block }}"
+            _b1d_iii: "{{ _b1_tasks | selectattr('name', 'search', '^B1d-iii\\.') | first }}"
+            _b1d_iv: "{{ _b1_tasks | selectattr('name', 'search', '^B1d-iv\\.') | first }}"
+            _synthetic_play:
+              - name: "Evaluate B1d-iii and B1d-iv UFW allow source parsing"
+                hosts: localhost
+                connection: local
+                gather_facts: false
+                vars:
+                  platform_spire_parent_telemetry_enabled: true
+                  platform_spire_parent_telemetry_port: 9988
+                  platform_spire_parent_telemetry_source_cidrs: '["10.64.155.0/24"]'
+                  _platform_spire_parent_ufw_status:
+                    stdout: |
+                      Added user rules (see 'ufw status' for running firewall):
+                      ufw allow from 10.64.155.0/24 to any port 9988 proto tcp
+                      ufw allow from 10.64.156.0/24 to any port 9988 proto tcp
+                      ufw deny 9988/tcp
+                tasks:
+                  - name: "Assert B1d-iii extracts existing CIDRs and stale diff"
+                    vars: "{{ _b1d_iii.vars }}"
+                    ansible.builtin.assert:
+                      that:
+                        - "_existing_allow_sources == ['10.64.155.0/24', '10.64.156.0/24']"
+                        - "(_existing_allow_sources | difference(_desired_sources)) == ['10.64.156.0/24']"
+                  - name: "Assert B1d-iv extracts existing CIDRs"
+                    vars: "{{ _b1d_iv.vars }}"
+                    ansible.builtin.assert:
+                      that:
+                        - "_existing_allow_sources == ['10.64.155.0/24', '10.64.156.0/24']"
+          ansible.builtin.copy:
+            dest: "{{ _case6_dir.path }}/eval.yaml"
+            mode: "0600"
+            content: "{{ _synthetic_play | to_nice_yaml }}"
+
+        - name: "Case 6. Execute synthetic playbook via ansible-playbook"
+          ansible.builtin.command:
+            argv:
+              - ansible-playbook
+              - "{{ _case6_dir.path }}/eval.yaml"
+          changed_when: false
+
+      always:
+        - name: "Case 6. Remove temporary directory"
+          ansible.builtin.file:
+            path: "{{ _case6_dir.path }}"
+            state: absent
+          when: _case6_dir.path is defined
