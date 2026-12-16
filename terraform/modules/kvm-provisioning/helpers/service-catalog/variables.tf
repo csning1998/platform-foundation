@@ -334,16 +334,33 @@ variable "service_catalog" {
     error_message = "Ingress target 'node' requires node_index within 0..(end_ip - start_ip)."
   }
 
-  # Validate No Duplicate Subdomains Across Component Ingresses
+  # Validate No Duplicate Hostnames Across Components of a Service (including implicit frontend default)
   validation {
-    condition = alltrue(flatten([
-      for k, s in var.service_catalog : [
-        for c_k, c in s.components : (
-          length(flatten([for i_k, i_v in coalesce(c.ingress, {}) : i_v.subdomains])) ==
-          length(distinct(flatten([for i_k, i_v in coalesce(c.ingress, {}) : i_v.subdomains])))
-        )
-      ]
-    ]))
-    error_message = "Duplicate subdomain detected across ingress entries of the same component."
+    condition = alltrue([
+      for k, s in var.service_catalog : (
+        length(concat(
+          flatten([
+            for c_k, c in s.components : [
+              for i_k, i_v in coalesce(c.ingress, {}) : i_v.subdomains
+            ]
+          ]),
+          contains(keys(s.components), "frontend") && !contains(
+            flatten([for i_k, i_v in coalesce(s.components["frontend"].ingress, {}) : i_v.subdomains]),
+            k
+          ) ? [k] : []
+          )) == length(distinct(concat(
+            flatten([
+              for c_k, c in s.components : [
+                for i_k, i_v in coalesce(c.ingress, {}) : i_v.subdomains
+              ]
+            ]),
+            contains(keys(s.components), "frontend") && !contains(
+              flatten([for i_k, i_v in coalesce(s.components["frontend"].ingress, {}) : i_v.subdomains]),
+              k
+            ) ? [k] : []
+        )))
+      )
+    ])
+    error_message = "Duplicate ingress hostname detected across components of the same service (including the implicit frontend default hostname)."
   }
 }

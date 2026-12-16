@@ -548,3 +548,80 @@ run "rejects_pod_network_cidr_exceeding_32_bits_with_subnet_bits" {
     var.network_baseline,
   ]
 }
+
+run "rejects_duplicate_subdomain_across_components_of_same_service" {
+  command = plan
+
+  variables {
+    service_catalog = {
+      "svc-shared" = {
+        owner        = "example-team"
+        project_code = "example-owner"
+        stage        = "production"
+        components = {
+          "frontend" = {
+            provider       = "kvm"
+            runtime        = "baremetal"
+            cidr_index     = 139
+            os_disk_format = "qcow2"
+            ip_range       = { start_ip = 200, end_ip = 200 }
+            ingress = {
+              "a" = { subdomains = ["api"], target = "vip" }
+            }
+          }
+          "backend" = {
+            provider       = "kvm"
+            runtime        = "baremetal"
+            cidr_index     = 140
+            os_disk_format = "qcow2"
+            ip_range       = { start_ip = 200, end_ip = 200 }
+            ingress = {
+              "b" = { subdomains = ["api"], target = "vip" }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  expect_failures = [
+    var.service_catalog,
+  ]
+}
+
+run "rejects_non_frontend_subdomain_colliding_with_frontend_default_hostname" {
+  command = plan
+
+  variables {
+    service_catalog = {
+      "svc-default-clash" = {
+        owner        = "example-team"
+        project_code = "example-owner"
+        stage        = "production"
+        components = {
+          "frontend" = {
+            provider       = "kvm"
+            runtime        = "baremetal"
+            cidr_index     = 141
+            os_disk_format = "qcow2"
+            ip_range       = { start_ip = 200, end_ip = 200 }
+          }
+          "backend" = {
+            provider       = "kvm"
+            runtime        = "baremetal"
+            cidr_index     = 142
+            os_disk_format = "qcow2"
+            ip_range       = { start_ip = 200, end_ip = 200 }
+            ingress = {
+              "b" = { subdomains = ["svc-default-clash"], target = "vip" }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  expect_failures = [
+    var.service_catalog,
+  ]
+}
