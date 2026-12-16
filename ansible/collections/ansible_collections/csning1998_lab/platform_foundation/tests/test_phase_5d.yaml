@@ -1,0 +1,240 @@
+---
+- name: "Test Phase 5D template and contract invariants"
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    _collection_root: "{{ playbook_dir | dirname }}"
+  tasks:
+    - name: "Register synthetic master host for kubeadm template test"
+      ansible.builtin.add_host:
+        name: "example-master-00"
+        groups:
+          - master
+
+    - name: "Case 1. Render platform_kubeadm kubeadm-config.yaml.j2"
+      vars:
+        platform_kubeadm_cri_socket: "unix:///var/run/containerd/containerd.sock"
+        platform_kubeadm_cgroup_driver: "systemd"
+        platform_kubeadm_advertise_ip: "10.64.10.200"
+        platform_kubeadm_version: "v1.32.0"
+        kubeadm_registry_vip: "10.64.143.250"
+        platform_kubeadm_ha_vip: "10.64.10.250"
+        platform_kubeadm_extra_sans: ["kubernetes"]
+        platform_kubeadm_master_ips: ["10.64.10.200"]
+        platform_kubeadm_pod_subnet: "10.244.0.0/16"
+        _kubeadm_tpl: "{{ _collection_root }}/roles/platform_kubeadm/templates/kubeadm-config.yaml.j2"
+      ansible.builtin.set_fact:
+        _rendered_kubeadm: "{{ lookup('ansible.builtin.template', _kubeadm_tpl) }}"
+
+    - name: "Case 1. Assert Ruling P uses kubernetes-registry-proxy"
+      ansible.builtin.assert:
+        that:
+          - "'10.64.143.250/kubernetes-registry-proxy' in _rendered_kubeadm"
+          - "'10.64.143.250/kubernetes-registry-proxy/coredns' in _rendered_kubeadm"
+          - "'k8s-proxy' not in _rendered_kubeadm"
+
+    - name: "Case 2. Render platform_kubeadm haproxy.cfg.j2 with parameterized frontends"
+      vars:
+        platform_kubeadm_haproxy_maxconn: 4096
+        platform_kubeadm_haproxy_timeout_connect: 5000
+        platform_kubeadm_haproxy_timeout_client: 50000
+        platform_kubeadm_haproxy_timeout_server: 50000
+        platform_kubeadm_ha_vip: "10.64.10.250"
+        platform_kubeadm_haproxy_frontends:
+          - name: "example_http"
+            bind_port: 80
+            backend_port: 30080
+          - name: "example_https"
+            bind_port: 443
+            backend_port: 30443
+        _haproxy_tpl: "{{ _collection_root }}/roles/platform_kubeadm/templates/haproxy.cfg.j2"
+      ansible.builtin.set_fact:
+        _rendered_kubeadm_haproxy: "{{ lookup('ansible.builtin.template', _haproxy_tpl) }}"
+
+    - name: "Case 2. Assert parameterized frontends rendered without hardcoded gitlab blocks"
+      ansible.builtin.assert:
+        that:
+          - "'frontend example_http' in _rendered_kubeadm_haproxy"
+          - "'bind 10.64.10.250:80' in _rendered_kubeadm_haproxy"
+          - "'frontend example_https' in _rendered_kubeadm_haproxy"
+          - "'bind 10.64.10.250:443' in _rendered_kubeadm_haproxy"
+          - "'gitlab_http' not in _rendered_kubeadm_haproxy"
+          - "'gitlab_https' not in _rendered_kubeadm_haproxy"
+
+    - name: "Case 3. Render platform_spire_parent server.conf.j2 with telemetry scraper CIDRs"
+      vars:
+        spire_parent_node_ip: "10.64.125.200"
+        spire_server_port: 8081
+        spire_trust_domain: "production.example.invalid"
+        spire_oidc_discovery_port: 8443
+        utils_common_defaults_spire_dir_data: "/var/lib/spire"
+        platform_spire_parent_log_level: "INFO"
+        platform_spire_parent_ca_ttl: "8760h"
+        platform_spire_parent_default_svid_ttl: "1h"
+        platform_spire_parent_k8s_psat_clusters: []
+        platform_spire_parent_k8s_psat_dir: "/etc/spire/k8s-psat"
+        spire_vault_upstream_addr: "https://vault.example.invalid:8200"
+        spire_vault_upstream_pki_mount_path: "pki-intermediate-spire"
+        platform_spire_parent_upstream_ca_cert_path: "/etc/spire/upstream-ca.pem"
+        platform_spire_parent_upstream_approle_auth_mount_point: "approle"
+        spire_vault_upstream_role_id: "example-role-id"
+        platform_spire_parent_telemetry_enabled: true
+        platform_spire_parent_telemetry_host: "10.64.125.200"
+        platform_spire_parent_telemetry_port: 9988
+        platform_spire_parent_telemetry_source_cidrs: '["10.64.155.0/24"]'
+        _spire_tpl: "{{ _collection_root }}/roles/platform_spire_parent/templates/server.conf.j2"
+      ansible.builtin.set_fact:
+        _rendered_spire_enabled: "{{ lookup('ansible.builtin.template', _spire_tpl) }}"
+
+    - name: "Case 3. Assert SPIRE Parent telemetry block is rendered when scraper CIDRs provided"
+      ansible.builtin.assert:
+        that:
+          - "'telemetry {' in _rendered_spire_enabled"
+          - "'Prometheus {' in _rendered_spire_enabled"
+          - '''host = "10.64.125.200"'' in _rendered_spire_enabled'
+          - "'port = 9988' in _rendered_spire_enabled"
+
+    - name: "Case 4. Render platform_spire_parent server.conf.j2 without scraper CIDRs"
+      vars:
+        spire_parent_node_ip: "10.64.125.200"
+        spire_server_port: 8081
+        spire_trust_domain: "production.example.invalid"
+        spire_oidc_discovery_port: 8443
+        utils_common_defaults_spire_dir_data: "/var/lib/spire"
+        platform_spire_parent_log_level: "INFO"
+        platform_spire_parent_ca_ttl: "8760h"
+        platform_spire_parent_default_svid_ttl: "1h"
+        platform_spire_parent_k8s_psat_clusters: []
+        platform_spire_parent_k8s_psat_dir: "/etc/spire/k8s-psat"
+        spire_vault_upstream_addr: "https://vault.example.invalid:8200"
+        spire_vault_upstream_pki_mount_path: "pki-intermediate-spire"
+        platform_spire_parent_upstream_ca_cert_path: "/etc/spire/upstream-ca.pem"
+        platform_spire_parent_upstream_approle_auth_mount_point: "approle"
+        spire_vault_upstream_role_id: "example-role-id"
+        platform_spire_parent_telemetry_enabled: true
+        platform_spire_parent_telemetry_host: "10.64.125.200"
+        platform_spire_parent_telemetry_port: 9988
+        platform_spire_parent_telemetry_source_cidrs: []
+        _spire_tpl: "{{ _collection_root }}/roles/platform_spire_parent/templates/server.conf.j2"
+      ansible.builtin.set_fact:
+        _rendered_spire_disabled: "{{ lookup('ansible.builtin.template', _spire_tpl) }}"
+
+    - name: "Case 4. Assert SPIRE Parent telemetry block is omitted when scraper CIDRs empty"
+      ansible.builtin.assert:
+        that:
+          - "'telemetry {' not in _rendered_spire_disabled"
+
+    - name: "Case 5. Load platform_spire_parent B-configure.yaml task contract"
+      vars:
+        _b_configure_path: "{{ _collection_root }}/roles/platform_spire_parent/tasks/B-configure.yaml"
+      ansible.builtin.set_fact:
+        _spire_b_configure: "{{ lookup('ansible.builtin.file', _b_configure_path) | from_yaml }}"
+
+    - name: "Case 5. Assert telemetry UFW reconciles active or inactive rules without stale CIDRs"
+      vars:
+        _b1_tasks: "{{ _spire_b_configure[0].block }}"
+        _ufw_configs: >-
+          {%- set out = [] -%}
+          {%- for t in _b1_tasks -%}
+            {%- if 'community.general.ufw' in t -%}
+              {%- set _ = out.append(t['community.general.ufw']) -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {{ out }}
+        _ufw_prune_allow: >-
+          {{
+            _ufw_configs
+            | selectattr('rule', 'equalto', 'allow')
+            | selectattr('delete', 'defined')
+            | selectattr('delete', 'equalto', true)
+            | list
+          }}
+        _ufw_prune_deny: >-
+          {{
+            _ufw_configs
+            | selectattr('rule', 'equalto', 'deny')
+            | selectattr('delete', 'defined')
+            | selectattr('delete', 'equalto', true)
+            | list
+          }}
+        _ufw_allow_tasks: >-
+          {{
+            _ufw_configs
+            | selectattr('rule', 'equalto', 'allow')
+            | rejectattr('delete', 'defined')
+            | list
+          }}
+        _ufw_deny_tasks: >-
+          {{
+            _ufw_configs
+            | selectattr('rule', 'equalto', 'deny')
+            | rejectattr('delete', 'defined')
+            | list
+          }}
+      ansible.builtin.assert:
+        that:
+          - "'ufw show added' in (_b1_tasks | to_json)"
+          - _ufw_prune_allow | length == 1
+          - _ufw_prune_deny | length == 1
+          - _ufw_allow_tasks | length == 1
+          - _ufw_deny_tasks | length == 1
+
+    - name: "Case 6. Evaluate B1d-iii and B1d-iv vars through real ansible-playbook"
+      block:
+        - name: "Case 6. Create temporary directory for synthetic playbook evaluation"
+          ansible.builtin.tempfile:
+            state: directory
+            prefix: "test-phase-5d-ufw."
+          register: _case6_dir
+
+        - name: "Case 6. Write synthetic playbook embedding B1d-iii and B1d-iv vars"
+          vars:
+            _b1_tasks: "{{ _spire_b_configure[0].block }}"
+            _b1d_iii: "{{ _b1_tasks | selectattr('name', 'search', '^B1d-iii\\.') | first }}"
+            _b1d_iv: "{{ _b1_tasks | selectattr('name', 'search', '^B1d-iv\\.') | first }}"
+            _synthetic_play:
+              - name: "Evaluate B1d-iii and B1d-iv UFW allow source parsing"
+                hosts: localhost
+                connection: local
+                gather_facts: false
+                vars:
+                  platform_spire_parent_telemetry_enabled: true
+                  platform_spire_parent_telemetry_port: 9988
+                  platform_spire_parent_telemetry_source_cidrs: '["10.64.155.0/24"]'
+                  _platform_spire_parent_ufw_status:
+                    stdout: |
+                      Added user rules (see 'ufw status' for running firewall):
+                      ufw allow from 10.64.155.0/24 to any port 9988 proto tcp
+                      ufw allow from 10.64.156.0/24 to any port 9988 proto tcp
+                      ufw deny 9988/tcp
+                tasks:
+                  - name: "Assert B1d-iii extracts existing CIDRs and stale diff"
+                    vars: "{{ _b1d_iii.vars }}"
+                    ansible.builtin.assert:
+                      that:
+                        - "_existing_allow_sources == ['10.64.155.0/24', '10.64.156.0/24']"
+                        - "(_existing_allow_sources | difference(_desired_sources)) == ['10.64.156.0/24']"
+                  - name: "Assert B1d-iv extracts existing CIDRs"
+                    vars: "{{ _b1d_iv.vars }}"
+                    ansible.builtin.assert:
+                      that:
+                        - "_existing_allow_sources == ['10.64.155.0/24', '10.64.156.0/24']"
+          ansible.builtin.copy:
+            dest: "{{ _case6_dir.path }}/eval.yaml"
+            mode: "0600"
+            content: "{{ _synthetic_play | to_nice_yaml }}"
+
+        - name: "Case 6. Execute synthetic playbook via ansible-playbook"
+          ansible.builtin.command:
+            argv:
+              - ansible-playbook
+              - "{{ _case6_dir.path }}/eval.yaml"
+          changed_when: false
+
+      always:
+        - name: "Case 6. Remove temporary directory"
+          ansible.builtin.file:
+            path: "{{ _case6_dir.path }}"
+            state: absent
+          when: _case6_dir.path is defined

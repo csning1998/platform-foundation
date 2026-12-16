@@ -22,6 +22,13 @@ resource "local_file" "known_hosts" {
   ])
 }
 
+resource "terraform_data" "guest_image_trigger" {
+  input = {
+    for k, v in local.flat_node_map :
+    k => "${basename(dirname(v.base_image_path))}-${basename(v.base_image_path)}"
+  }
+}
+
 # Provisioning execution MUST block until guests complete SSH handshakes
 # to bridge the convergence interval between domain creation and operating system readiness.
 resource "sshclient_reachability" "guest_ready" {
@@ -29,12 +36,22 @@ resource "sshclient_reachability" "guest_ready" {
 
   config_name = var.cluster_identity.cluster_name
   hosts       = [for k, v in local.flat_node_map : v.ip]
+
+  lifecycle {
+    replace_triggered_by = [terraform_data.guest_image_trigger]
+  }
 }
 
 module "ansible_runner" {
-  source         = "../../configure/ansible-runner"
-  depends_on     = [sshclient_reachability.guest_ready]
-  status_trigger = { (var.cluster_identity.cluster_name) = local_file.known_hosts.id }
+  source     = "../../configure/ansible-runner"
+  depends_on = [sshclient_reachability.guest_ready]
+  status_trigger = {
+    (var.cluster_identity.cluster_name) = local_file.known_hosts.id
+    base_images = sha256(jsonencode({
+      for k, v in local.flat_node_map :
+      k => "${basename(dirname(v.base_image_path))}-${basename(v.base_image_path)}"
+    }))
+  }
 
   inventory_data = local.ansible_inventory_data
   playbook_paths = local.ansible_playbook_paths

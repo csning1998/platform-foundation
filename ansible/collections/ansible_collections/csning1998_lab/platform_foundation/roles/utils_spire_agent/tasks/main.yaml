@@ -297,23 +297,35 @@
       no_log: true
 
     - name: "Step E3. Persist join_token to the operator Vault for audit"
-      ansible.builtin.uri:
-        url: "{{ operator_vault_url }}/v1/secret/data/{{ utils_spire_agent_join_token_vault_path }}"
-        method: POST
-        headers:
-          X-Vault-Token: "{{ utils_vault_operator_login_token }}"
-        ca_path: "{{ operator_vault_ca_cert_path }}"
-        client_cert: "{{ operator_vault_client_cert | default(omit, true) }}"
-        client_key: "{{ operator_vault_client_key | default(omit, true) }}"
-        validate_certs: true
-        body_format: json
-        body:
+      ansible.builtin.include_role:
+        name: csning1998_lab.platform_foundation.utils_vault_api
+      vars:
+        utils_vault_api_endpoint: "{{ operator_vault_url }}"
+        utils_vault_api_ca_cert_path: "{{ operator_vault_ca_cert_path }}"
+        utils_vault_api_client_cert: "{{ operator_vault_client_cert | default('', true) }}"
+        utils_vault_api_client_key: "{{ operator_vault_client_key | default('', true) }}"
+        utils_vault_api_token: "{{ utils_vault_operator_login_token }}"
+        utils_vault_api_method: "POST"
+        utils_vault_api_path: "secret/data/{{ utils_spire_agent_join_token_vault_path }}"
+        utils_vault_api_body:
           data:
             join_token: "{{ utils_spire_agent_join_token }}"
-        status_code: [200, 204]
-      delegate_to: localhost
-      become: false
-      no_log: true
+        utils_vault_api_status_codes: [200, 204]
+
+    - name: "Step E4. Set join_token retention metadata in the operator Vault"
+      ansible.builtin.include_role:
+        name: csning1998_lab.platform_foundation.utils_vault_api
+      vars:
+        utils_vault_api_endpoint: "{{ operator_vault_url }}"
+        utils_vault_api_ca_cert_path: "{{ operator_vault_ca_cert_path }}"
+        utils_vault_api_client_cert: "{{ operator_vault_client_cert | default('', true) }}"
+        utils_vault_api_client_key: "{{ operator_vault_client_key | default('', true) }}"
+        utils_vault_api_token: "{{ utils_vault_operator_login_token }}"
+        utils_vault_api_method: "POST"
+        utils_vault_api_path: "secret/metadata/{{ utils_spire_agent_join_token_vault_path }}"
+        utils_vault_api_body:
+          delete_version_after: "168h"
+        utils_vault_api_status_codes: [200, 204]
 
   rescue:
     - name: "Block E: Provision join_token failed"

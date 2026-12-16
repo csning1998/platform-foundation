@@ -4,14 +4,14 @@
 locals {
   # The secret ID and the token work only from the addresses of the SPIRE Parent nodes on the Bastion network.
   upstream_authority_source_cidrs = [
-    for node in values(var.service_config[var.primary_role].nodes) :
+    for node in values(var.service_config[local.primary_role].nodes) :
     "${split("/", node.extra_networks[local.state.foundation_libvirt_resources.foundation_bastion_network.network_name])[0]}/32"
   ]
 }
 
 # Ansible issues the secret ID through the Vault Proxy and writes the secret ID to the host, outside the state.
 resource "vault_approle_auth_backend_role" "spire_parent_upstream_authority" {
-  backend               = local.registry_bastion.vault.approle_mount_path
+  backend               = local.registry_bastion.vault.approle_auth_mount
   role_name             = "${module.terraform_layer_context.cluster_identity.cluster_name}-upstream-authority"
   token_policies        = [local.bastion_pki_spire.assignable_policy]
   token_ttl             = 60 * 60     # 1 Hour

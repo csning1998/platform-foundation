@@ -23,9 +23,9 @@ resource "kubernetes_namespace_v1" "keycloak" {
 }
 
 # The database claim lives on the Talos user volume of the platform layer and survives a release removal.
-module "local_path_provisioner" {
+module "helm_chart_local_path_provisioner" {
   count      = local.is_runtime_talos ? 1 : 0
-  source     = "../../modules/kubernetes-addons/local-path-provisioner"
+  source     = "../../modules/kubernetes-addons/helm-chart-local-path-provisioner"
   depends_on = [ephemeral.talos_cluster_health.this]
 
   helm_config = {
@@ -39,9 +39,9 @@ module "local_path_provisioner" {
 }
 
 # The PKI role of keycloak-frontend admits the names of the component and IP SANs, hence the certificate also contains the VIP.
-module "keycloak_listener_certificate" {
+module "manifest_certificate" {
   count  = local.is_runtime_talos ? 1 : 0
-  source = "../../modules/kubernetes-addons/platform-certificate"
+  source = "../../modules/kubernetes-addons/manifest-certificate"
 
   certificate_config = {
     name         = local.keycloak_workload.tls_secret_name
@@ -51,7 +51,7 @@ module "keycloak_listener_certificate" {
     ip_addresses = [local.keycloak_cluster_vip]
     usages       = ["digital signature", "server auth"]
   }
-  issuer_ref = module.platform_cluster_issuer[0].cluster_issuer
+  issuer_ref = module.manifest_cluster_issuer[0].cluster_issuer
 }
 
 # The credentials of security-vault-downstream-credentials reach the cluster through the ClusterSecretStore of trust.tf.
@@ -90,7 +90,7 @@ module "manifest_keycloak" {
   count  = local.is_runtime_talos ? 1 : 0
   source = "../../modules/kubernetes-addons/manifest-keycloak"
   depends_on = [
-    module.keycloak_listener_certificate,
+    module.manifest_certificate,
     kubernetes_manifest.keycloak_credentials,
   ]
 
@@ -103,7 +103,7 @@ module "manifest_keycloak" {
   }
   database_config = {
     image              = var.talos_workload_config.postgres_image
-    storage_class_name = module.local_path_provisioner[0].storage_class_name
+    storage_class_name = module.helm_chart_local_path_provisioner[0].storage_class_name
     storage_size       = var.talos_workload_config.database_storage_size
   }
   credential_secret = {

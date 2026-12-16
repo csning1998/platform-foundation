@@ -1,0 +1,267 @@
+---
+- name: "Test utils_vault_api role contract"
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    _example_endpoint: "https://vault.example.invalid:8200"
+    _example_ca_cert: "/etc/example/ca.pem"
+    _example_client_cert: "/etc/example/client.pem"
+    _example_client_key: "/etc/example/client-key.pem"
+    _example_token: "example-operator-token"
+  tasks:
+    - name: "Run utils_vault_api test suite with stub binary"
+      block:
+        - name: "Create temporary directory for stub vault binary"
+          ansible.builtin.tempfile:
+            state: directory
+            prefix: "test-utils-vault-api."
+          register: _test_dir
+
+        - name: "Install fake vault CLI stub"
+          ansible.builtin.copy:
+            dest: "{{ _test_dir.path }}/fake-vault.sh"
+            mode: "0755"
+            content: |
+              #!/bin/sh
+              set -eu
+              capture_file="{{ _test_dir.path }}/capture.txt"
+              stdin_data=""
+              for arg in "$@"; do
+                last_arg="$arg"
+              done
+              if [ "${last_arg:-}" = "-" ]; then
+                stdin_data="$(cat)"
+              fi
+              {
+                printf 'ARGS=%s\n' "$*"
+                printf 'STDIN=%s\n' "$stdin_data"
+                printf 'VAULT_ADDR=%s\n' "${VAULT_ADDR:-}"
+                printf 'VAULT_CACERT=%s\n' "${VAULT_CACERT:-}"
+                printf 'VAULT_CLIENT_CERT=%s\n' "${VAULT_CLIENT_CERT:-}"
+                printf 'VAULT_CLIENT_KEY=%s\n' "${VAULT_CLIENT_KEY:-}"
+                printf 'VAULT_TOKEN=%s\n' "${VAULT_TOKEN:-}"
+                printf 'VAULT_SKIP_VERIFY=%s\n' "${VAULT_SKIP_VERIFY:-}"
+              } > "$capture_file"
+
+              case "$*" in
+                "read -format=json secret/data/example-owner/item")
+                  printf '%s\n' '{"data":{"data":{"k":"v"}}}'
+                  exit 0
+                  ;;
+                "read -format=json secret/data/example-owner/missing")
+                  printf '%s\n' 'No value found at secret/data/example-owner/missing' >&2
+                  exit 2
+                  ;;
+                "write -f -format=json auth/approle/role/example-role/secret-id")
+                  printf '%s\n' '{"data":{"secret_id":"example-secret-id"}}'
+                  exit 0
+                  ;;
+                "write -format=json auth/approle/role/example-role/secret-id/lookup -")
+                  exit 0
+                  ;;
+                "write -format=json auth/approle/role/example-role/secret-id/orphaned -")
+                  printf 'Error writing data: Error making API request.\n\nCode: 400. Errors:\n\n* invalid secret id\n' >&2
+                  exit 2
+                  ;;
+                "read -format=json secret/data/example-owner/forbidden")
+                  printf 'Error reading data: Error making API request.\n\nCode: 403. Errors:\n\n* permission denied\n' >&2
+                  exit 2
+                  ;;
+                *)
+                  printf 'Unexpected args: %s\n' "$*" >&2
+                  exit 1
+                  ;;
+              esac
+
+        - name: "Case 1. Invoke GET 200 with mTLS client certificate"
+          ansible.builtin.include_role:
+            name: csning1998_lab.platform_foundation.utils_vault_api
+          vars:
+            utils_vault_api_binary: "{{ _test_dir.path }}/fake-vault.sh"
+            utils_vault_api_endpoint: "{{ _example_endpoint }}"
+            utils_vault_api_ca_cert_path: "{{ _example_ca_cert }}"
+            utils_vault_api_client_cert: "{{ _example_client_cert }}"
+            utils_vault_api_client_key: "{{ _example_client_key }}"
+            utils_vault_api_token: "{{ _example_token }}"
+            utils_vault_api_method: "GET"
+            utils_vault_api_path: "secret/data/example-owner/item"
+            utils_vault_api_status_codes: [200]
+
+        - name: "Case 1. Assert GET 200 response status and JSON payload"
+          ansible.builtin.assert:
+            that:
+              - utils_vault_api_response.status == 200
+              - utils_vault_api_response.json.data.data.k == 'v'
+
+        - name: "Case 1. Read captured environment for mTLS GET"
+          ansible.builtin.slurp:
+            src: "{{ _test_dir.path }}/capture.txt"
+          register: _capture_case1
+
+        - name: "Case 1. Assert mTLS environment variables and TLS verification"
+          ansible.builtin.assert:
+            that:
+              - "'VAULT_ADDR=' ~ _example_endpoint in (_capture_case1.content | b64decode)"
+              - "'VAULT_CACERT=' ~ _example_ca_cert in (_capture_case1.content | b64decode)"
+              - "'VAULT_CLIENT_CERT=' ~ _example_client_cert in (_capture_case1.content | b64decode)"
+              - "'VAULT_CLIENT_KEY=' ~ _example_client_key in (_capture_case1.content | b64decode)"
+              - "'VAULT_SKIP_VERIFY=false' in (_capture_case1.content | b64decode)"
+
+        - name: "Case 2. Invoke GET 404 when 404 is allowed"
+          ansible.builtin.include_role:
+            name: csning1998_lab.platform_foundation.utils_vault_api
+          vars:
+            utils_vault_api_binary: "{{ _test_dir.path }}/fake-vault.sh"
+            utils_vault_api_endpoint: "{{ _example_endpoint }}"
+            utils_vault_api_ca_cert_path: "{{ _example_ca_cert }}"
+            utils_vault_api_client_cert: "{{ _example_client_cert }}"
+            utils_vault_api_client_key: "{{ _example_client_key }}"
+            utils_vault_api_token: "{{ _example_token }}"
+            utils_vault_api_method: "GET"
+            utils_vault_api_path: "secret/data/example-owner/missing"
+            utils_vault_api_status_codes: [200, 404]
+
+        - name: "Case 2. Assert GET 404 status"
+          ansible.builtin.assert:
+            that:
+              - utils_vault_api_response.status == 404
+
+        - name: "Case 3. Invoke POST with empty body"
+          ansible.builtin.include_role:
+            name: csning1998_lab.platform_foundation.utils_vault_api
+          vars:
+            utils_vault_api_binary: "{{ _test_dir.path }}/fake-vault.sh"
+            utils_vault_api_endpoint: "{{ _example_endpoint }}"
+            utils_vault_api_ca_cert_path: "{{ _example_ca_cert }}"
+            utils_vault_api_client_cert: "{{ _example_client_cert }}"
+            utils_vault_api_client_key: "{{ _example_client_key }}"
+            utils_vault_api_token: "{{ _example_token }}"
+            utils_vault_api_method: "POST"
+            utils_vault_api_path: "auth/approle/role/example-role/secret-id"
+            utils_vault_api_body: {}
+            utils_vault_api_status_codes: [200]
+
+        - name: "Case 3. Read captured invocation for empty POST"
+          ansible.builtin.slurp:
+            src: "{{ _test_dir.path }}/capture.txt"
+          register: _capture_case3
+
+        - name: "Case 3. Assert POST empty body uses -f and parses JSON"
+          ansible.builtin.assert:
+            that:
+              - utils_vault_api_response.status == 200
+              - utils_vault_api_response.json.data.secret_id == 'example-secret-id'
+              - >-
+                'ARGS=write -f -format=json auth/approle/role/example-role/secret-id'
+                in (_capture_case3.content | b64decode)
+
+        - name: "Case 4. Invoke POST JSON body returning 204"
+          ansible.builtin.include_role:
+            name: csning1998_lab.platform_foundation.utils_vault_api
+          vars:
+            utils_vault_api_binary: "{{ _test_dir.path }}/fake-vault.sh"
+            utils_vault_api_endpoint: "{{ _example_endpoint }}"
+            utils_vault_api_ca_cert_path: "{{ _example_ca_cert }}"
+            utils_vault_api_client_cert: "{{ _example_client_cert }}"
+            utils_vault_api_client_key: "{{ _example_client_key }}"
+            utils_vault_api_token: "{{ _example_token }}"
+            utils_vault_api_method: "POST"
+            utils_vault_api_path: "auth/approle/role/example-role/secret-id/lookup"
+            utils_vault_api_body:
+              secret_id: "example-secret-id"
+            utils_vault_api_status_codes: [200, 204, 400]
+
+        - name: "Case 4. Read captured stdin for JSON POST"
+          ansible.builtin.slurp:
+            src: "{{ _test_dir.path }}/capture.txt"
+          register: _capture_case4
+
+        - name: "Case 4. Assert 204 status and JSON stdin delivery"
+          ansible.builtin.assert:
+            that:
+              - utils_vault_api_response.status == 204
+              - "'example-secret-id' in (_capture_case4.content | b64decode)"
+
+        - name: "Case 5. Invoke POST JSON body returning 400"
+          ansible.builtin.include_role:
+            name: csning1998_lab.platform_foundation.utils_vault_api
+          vars:
+            utils_vault_api_binary: "{{ _test_dir.path }}/fake-vault.sh"
+            utils_vault_api_endpoint: "{{ _example_endpoint }}"
+            utils_vault_api_ca_cert_path: "{{ _example_ca_cert }}"
+            utils_vault_api_client_cert: "{{ _example_client_cert }}"
+            utils_vault_api_client_key: "{{ _example_client_key }}"
+            utils_vault_api_token: "{{ _example_token }}"
+            utils_vault_api_method: "POST"
+            utils_vault_api_path: "auth/approle/role/example-role/secret-id/orphaned"
+            utils_vault_api_body:
+              secret_id: "example-orphaned-id"
+            utils_vault_api_status_codes: [200, 204, 400]
+
+        - name: "Case 5. Assert 400 status is parsed"
+          ansible.builtin.assert:
+            that:
+              - utils_vault_api_response.status == 400
+
+        - name: "Case 6. Verify unexpected 403 fails the role"
+          block:
+            - name: "Case 6. Invoke GET 403 with only 200 allowed"
+              ansible.builtin.include_role:
+                name: csning1998_lab.platform_foundation.utils_vault_api
+              vars:
+                utils_vault_api_binary: "{{ _test_dir.path }}/fake-vault.sh"
+                utils_vault_api_endpoint: "{{ _example_endpoint }}"
+                utils_vault_api_ca_cert_path: "{{ _example_ca_cert }}"
+                utils_vault_api_client_cert: "{{ _example_client_cert }}"
+                utils_vault_api_client_key: "{{ _example_client_key }}"
+                utils_vault_api_token: "{{ _example_token }}"
+                utils_vault_api_method: "GET"
+                utils_vault_api_path: "secret/data/example-owner/forbidden"
+                utils_vault_api_status_codes: [200]
+          rescue:
+            - name: "Case 6. Record expected failure on 403"
+              ansible.builtin.set_fact:
+                _case6_failed: true
+
+        - name: "Case 6. Assert unexpected 403 triggered rescue"
+          ansible.builtin.assert:
+            that:
+              - _case6_failed | default(false) | bool
+
+        - name: "Case 7. Invoke non-ambient GET with leaked ambient client cert env"
+          environment:
+            VAULT_CLIENT_CERT: "/etc/example/leaked-client.pem"
+            VAULT_CLIENT_KEY: "/etc/example/leaked-client-key.pem"
+          block:
+            - name: "Case 7. Invoke non-ambient GET with empty client cert and key"
+              ansible.builtin.include_role:
+                name: csning1998_lab.platform_foundation.utils_vault_api
+              vars:
+                utils_vault_api_binary: "{{ _test_dir.path }}/fake-vault.sh"
+                utils_vault_api_endpoint: "{{ _example_endpoint }}"
+                utils_vault_api_ca_cert_path: "{{ _example_ca_cert }}"
+                utils_vault_api_client_cert: ""
+                utils_vault_api_client_key: ""
+                utils_vault_api_token: "{{ _example_token }}"
+                utils_vault_api_method: "GET"
+                utils_vault_api_path: "secret/data/example-owner/item"
+                utils_vault_api_status_codes: [200]
+
+        - name: "Case 7. Read captured environment for non-ambient GET"
+          ansible.builtin.slurp:
+            src: "{{ _test_dir.path }}/capture.txt"
+          register: _capture_case7
+
+        - name: "Case 7. Assert leaked client cert and key are cleared"
+          ansible.builtin.assert:
+            that:
+              - "'VAULT_CLIENT_CERT=\n' in (_capture_case7.content | b64decode)"
+              - "'VAULT_CLIENT_KEY=\n' in (_capture_case7.content | b64decode)"
+
+      always:
+        - name: "Remove temporary stub directory"
+          when: _test_dir.path is defined
+          ansible.builtin.file:
+            path: "{{ _test_dir.path }}"
+            state: absent

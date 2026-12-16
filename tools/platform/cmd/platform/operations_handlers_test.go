@@ -576,3 +576,100 @@ func TestBuildPackerImage_InvalidYAMLSpecPreservesExistingOutput(t *testing.T) {
 		t.Errorf("stale artifact %s was deleted before validating spec: %v", staleFile, statErr)
 	}
 }
+
+func TestReadNetworkCIDRThroughProxy_RequiresProxyEnv(t *testing.T) {
+	t.Setenv("VAULT_ADDR", "")
+	_, err := readNetworkCIDRThroughProxy(context.Background())
+	if !errors.Is(err, errVaultProxyEnvironmentMissing) {
+		t.Fatalf("readNetworkCIDRThroughProxy without VAULT_ADDR = %v, want errVaultProxyEnvironmentMissing", err)
+	}
+}
+
+func TestReadNetworkCIDRThroughProxy_ReadsRegistryNetworkCIDR(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/v1/registry/data/platform/network/allocation" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"data": map[string]any{
+				"data": map[string]any{
+					"network_cidr": "10.64.0.0/16",
+				},
+				"metadata": map[string]any{},
+			},
+		})
+	}))
+	defer srv.Close()
+
+	setTestVaultProxyEnv(t, srv)
+	got, err := readNetworkCIDRThroughProxy(context.Background())
+	if err != nil {
+		t.Fatalf("readNetworkCIDRThroughProxy: %v", err)
+	}
+	if got != "10.64.0.0/16" {
+		t.Errorf("readNetworkCIDRThroughProxy = %q, want 10.64.0.0/16", got)
+	}
+}
+
+func TestReadNetworkCIDRThroughProxy_RejectsMissingOrInvalidCIDR(t *testing.T) {
+	cases := []struct {
+		name string
+		data map[string]any
+	}{
+		{"missing field", map[string]any{}},
+		{"invalid cidr", map[string]any{"network_cidr": "not-a-cidr"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"data": map[string]any{
+						"data":     c.data,
+						"metadata": map[string]any{},
+					},
+				})
+			}))
+			defer srv.Close()
+
+			setTestVaultProxyEnv(t, srv)
+			if _, err := readNetworkCIDRThroughProxy(context.Background()); err == nil {
+				t.Fatalf("readNetworkCIDRThroughProxy(%s) = nil, want error", c.name)
+			}
+		})
+	}
+}
+
+func TestRunHypervisorPlaybook_PassesMSSClampCIDRExtraVar(t *testing.T) {
+	binDir := t.TempDir()
+	argsFile := filepath.Join(binDir, "ansible-args")
+	fakePlaybook := filepath.Join(binDir, "ansible-playbook")
+	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"" + argsFile + "\"\n"
+	if err := os.WriteFile(fakePlaybook, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	a, _ := newOperationsApp(t, "")
+	if err := os.MkdirAll(a.ansibleDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a.readHypervisorMSSClampCIDR = func(context.Context) (string, error) {
+		return "10.64.0.0/16", nil
+	}
+
+	if err := a.runHypervisorPlaybook(context.Background()); err != nil {
+		t.Fatalf("runHypervisorPlaybook: %v", err)
+	}
+
+	raw, err := os.ReadFile(argsFile)
+	if err != nil {
+		t.Fatalf("read recorded args: %v", err)
+	}
+	args := string(raw)
+	if !strings.Contains(args, "hypervisor_baseline_mss_clamp_cidr") || !strings.Contains(args, "10.64.0.0/16") {
+		t.Errorf("ansible-playbook args = %q, want hypervisor_baseline_mss_clamp_cidr and 10.64.0.0/16", args)
+	}
+}

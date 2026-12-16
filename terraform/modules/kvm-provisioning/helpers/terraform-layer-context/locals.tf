@@ -16,7 +16,12 @@ locals {
     for role, cluster_name in var.target_clusters : role => local.segments_map[cluster_name]
   }
 
-  primary_context = local.components_context[var.primary_role]
+  primary_role_candidates = [for role, cfg in var.service_config : role if try(cfg.primary, false)]
+  effective_primary_role = var.primary_role != null ? var.primary_role : (
+    length(local.primary_role_candidates) > 0 ? local.primary_role_candidates[0] : one(keys(var.service_config))
+  )
+
+  primary_context = local.components_context[local.effective_primary_role]
 
   cluster_identity = local.primary_context.identity
   cluster_network  = local.primary_context.network
@@ -35,7 +40,7 @@ locals {
     for k, v in local.network_infrastructure_map_grouped : k => v[0]
   }
 
-  primary_network_config = local.network_infrastructure_map[var.service_config[var.primary_role].network_tier]
+  primary_network_config = local.network_infrastructure_map[var.service_config[local.effective_primary_role].network_tier]
 
   # Full global_topology_network entry per network_tier, exposing ports (frontend and backend)
   # and node_ips for downstream layers that need non-LB topology data such as metrics endpoints.
@@ -51,10 +56,10 @@ locals {
 }
 
 locals {
-  downstream_vault_endpoint = var.downstream_vault_service_vip != null ? "https://${var.downstream_vault_service_vip}:443" : null
+  vault_downstream_url = var.vault_downstream_service_vip != null ? "https://${var.vault_downstream_service_vip}:443" : null
 
   # A cluster without SSH, such as a Talos cluster, lacks a guest username.
-  security_vm_credentials = {
+  guest_vm_credentials = {
     username = lookup(var.guest_usernames, local.cluster_identity.cluster_name, null)
   }
 }
@@ -62,8 +67,29 @@ locals {
 locals {
   storage_pool_name = local.cluster_identity.storage_pool_name
 
+  resolved_image_path = var.image_config == null ? null : coalesce(
+    var.image_config.path_override,
+    format(
+      "%s/services/%s-%s/%s%s.qcow2",
+      var.packer_output_root,
+      var.image_config.distro,
+      var.image_config.version,
+      var.image_config.service,
+      var.image_config.service_version != null ? "-${var.image_config.service_version}" : ""
+    )
+  )
+
+  resolved_service_config = {
+    for role_key, cfg in var.service_config : role_key => {
+      role            = coalesce(cfg.role, role_key)
+      network_tier    = cfg.network_tier
+      base_image_path = coalesce(cfg.base_image_path, local.resolved_image_path)
+      nodes           = cfg.nodes
+    }
+  }
+
   topology_cluster = {
-    components        = var.service_config
+    components        = local.resolved_service_config
     storage_pool_name = local.storage_pool_name
   }
 
@@ -74,16 +100,16 @@ locals {
 
 # Constructs partial Vault Agent identity maps augmented downstream with tenant JWT credentials.
 locals {
-  all_vault_agent_identity_bases = var.security_pki_outputs != null ? {
+  all_vault_agent_identity_bases = var.vault_downstream_pki_outputs != null ? {
     for role, ctx in local.components_context : role => {
-      vault_endpoint = local.downstream_vault_endpoint
-      role_name      = var.security_pki_outputs.downstream_pki_configuration.leaf_roles[var.global_pki_map[ctx.pki_key].key].name
-      ca_cert_b64    = var.security_pki_outputs.bastion_pki_chain_b64.content_b64
-      issuer_ca_b64  = var.security_pki_outputs.downstream_pki_issuer_cert_b64
+      vault_endpoint = local.vault_downstream_url
+      role_name      = var.vault_downstream_pki_outputs.vault_downstream_pki_configuration.leaf_roles[var.global_pki_map[ctx.pki_key].key].name
+      ca_cert_b64    = var.vault_downstream_pki_outputs.vault_bastion_pki_trust_anchors.content_b64
+      issuer_ca_b64  = var.vault_downstream_pki_outputs.vault_downstream_pki_issuer_cert_b64
       common_name    = var.global_pki_map[ctx.pki_key].dns_san[0]
-      pki_mount_path = var.security_pki_outputs.downstream_pki_configuration.path
+      pki_mount_path = var.vault_downstream_pki_outputs.vault_downstream_pki_configuration.path
     }
   } : {}
 
-  vault_agent_identity_base = lookup(local.all_vault_agent_identity_bases, var.primary_role, null)
+  vault_agent_identity_base = lookup(local.all_vault_agent_identity_bases, local.effective_primary_role, null)
 }

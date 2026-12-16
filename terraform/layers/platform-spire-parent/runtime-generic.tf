@@ -9,9 +9,10 @@ module "terraform_layer_context" {
   infrastructure_map       = local.state.foundation_libvirt_resources.foundation_topology.infrastructure
   guest_usernames          = local.state.foundation_libvirt_resources.foundation_ssh.usernames
 
-  target_clusters = local.target_clusters
-  primary_role    = var.primary_role
-  service_config  = var.service_config
+  target_clusters    = local.target_clusters
+  image_config       = var.image_config
+  service_config     = var.service_config
+  packer_output_root = "${path.root}/../../../packer/output"
 }
 
 module "establish_platform_spire_parent_generic_cluster" {
@@ -28,7 +29,7 @@ module "establish_platform_spire_parent_generic_cluster" {
 
   # Guest authentication MUST combine cluster-specific SSH keypairs from foundation resources
   # with shared baseline credentials from Vault storage.
-  credentials_system = merge(module.terraform_layer_context.security_vm_credentials, {
+  credentials_system = merge(module.terraform_layer_context.guest_vm_credentials, {
     ssh_private_key_path = local.state.foundation_libvirt_resources.foundation_ssh.identity_key_paths[module.terraform_layer_context.cluster_identity.cluster_name]
     ssh_public_key_path  = local.state.foundation_libvirt_resources.foundation_ssh.public_key_paths[module.terraform_layer_context.cluster_identity.cluster_name]
   })

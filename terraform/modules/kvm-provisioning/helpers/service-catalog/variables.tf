@@ -7,15 +7,17 @@ variable "domain_suffix" {
 variable "network_baseline" {
   description = "Base network configuration including CIDR, VIP offsets, and MAC prefixes."
   type = object({
-    cidr_block         = string
-    host_vip_offset    = number
-    global_mac_prefix  = string
-    global_mtu         = number
-    global_mss         = number
-    node_exporter_port = number
-    cidr_subnet_bits   = optional(number, 8)
-    cidr_nat_offset    = optional(number, 124)
-    cidr_index_max     = optional(number, 248)
+    cidr_block           = string
+    pod_network_cidr     = optional(string, "10.0.0.0/9")
+    service_network_cidr = optional(string, "10.128.0.0/12")
+    host_vip_offset      = number
+    global_mac_prefix    = string
+    global_mtu           = number
+    global_mss           = number
+    node_exporter_port   = number
+    cidr_subnet_bits     = optional(number, 8)
+    cidr_nat_offset      = optional(number, 124)
+    cidr_index_max       = optional(number, 248)
   })
 
   # Validate CIDR Block Format
@@ -45,6 +47,48 @@ variable "network_baseline" {
       var.network_baseline.cidr_index_max < pow(2, var.network_baseline.cidr_subnet_bits)
     )
     error_message = "cidr_nat_offset must be >= 1; cidr_index_max must be greater than cidr_nat_offset, no greater than 2 * cidr_nat_offset so the paired NAT range does not overlap the HostOnly range, and strictly less than 2^cidr_subnet_bits so cidrsubnet() never receives an out-of-range netnum."
+  }
+
+  # Validate Pod and Service network pool CIDR syntax
+  validation {
+    condition = (
+      can(cidrnetmask(var.network_baseline.pod_network_cidr)) &&
+      can(cidrnetmask(var.network_baseline.service_network_cidr))
+    )
+    error_message = "Both pod_network_cidr and service_network_cidr must be valid IPv4 CIDRs."
+  }
+
+  # Validate CIDR pool prefix lengths fit cidr_subnet_bits within IPv4 /32
+  validation {
+    condition = (
+      !can(cidrnetmask(var.network_baseline.cidr_block)) ||
+      !can(cidrnetmask(var.network_baseline.pod_network_cidr)) ||
+      !can(cidrnetmask(var.network_baseline.service_network_cidr)) ||
+      (
+        tonumber(split("/", var.network_baseline.cidr_block)[1]) + var.network_baseline.cidr_subnet_bits <= 32 &&
+        tonumber(split("/", var.network_baseline.pod_network_cidr)[1]) + var.network_baseline.cidr_subnet_bits <= 32 &&
+        tonumber(split("/", var.network_baseline.service_network_cidr)[1]) + var.network_baseline.cidr_subnet_bits <= 32
+      )
+    )
+    error_message = "cidr_block, pod_network_cidr, and service_network_cidr prefix lengths plus cidr_subnet_bits must not exceed 32."
+  }
+
+  # Validate Host, Pod, and Service CIDR pools are pairwise disjoint
+  validation {
+    condition = (
+      !can(cidrnetmask(var.network_baseline.cidr_block)) ||
+      !can(cidrnetmask(var.network_baseline.pod_network_cidr)) ||
+      !can(cidrnetmask(var.network_baseline.service_network_cidr)) ||
+      (
+        cidrhost("${cidrhost(var.network_baseline.pod_network_cidr, 0)}/${split("/", var.network_baseline.cidr_block)[1]}", 0) != cidrhost(var.network_baseline.cidr_block, 0) &&
+        cidrhost("${cidrhost(var.network_baseline.cidr_block, 0)}/${split("/", var.network_baseline.pod_network_cidr)[1]}", 0) != cidrhost(var.network_baseline.pod_network_cidr, 0) &&
+        cidrhost("${cidrhost(var.network_baseline.service_network_cidr, 0)}/${split("/", var.network_baseline.cidr_block)[1]}", 0) != cidrhost(var.network_baseline.cidr_block, 0) &&
+        cidrhost("${cidrhost(var.network_baseline.cidr_block, 0)}/${split("/", var.network_baseline.service_network_cidr)[1]}", 0) != cidrhost(var.network_baseline.service_network_cidr, 0) &&
+        cidrhost("${cidrhost(var.network_baseline.service_network_cidr, 0)}/${split("/", var.network_baseline.pod_network_cidr)[1]}", 0) != cidrhost(var.network_baseline.pod_network_cidr, 0) &&
+        cidrhost("${cidrhost(var.network_baseline.pod_network_cidr, 0)}/${split("/", var.network_baseline.service_network_cidr)[1]}", 0) != cidrhost(var.network_baseline.service_network_cidr, 0)
+      )
+    )
+    error_message = "cidr_block, pod_network_cidr, and service_network_cidr must not overlap."
   }
 }
 
@@ -84,6 +128,9 @@ variable "service_catalog" {
       ingress = optional(map(object({
         subdomains  = list(string)
         node_groups = optional(list(string), [])
+        target      = optional(string, "vip")
+        ip_offset   = optional(number, null)
+        node_index  = optional(number, 0)
       })), {})
       oidc_client = optional(object({
         name          = string
@@ -97,7 +144,7 @@ variable "service_catalog" {
     condition = alltrue(flatten([
       for s in var.service_catalog : [
         for c in s.components : contains([
-          "baremetal", "docker", "podman", "microk8s", "kubeadm", "minikube", "talos", "external"
+          "baremetal", "docker", "podman", "microk8s", "kubeadm", "rke2", "minikube", "talos", "external"
         ], c.runtime)
       ]
     ]))
@@ -233,5 +280,87 @@ variable "service_catalog" {
       ]
     ]))
     error_message = "Every ingress entry must define at least one subdomain."
+  }
+
+  # Validate Ingress Target Enum
+  validation {
+    condition = alltrue(flatten([
+      for k, s in var.service_catalog : [
+        for c_k, c in s.components : [
+          for i_k, i_v in coalesce(c.ingress, {}) : contains(["vip", "vip_offset", "node"], i_v.target)
+        ]
+      ]
+    ]))
+    error_message = "Ingress target must be one of: vip, vip_offset, node."
+  }
+
+  # Validate Ingress vip_offset Bounds
+  validation {
+    condition = alltrue(flatten([
+      for k, s in var.service_catalog : [
+        for c_k, c in s.components : [
+          for i_k, i_v in coalesce(c.ingress, {}) : (
+            i_v.target != "vip_offset" || (
+              i_v.ip_offset != null &&
+              i_v.ip_offset != 0 &&
+              var.network_baseline.host_vip_offset + i_v.ip_offset > 0 &&
+              var.network_baseline.host_vip_offset + i_v.ip_offset < 255 &&
+              (
+                var.network_baseline.host_vip_offset + i_v.ip_offset < c.ip_range.start_ip ||
+                var.network_baseline.host_vip_offset + i_v.ip_offset > c.ip_range.end_ip
+              )
+            )
+          )
+        ]
+      ]
+    ]))
+    error_message = "Ingress target 'vip_offset' requires non-zero ip_offset within 1..254 and outside the component node ip_range."
+  }
+
+  # Validate Ingress node_index Bounds
+  validation {
+    condition = alltrue(flatten([
+      for k, s in var.service_catalog : [
+        for c_k, c in s.components : [
+          for i_k, i_v in coalesce(c.ingress, {}) : (
+            i_v.target != "node" || (
+              i_v.node_index >= 0 &&
+              i_v.node_index <= (c.ip_range.end_ip - c.ip_range.start_ip)
+            )
+          )
+        ]
+      ]
+    ]))
+    error_message = "Ingress target 'node' requires node_index within 0..(end_ip - start_ip)."
+  }
+
+  # Validate No Duplicate Hostnames Across Components of a Service (including implicit frontend default)
+  validation {
+    condition = alltrue([
+      for k, s in var.service_catalog : (
+        length(concat(
+          flatten([
+            for c_k, c in s.components : [
+              for i_k, i_v in coalesce(c.ingress, {}) : i_v.subdomains
+            ]
+          ]),
+          contains(keys(s.components), "frontend") && !contains(
+            flatten([for i_k, i_v in coalesce(s.components["frontend"].ingress, {}) : i_v.subdomains]),
+            k
+          ) ? [k] : []
+          )) == length(distinct(concat(
+            flatten([
+              for c_k, c in s.components : [
+                for i_k, i_v in coalesce(c.ingress, {}) : i_v.subdomains
+              ]
+            ]),
+            contains(keys(s.components), "frontend") && !contains(
+              flatten([for i_k, i_v in coalesce(s.components["frontend"].ingress, {}) : i_v.subdomains]),
+              k
+            ) ? [k] : []
+        )))
+      )
+    ])
+    error_message = "Duplicate ingress hostname detected across components of the same service (including the implicit frontend default hostname)."
   }
 }

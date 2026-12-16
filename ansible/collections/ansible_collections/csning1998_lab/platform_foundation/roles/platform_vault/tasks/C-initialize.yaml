@@ -30,24 +30,21 @@
 
     # Encodes unseal keys as JSON string to satisfy provider schema constraints requiring scalar string values.
     - name: "C1d. Persist the root token and unseal keys to the Bastion Vault"
-      ansible.builtin.uri:
-        url: "{{ operator_vault_url }}/v1/secret/data/{{ platform_vault_init_kv_path }}"
-        method: POST
-        headers:
-          X-Vault-Token: "{{ utils_vault_operator_login_token }}"
-        ca_path: "{{ operator_vault_ca_cert_path }}"
-        client_cert: "{{ operator_vault_client_cert | default(omit, true) }}"
-        client_key: "{{ operator_vault_client_key | default(omit, true) }}"
-        validate_certs: true
-        body_format: json
-        body:
+      ansible.builtin.include_role:
+        name: csning1998_lab.platform_foundation.utils_vault_api
+      vars:
+        utils_vault_api_endpoint: "{{ operator_vault_url }}"
+        utils_vault_api_ca_cert_path: "{{ operator_vault_ca_cert_path }}"
+        utils_vault_api_client_cert: "{{ operator_vault_client_cert | default('', true) }}"
+        utils_vault_api_client_key: "{{ operator_vault_client_key | default('', true) }}"
+        utils_vault_api_token: "{{ utils_vault_operator_login_token }}"
+        utils_vault_api_method: "POST"
+        utils_vault_api_path: "secret/data/{{ platform_vault_init_kv_path }}"
+        utils_vault_api_body:
           data:
             prod_vault_root_token: "{{ (platform_vault_init_result.stdout | from_json).root_token }}"
             prod_vault_unseal_keys: "{{ (platform_vault_init_result.stdout | from_json).unseal_keys_b64 | to_json }}"
-        status_code: [200, 204]
-      delegate_to: localhost
-      become: false
-      no_log: true
+        utils_vault_api_status_codes: [200, 204]
       when: platform_vault_init_result.rc == 0
 
   rescue:

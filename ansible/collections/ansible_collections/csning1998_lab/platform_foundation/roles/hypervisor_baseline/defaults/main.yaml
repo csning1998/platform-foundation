@@ -14,7 +14,7 @@ hypervisor_baseline_libvirt_modular_sockets:
 
 # Divided into target/suffix (shared by query-rule and add-rule commands in mss-clamp.yaml)
 # and the differing verb prefixes, centralizing the rule definition in a single location.
-hypervisor_baseline_mss_clamp_cidr: 172.16.0.0/16
+hypervisor_baseline_mss_clamp_cidr: ""
 hypervisor_baseline_mss_clamp_value: "1360"
 
 hypervisor_baseline_mss_clamp_target:

@@ -34,8 +34,9 @@ type app struct {
 	in               *bufio.Reader
 
 	// readGuestCredentialEnv replaces the read of the guest VM credentials through the Vault Proxy when set.
-	readGuestCredentialEnv func(context.Context) ([]string, error)
-	resolveOwnerCode       func() (string, error)
+	readGuestCredentialEnv     func(context.Context) ([]string, error)
+	readHypervisorMSSClampCIDR func(context.Context) (string, error)
+	resolveOwnerCode           func() (string, error)
 }
 
 func (a *app) currentOwnerCode() (string, error) {

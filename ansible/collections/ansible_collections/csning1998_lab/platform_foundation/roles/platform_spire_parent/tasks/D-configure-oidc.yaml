@@ -57,26 +57,26 @@
             utils_vault_operator_login_use_ambient: true
 
         - name: "D1e-ii. Issue the certificate and the private key"
-          ansible.builtin.uri:
-            url: "{{ operator_vault_url ~ '/v1/' ~ spire_oidc_pki_mount_path ~ '/issue/' ~ spire_oidc_pki_role_name }}"
-            method: POST
-            headers:
-              X-Vault-Token: "{{ utils_vault_operator_login_token }}"
-            body_format: json
-            body:
+          ansible.builtin.include_role:
+            name: csning1998_lab.platform_foundation.utils_vault_api
+          vars:
+            utils_vault_api_endpoint: "{{ operator_vault_url }}"
+            utils_vault_api_ca_cert_path: "{{ operator_vault_ca_cert_path }}"
+            utils_vault_api_client_cert: "{{ operator_vault_client_cert | default('', true) }}"
+            utils_vault_api_client_key: "{{ operator_vault_client_key | default('', true) }}"
+            utils_vault_api_token: "{{ utils_vault_operator_login_token }}"
+            utils_vault_api_method: "POST"
+            utils_vault_api_path: "{{ spire_oidc_pki_mount_path ~ '/issue/' ~ spire_oidc_pki_role_name }}"
+            utils_vault_api_body:
               common_name: "{{ spire_oidc_common_name }}"
               alt_names: "{{ spire_oidc_common_name }}"
               ip_sans: "{{ spire_oidc_ip_sans }}"
               ttl: "{{ platform_spire_parent_oidc_cert_ttl }}"
-            ca_path: "{{ operator_vault_ca_cert_path }}"
-            client_cert: "{{ operator_vault_client_cert | default(omit, true) }}"
-            client_key: "{{ operator_vault_client_key | default(omit, true) }}"
-            validate_certs: true
-            status_code: 200
-            return_content: true
-          register: _platform_spire_parent_oidc_issue
-          delegate_to: localhost
-          become: false
+            utils_vault_api_status_codes: [200]
+
+        - name: "D1e-iib. Record the issued OIDC certificate response"
+          ansible.builtin.set_fact:
+            _platform_spire_parent_oidc_issue: "{{ utils_vault_api_response }}"
           no_log: true
 
         - name: "D1e-iii. Write the server certificate followed by the issuing intermediate"

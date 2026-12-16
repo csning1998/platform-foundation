@@ -62,27 +62,31 @@ locals {
 
   # Every value is public. Ansible issues the secret ID and the listener key through the Vault Proxy, outside the state.
   ansible_extra_config = {
-    ansible_user = module.terraform_layer_context.security_vm_credentials.username
+    ansible_user = module.terraform_layer_context.guest_vm_credentials.username
 
-    spire_vault_upstream_addr                  = local.registry_bastion.vault.endpoint
-    spire_vault_upstream_pki_mount_path        = local.bastion_pki_spire.mount_path
-    spire_vault_upstream_approle_mount_path    = local.registry_bastion.vault.approle_mount_path
-    spire_vault_upstream_role_name             = vault_approle_auth_backend_role.spire_parent_upstream_authority.role_name
-    spire_vault_upstream_role_id               = vault_approle_auth_backend_role.spire_parent_upstream_authority.role_id
-    spire_vault_upstream_ca_cert_b64           = base64encode(local.registry_bastion.vault.listener_ca_cert_pem)
-    spire_oidc_pki_mount_path                  = vault_pki_secret_backend_role.oidc_discovery.backend
-    spire_oidc_pki_role_name                   = vault_pki_secret_backend_role.oidc_discovery.name
-    spire_oidc_common_name                     = module.terraform_layer_context.cluster_fqdn
-    spire_oidc_ip_sans                         = join(",", module.terraform_layer_context.cluster_network.node_ips)
-    spire_oidc_ca_chain_b64                    = base64encode(local.oidc_ca_chain_pem)
-    spire_parent_trust_domain_reinitialization = var.spire_trust_domain_reinitialization
+    spire_vault_upstream_addr                    = local.registry_bastion.vault.endpoint
+    spire_vault_upstream_pki_mount_path          = local.bastion_pki_spire.mount_path
+    spire_vault_upstream_approle_mount_path      = local.registry_bastion.vault.approle_auth_mount
+    spire_vault_upstream_role_name               = vault_approle_auth_backend_role.spire_parent_upstream_authority.role_name
+    spire_vault_upstream_role_id                 = vault_approle_auth_backend_role.spire_parent_upstream_authority.role_id
+    spire_vault_upstream_ca_cert_b64             = base64encode(local.registry_bastion.vault.listener_ca_cert_pem)
+    spire_oidc_pki_mount_path                    = vault_pki_secret_backend_role.oidc_discovery.backend
+    spire_oidc_pki_role_name                     = vault_pki_secret_backend_role.oidc_discovery.name
+    spire_oidc_common_name                       = module.terraform_layer_context.cluster_fqdn
+    spire_oidc_ip_sans                           = join(",", module.terraform_layer_context.cluster_network.node_ips)
+    spire_oidc_ca_chain_b64                      = base64encode(local.oidc_ca_chain_pem)
+    spire_parent_trust_domain_reinitialization   = var.spire_trust_domain_reinitialization
+    platform_spire_parent_telemetry_source_cidrs = jsonencode(var.observability_config.scraper_cidrs)
   }
 }
 
 # The inputs omit the project code, because cluster names derive from the foundation topology.
 locals {
+  primary_role_candidates = [for role, cfg in var.service_config : role if cfg.primary]
+  primary_role            = length(local.primary_role_candidates) > 0 ? local.primary_role_candidates[0] : one(keys(var.service_config))
+
   target_clusters = {
-    for role, c in var.target_components :
-    role => local.state.foundation_libvirt_resources.foundation_topology.identity[c.service][c.component].cluster_name
+    for role, cfg in var.service_config :
+    role => local.state.foundation_libvirt_resources.foundation_topology.identity[cfg.catalog.service][cfg.catalog.component].cluster_name
   }
 }

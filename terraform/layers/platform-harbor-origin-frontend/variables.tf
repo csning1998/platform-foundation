@@ -9,31 +9,43 @@ variable "gitlab_terraform_state_base" {
   }
 }
 
-variable "primary_role" {
-  description = "Primary role key within target_components."
-  type        = string
+variable "image_config" {
+  description = "Guest VM OS and Packer image coordinates for Harbor Origin service."
+  type = object({
+    distro          = string
+    version         = string
+    service         = string
+    service_version = optional(string, null)
+    path_override   = optional(string, null)
+  })
+
+  validation {
+    condition     = contains(["ubuntu", "fedora", "rhel"], var.image_config.distro)
+    error_message = "image_config.distro must be one of: ubuntu, fedora, rhel."
+  }
+
+  validation {
+    condition     = can(regex("^[0-9]+(\\.[0-9]+)?$", var.image_config.version))
+    error_message = "image_config.version must match a numeric release such as 26.04 or 44."
+  }
 }
 
 variable "service_config" {
-  description = "Compute topology per role for Harbor Origin service."
+  description = "Compute and catalog topology per role for Harbor Origin service."
   type = map(object({
-    role            = string
-    network_tier    = optional(string, "default")
-    base_image_path = string
-    nodes = map(object({
+    catalog = object({
+      service   = string
+      component = string
+    })
+    primary      = optional(bool, false)
+    role         = optional(string, null)
+    network_tier = optional(string, "default")
+    nodes = optional(map(object({
       ip_suffix            = number
       vcpu                 = number
       ram_size             = number
       os_disk_capacity_gib = optional(number)
       extra_networks       = optional(map(string), {})
-    }))
-  }))
-}
-
-variable "target_components" {
-  description = "Map of role to the service and the component of the SSoT catalog. The layer resolves each pair to the cluster name of the foundation topology."
-  type = map(object({
-    service   = string
-    component = string
+    })), {})
   }))
 }

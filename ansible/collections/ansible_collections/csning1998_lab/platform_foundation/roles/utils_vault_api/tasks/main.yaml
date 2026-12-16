@@ -1,0 +1,72 @@
+---
+# Invokes the Go vault CLI on localhost so ML-DSA-87 mTLS succeeds against Vault Proxy despite OpenSSL 4.0.4.
+- name: "Assert required Vault API request parameters"
+  ansible.builtin.assert:
+    that:
+      - utils_vault_api_endpoint | length > 0
+      - utils_vault_api_ca_cert_path | length > 0
+      - utils_vault_api_token | length > 0
+      - utils_vault_api_path | length > 0
+      - utils_vault_api_method in ['GET', 'POST']
+    fail_msg: >-
+      utils_vault_api MUST receive endpoint, ca_cert_path, token, path, and method in ['GET', 'POST'].
+
+- name: "Execute Vault API request via vault CLI"
+  ansible.builtin.command:
+    argv: >-
+      {{
+        [utils_vault_api_binary, 'read', '-format=json', utils_vault_api_path]
+        if utils_vault_api_method == 'GET' else (
+          [utils_vault_api_binary, 'write', '-f', '-format=json', utils_vault_api_path]
+          if (utils_vault_api_body | length == 0) else
+          [utils_vault_api_binary, 'write', '-format=json', utils_vault_api_path, '-']
+        )
+      }}
+    stdin: >-
+      {{
+        (utils_vault_api_body | to_json)
+        if (utils_vault_api_method == 'POST' and utils_vault_api_body | length > 0)
+        else omit
+      }}
+  environment:
+    VAULT_ADDR: "{{ utils_vault_api_endpoint }}"
+    VAULT_CACERT: "{{ utils_vault_api_ca_cert_path }}"
+    VAULT_CLIENT_CERT: "{{ utils_vault_api_client_cert | default('', true) }}"
+    VAULT_CLIENT_KEY: "{{ utils_vault_api_client_key | default('', true) }}"
+    VAULT_TOKEN: "{{ utils_vault_api_token }}"
+    VAULT_SKIP_VERIFY: "false"
+  register: _utils_vault_api_raw
+  changed_when: false
+  failed_when: false
+  delegate_to: localhost
+  become: false
+  no_log: true
+
+- name: "Parse Vault API status code and JSON body"
+  vars:
+    _code_match: "{{ _utils_vault_api_raw.stderr | regex_search('Code: ([0-9]{3})', '\\1') }}"
+    _status: >-
+      {{
+        (200 if (_utils_vault_api_raw.stdout | trim | length > 0) else 204)
+        if _utils_vault_api_raw.rc == 0 else (
+          404 if ('No value found at' in _utils_vault_api_raw.stderr) else (
+            (_code_match[0] | int) if (_code_match is not none and _code_match | length > 0) else -1
+          )
+        )
+      }}
+  ansible.builtin.set_fact:
+    utils_vault_api_response: >-
+      {{
+        {'status': 200, 'json': (_utils_vault_api_raw.stdout | from_json)}
+        if (_status | int) == 200 else {'status': (_status | int)}
+      }}
+  no_log: true
+
+- name: "Assert Vault API response status is allowed"
+  ansible.builtin.assert:
+    that:
+      - utils_vault_api_response.status in (utils_vault_api_status_codes | map('int') | list)
+    fail_msg: >-
+      Vault API {{ utils_vault_api_method }} {{ utils_vault_api_path }} returned status
+      {{ utils_vault_api_response.status }} (allowed: {{ utils_vault_api_status_codes }}).
+      Error: {{ _utils_vault_api_raw.stderr | trim }}

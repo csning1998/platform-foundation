@@ -19,7 +19,7 @@ locals {
     keycloak_vip            = module.terraform_layer_context.primary_network_config.lb_config.vip
     keycloak_port           = module.terraform_layer_context.primary_network_config.lb_config.ports["https"].frontend_port
     keycloak_node_subnet    = module.terraform_layer_context.primary_network_config.network.hostonly.cidr
-    vault_vip               = module.terraform_layer_context.downstream_vault_service_vip
+    vault_vip               = module.terraform_layer_context.vault_downstream_service_vip
     global_mss              = module.terraform_layer_context.global_mss
 
     infra_keycloak_cluster_ips = [
@@ -88,7 +88,7 @@ module "establish_platform_keycloak_generic_cluster" {
 
   # Guest authentication MUST combine cluster-specific SSH keypairs from foundation resources
   # with shared baseline credentials from Vault storage.
-  credentials_system = merge(module.terraform_layer_context.security_vm_credentials, {
+  credentials_system = merge(module.terraform_layer_context.guest_vm_credentials, {
     ssh_private_key_path = local.state.foundation_libvirt_resources.foundation_ssh.identity_key_paths[module.terraform_layer_context.cluster_identity.cluster_name]
     ssh_public_key_path  = local.state.foundation_libvirt_resources.foundation_ssh.public_key_paths[module.terraform_layer_context.cluster_identity.cluster_name]
   })

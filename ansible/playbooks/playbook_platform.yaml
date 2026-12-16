@@ -4,6 +4,12 @@
   gather_facts: false
   tags: always
   tasks:
+    - name: "Wait for SSH login readiness after boot"
+      ansible.builtin.wait_for_connection:
+        delay: 0
+        sleep: 2
+        timeout: 120
+
     - name: "Create dynamic groups from node_role variable"
       ansible.builtin.group_by:
         key: "{{ node_role | replace('-', '_') }}"

@@ -56,10 +56,10 @@ data "kubernetes_resource" "external_secrets_webhook" {
 }
 
 # Vault validates the ServiceAccount tokens of this cluster through the TokenReview API of the cluster.
-module "vault_token_reviewer" {
+module "manifest_vault_token_reviewer" {
   count = local.is_runtime_talos ? 1 : 0
 
-  source     = "../../modules/kubernetes-addons/vault-token-reviewer"
+  source     = "../../modules/kubernetes-addons/manifest-vault-token-reviewer"
   depends_on = [ephemeral.talos_cluster_health.this]
   providers  = { vault = vault.downstream }
 
@@ -68,15 +68,15 @@ module "vault_token_reviewer" {
   reviewer_service_account = { namespace = local.keycloak_cluster_issuer.namespace }
 }
 
-module "platform_cluster_issuer" {
+module "manifest_cluster_issuer" {
   count = local.is_runtime_talos ? 1 : 0
 
-  source     = "../../modules/kubernetes-addons/platform-cluster-issuer"
-  depends_on = [data.kubernetes_resource.cert_manager_webhook, module.vault_token_reviewer]
+  source     = "../../modules/kubernetes-addons/manifest-cluster-issuer"
+  depends_on = [data.kubernetes_resource.cert_manager_webhook, module.manifest_vault_token_reviewer]
 
   vault_config = {
     address   = local.downstream_vault.address
-    auth_path = module.vault_token_reviewer[0].vault_auth_path
+    auth_path = module.manifest_vault_token_reviewer[0].vault_auth_path
     ca_cert   = local.downstream_vault.ca_cert
   }
   issuer_config = local.keycloak_cluster_issuer

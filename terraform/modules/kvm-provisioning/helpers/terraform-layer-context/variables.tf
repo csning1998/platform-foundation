@@ -22,6 +22,9 @@ variable "global_topology_network" {
   type = map(map(object({
     segment_key     = string
     cidr_block      = string
+    pod_cidr        = optional(string)
+    service_cidr    = optional(string)
+    egress_cidr     = optional(string)
     nat_gateway     = string
     nat_cidr_block  = string
     nat_cidr_index  = number
@@ -57,7 +60,6 @@ variable "global_pki_map" {
   description = "PKI role map from foundation-metadata."
   type = map(object({
     key         = string
-    role_name   = string
     ttl_stage   = string
     has_ingress = bool
     dns_san     = list(string)
@@ -133,16 +135,16 @@ variable "infrastructure_map" {
 }
 
 # Vault integration inputs. These are optional and only required for 30-tier layers featuring Vault Agent integration.
-variable "downstream_vault_service_vip" {
-  description = "Downstream Vault VIP for downstream_vault_endpoint construction. Required for layers with Vault Agent integration."
+variable "vault_downstream_service_vip" {
+  description = "Downstream Vault VIP for vault_downstream_url construction. Required for layers with Vault Agent integration."
   type        = string
   default     = null
 }
 
-variable "security_pki_outputs" {
-  description = "The `security_pki_outputs` variable MUST conform strictly to the output schema of `security-vault-downstream-pki`. Any attribute mismatch causes object type conversion failure during Terraform evaluation."
+variable "vault_downstream_pki_outputs" {
+  description = "The `vault_downstream_pki_outputs` variable MUST conform strictly to the output schema of `security-vault-downstream-pki`. Any attribute mismatch causes object type conversion failure during Terraform evaluation."
   type = object({
-    downstream_pki_configuration = object({
+    vault_downstream_pki_configuration = object({
       path = string
       leaf_roles = map(object({
         id              = string
@@ -150,11 +152,11 @@ variable "security_pki_outputs" {
         allowed_domains = list(string)
       }))
     })
-    bastion_pki_chain_b64 = object({
+    vault_bastion_pki_trust_anchors = object({
       path        = string
       content_b64 = string
     })
-    downstream_pki_issuer_cert_b64 = string
+    vault_downstream_pki_issuer_cert_b64 = string
   })
   default = null
 }
@@ -171,17 +173,41 @@ variable "target_clusters" {
 }
 
 variable "primary_role" {
-  description = "Primary role key within target_clusters."
+  description = "Primary role key within target_clusters. Optional when service_config has a single role or sets primary = true."
   type        = string
+  default     = null
+}
+
+variable "image_config" {
+  description = "Guest VM OS and Packer image coordinates."
+  type = object({
+    distro          = string
+    version         = string
+    service         = string
+    service_version = optional(string, null)
+    path_override   = optional(string, null)
+  })
+  default = null
+}
+
+variable "packer_output_root" {
+  description = "Path to the Packer output directory from the calling layer root, used to synthesize base_image_path."
+  type        = string
+  default     = null
 }
 
 variable "service_config" {
   description = "Compute topology per role. Keys must match target_clusters keys."
   type = map(object({
-    role            = string
+    catalog = optional(object({
+      service   = string
+      component = string
+    }), null)
+    primary         = optional(bool, false)
+    role            = optional(string, null)
     network_tier    = optional(string, "default")
-    base_image_path = string
-    nodes = map(object({
+    base_image_path = optional(string, null)
+    nodes = optional(map(object({
       ip_suffix            = number
       vcpu                 = number
       ram_size             = number
@@ -196,8 +222,13 @@ variable "service_config" {
       # Map key: Target libvirt network name.
       # Map value: Guest static CIDR address assigned to the corresponding target libvirt network.
       extra_networks = optional(map(string), {})
-    }))
+    })), {})
   }))
+
+  validation {
+    condition     = var.primary_role != null || length([for _, cfg in var.service_config : 1 if cfg.primary]) <= 1
+    error_message = "At most one role in service_config may set primary = true when primary_role is unset."
+  }
 }
 
 variable "guest_usernames" {

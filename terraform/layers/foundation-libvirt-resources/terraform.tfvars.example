@@ -189,7 +189,9 @@ service_catalog = {
             health_check_ssl  = true
           }
         }
-        ingress = {}
+        ingress = {
+          "stats" = { subdomains = ["stats"], target = "node", node_index = 0 }
+        }
       }
     }
   },

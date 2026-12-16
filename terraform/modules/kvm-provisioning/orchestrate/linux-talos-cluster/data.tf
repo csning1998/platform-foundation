@@ -55,7 +55,11 @@ data "talos_machine_configuration" "this" {
           kubelet = { nodeIP = { validSubnets = [local.network_primary.cidr_block] } }
         }
         cluster = {
-          network                        = { cni = { name = "none" } }
+          network = merge(
+            { cni = { name = "none" } },
+            local.network_primary.pod_cidr != null ? { podSubnets = [local.network_primary.pod_cidr] } : {},
+            local.network_primary.service_cidr != null ? { serviceSubnets = [local.network_primary.service_cidr] } : {},
+          )
           proxy                          = { disabled = true }
           allowSchedulingOnControlPlanes = var.talos_config.allow_scheduling_on_control_planes
           etcd = {

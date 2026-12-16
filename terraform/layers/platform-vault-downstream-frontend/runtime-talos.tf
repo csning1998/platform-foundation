@@ -9,7 +9,7 @@ locals {
 
   # Each node takes the address at its position in the sorted node keys from the foundation derivation.
   bastion_network_nodes = {
-    for idx, key in sort(keys(var.node_config)) : key => {
+    for idx, key in sort(keys(local.talos_nodes)) : key => {
       (local.state.foundation_libvirt_resources.foundation_bastion_network.network_name) = local.state.foundation_libvirt_resources.foundation_bastion_network.addresses[local.vault_downstream_cluster_name][idx]
     }
   }
@@ -36,8 +36,8 @@ resource "terraform_data" "talos_inputs_validation" {
 
   lifecycle {
     precondition {
-      condition     = var.talos_config != null && var.helm_chart_version != null && length(var.node_config) > 0
-      error_message = "The Talos runtime of vault-downstream requires talos_config, helm_chart_version, and node_config."
+      condition     = var.talos_config != null && var.helm_chart_version != null && length(local.talos_nodes) > 0
+      error_message = "The Talos runtime of vault-downstream requires talos_config, helm_chart_version, and service_config[*].nodes."
     }
   }
 }
@@ -53,7 +53,7 @@ module "helm_chart_cilium" {
   }
   cilium_config = {
     kubeprism_port = var.talos_config.kubeprism_port
-    node_count     = length(var.node_config)
+    node_count     = length(local.talos_nodes)
     mtu            = local.state.foundation_libvirt_resources.foundation_network_global.network_baseline.global_mtu
   }
 }
@@ -98,10 +98,10 @@ module "establish_platform_vault_talos_cluster" {
   storage_infrastructure_map = local.state.foundation_libvirt_resources.foundation_storage.infrastructure
   talos_iso_path             = "${local.state.foundation_libvirt_resources.foundation_paths.packer_output}/talos-${trimprefix(var.talos_config.talos_version, "v")}/metal-amd64.iso"
   talos_config               = var.talos_config
-  volume_config              = var.volume_config
+  volume_config              = local.talos_volume
 
   node_config = {
-    for key, spec in var.node_config : key => merge(spec, {
+    for key, spec in local.talos_nodes : key => merge(spec, {
       extra_networks = local.bastion_network_nodes[key]
     })
   }

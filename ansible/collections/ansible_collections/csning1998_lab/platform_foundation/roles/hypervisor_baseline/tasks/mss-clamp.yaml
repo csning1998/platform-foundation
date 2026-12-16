@@ -1,4 +1,10 @@
 ---
+- name: "Assert hypervisor_baseline_mss_clamp_cidr is supplied by caller"
+  ansible.builtin.assert:
+    that:
+      - hypervisor_baseline_mss_clamp_cidr | default('') | length > 0
+    fail_msg: "hypervisor_baseline_mss_clamp_cidr must be supplied by the caller."
+
 - name: "Check existing TCPMSS clamp direct rules"
   ansible.builtin.command:
     argv: >-

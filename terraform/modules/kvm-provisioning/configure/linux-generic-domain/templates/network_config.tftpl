@@ -28,6 +28,8 @@ network:
           metric: ${route.metric}
 %{ endfor ~}
       mtu: ${mtu}
+      nameservers:
+        addresses: ["${hostonly_gateway}"]
 %{ for net, iface in extra_network_interfaces ~}
 
     extra-${replace(net, ".", "-")}:

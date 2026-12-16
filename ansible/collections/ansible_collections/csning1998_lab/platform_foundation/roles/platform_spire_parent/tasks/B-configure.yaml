@@ -46,6 +46,113 @@
         mode: "0644"
       notify: Restart SPIRE Server Service
 
+    - name: "B1d. Check if UFW is installed"
+      ansible.builtin.stat:
+        path: /usr/sbin/ufw
+      register: _platform_spire_parent_ufw_stat
+
+    - name: "B1d-ii. Read existing UFW rules for SPIRE Parent telemetry port"
+      ansible.builtin.command:
+        cmd: ufw show added
+      register: _platform_spire_parent_ufw_status
+      changed_when: false
+      when:
+        - _platform_spire_parent_ufw_stat.stat.exists
+
+    - name: "B1d-iii. Remove stale SPIRE Parent telemetry allow rules"
+      vars:
+        _telemetry_sources: >-
+          {{
+            (platform_spire_parent_telemetry_source_cidrs | from_json)
+            if platform_spire_parent_telemetry_source_cidrs is string
+            else platform_spire_parent_telemetry_source_cidrs
+          }}
+        _desired_sources: >-
+          {{
+            _telemetry_sources if (platform_spire_parent_telemetry_enabled | bool) else []
+          }}
+        _existing_allow_sources: >-
+          {{
+            (_platform_spire_parent_ufw_status.stdout | default(''))
+            | regex_findall(
+              '^ufw allow from ([^ ]+) to any port ' ~ (platform_spire_parent_telemetry_port | string) ~ ' proto tcp$',
+              multiline=True
+            )
+          }}
+      community.general.ufw:
+        rule: allow
+        port: "{{ platform_spire_parent_telemetry_port }}"
+        proto: tcp
+        src: "{{ item }}"
+        delete: true
+      loop: "{{ _existing_allow_sources | difference(_desired_sources) }}"
+      when:
+        - _platform_spire_parent_ufw_stat.stat.exists
+
+    - name: "B1d-iv. Remove catch-all telemetry deny rule before appending new scraper CIDRs"
+      vars:
+        _telemetry_sources: >-
+          {{
+            (platform_spire_parent_telemetry_source_cidrs | from_json)
+            if platform_spire_parent_telemetry_source_cidrs is string
+            else platform_spire_parent_telemetry_source_cidrs
+          }}
+        _existing_allow_sources: >-
+          {{
+            (_platform_spire_parent_ufw_status.stdout | default(''))
+            | regex_findall(
+              '^ufw allow from ([^ ]+) to any port ' ~ (platform_spire_parent_telemetry_port | string) ~ ' proto tcp$',
+              multiline=True
+            )
+          }}
+      community.general.ufw:
+        rule: deny
+        port: "{{ platform_spire_parent_telemetry_port }}"
+        proto: tcp
+        src: "0.0.0.0/0"
+        delete: true
+      when:
+        - _platform_spire_parent_ufw_stat.stat.exists
+        - platform_spire_parent_telemetry_enabled | bool
+        - (_telemetry_sources | difference(_existing_allow_sources)) | length > 0
+
+    - name: "B1e. Allow SPIRE Parent telemetry from observability scraper CIDRs"
+      vars:
+        _telemetry_sources: >-
+          {{
+            (platform_spire_parent_telemetry_source_cidrs | from_json)
+            if platform_spire_parent_telemetry_source_cidrs is string
+            else platform_spire_parent_telemetry_source_cidrs
+          }}
+      community.general.ufw:
+        rule: allow
+        port: "{{ platform_spire_parent_telemetry_port }}"
+        proto: tcp
+        src: "{{ item }}"
+      loop: "{{ _telemetry_sources }}"
+      when:
+        - _platform_spire_parent_ufw_stat.stat.exists
+        - platform_spire_parent_telemetry_enabled | bool
+        - _telemetry_sources | length > 0
+
+    - name: "B1f. Deny SPIRE Parent telemetry from all other sources"
+      vars:
+        _telemetry_sources: >-
+          {{
+            (platform_spire_parent_telemetry_source_cidrs | from_json)
+            if platform_spire_parent_telemetry_source_cidrs is string
+            else platform_spire_parent_telemetry_source_cidrs
+          }}
+      community.general.ufw:
+        rule: deny
+        port: "{{ platform_spire_parent_telemetry_port }}"
+        proto: tcp
+        src: "0.0.0.0/0"
+      when:
+        - _platform_spire_parent_ufw_stat.stat.exists
+        - platform_spire_parent_telemetry_enabled | bool
+        - _telemetry_sources | length > 0
+
   rescue:
     - name: "Block B1: System & Service Configuration failed"
       ansible.builtin.fail:
@@ -71,55 +178,61 @@
 
     - name: "B2c. Look up the stored secret ID on the operator Vault"
       when: _platform_spire_parent_upstream_env.content is defined
-      ansible.builtin.uri:
-        url: >-
-          {{
-            operator_vault_url ~ '/v1/auth/' ~ spire_vault_upstream_approle_mount_path ~ '/role/'
-            ~ spire_vault_upstream_role_name ~ '/secret-id/lookup'
-          }}
-        method: POST
-        headers:
-          X-Vault-Token: "{{ utils_vault_operator_login_token }}"
-        body_format: json
-        body:
-          secret_id: >-
-            {{
-              _platform_spire_parent_upstream_env.content | b64decode
-              | regex_replace('^VAULT_APPROLE_SECRET_ID=', '') | trim
-            }}
-        ca_path: "{{ operator_vault_ca_cert_path }}"
-        client_cert: "{{ operator_vault_client_cert | default(omit, true) }}"
-        client_key: "{{ operator_vault_client_key | default(omit, true) }}"
-        validate_certs: true
-        # Vault answers 204 for a secret ID which the role does not know, and 400 for an orphaned or empty secret ID.
-        status_code: [200, 204, 400]
-      register: _platform_spire_parent_upstream_lookup
-      changed_when: false
-      delegate_to: localhost
-      become: false
-      no_log: true
+      block:
+        - name: "B2c-i. Query the operator Vault for the stored secret ID"
+          ansible.builtin.include_role:
+            name: csning1998_lab.platform_foundation.utils_vault_api
+          vars:
+            utils_vault_api_endpoint: "{{ operator_vault_url }}"
+            utils_vault_api_ca_cert_path: "{{ operator_vault_ca_cert_path }}"
+            utils_vault_api_client_cert: "{{ operator_vault_client_cert | default('', true) }}"
+            utils_vault_api_client_key: "{{ operator_vault_client_key | default('', true) }}"
+            utils_vault_api_token: "{{ utils_vault_operator_login_token }}"
+            utils_vault_api_method: "POST"
+            utils_vault_api_path: >-
+              {{
+                'auth/' ~ spire_vault_upstream_approle_mount_path ~ '/role/'
+                ~ spire_vault_upstream_role_name ~ '/secret-id/lookup'
+              }}
+            utils_vault_api_body:
+              secret_id: >-
+                {{
+                  _platform_spire_parent_upstream_env.content | b64decode
+                  | regex_replace('^VAULT_APPROLE_SECRET_ID=', '') | trim
+                }}
+            # Vault answers 204 for a secret ID which the role does not know, and 400 for an orphaned or empty secret ID.
+            utils_vault_api_status_codes: [200, 204, 400]
+
+        - name: "B2c-ii. Record the secret ID lookup response"
+          ansible.builtin.set_fact:
+            _platform_spire_parent_upstream_lookup: "{{ utils_vault_api_response }}"
+          no_log: true
 
     - name: "B2d. Issue a secret ID unless the operator Vault knows the secret ID of the host"
       when: (_platform_spire_parent_upstream_lookup.status | default(0)) != 200
-      ansible.builtin.uri:
-        url: >-
-          {{
-            operator_vault_url ~ '/v1/auth/' ~ spire_vault_upstream_approle_mount_path ~ '/role/'
-            ~ spire_vault_upstream_role_name ~ '/secret-id'
-          }}
-        method: POST
-        headers:
-          X-Vault-Token: "{{ utils_vault_operator_login_token }}"
-        ca_path: "{{ operator_vault_ca_cert_path }}"
-        client_cert: "{{ operator_vault_client_cert | default(omit, true) }}"
-        client_key: "{{ operator_vault_client_key | default(omit, true) }}"
-        validate_certs: true
-        status_code: 200
-        return_content: true
-      register: _platform_spire_parent_upstream_issue
-      delegate_to: localhost
-      become: false
-      no_log: true
+      block:
+        - name: "B2d-i. Request a new secret ID from the operator Vault"
+          ansible.builtin.include_role:
+            name: csning1998_lab.platform_foundation.utils_vault_api
+          vars:
+            utils_vault_api_endpoint: "{{ operator_vault_url }}"
+            utils_vault_api_ca_cert_path: "{{ operator_vault_ca_cert_path }}"
+            utils_vault_api_client_cert: "{{ operator_vault_client_cert | default('', true) }}"
+            utils_vault_api_client_key: "{{ operator_vault_client_key | default('', true) }}"
+            utils_vault_api_token: "{{ utils_vault_operator_login_token }}"
+            utils_vault_api_method: "POST"
+            utils_vault_api_path: >-
+              {{
+                'auth/' ~ spire_vault_upstream_approle_mount_path ~ '/role/'
+                ~ spire_vault_upstream_role_name ~ '/secret-id'
+              }}
+            utils_vault_api_body: {}
+            utils_vault_api_status_codes: [200]
+
+        - name: "B2d-ii. Record the issued secret ID response"
+          ansible.builtin.set_fact:
+            _platform_spire_parent_upstream_issue: "{{ utils_vault_api_response }}"
+          no_log: true
 
     - name: "B2e. Write the secret ID into the environment file of SPIRE Server"
       when: _platform_spire_parent_upstream_issue.json is defined

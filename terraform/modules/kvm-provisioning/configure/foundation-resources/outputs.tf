@@ -17,7 +17,7 @@ output "topology" {
           tags  = seg.tags
         }
 
-        # Runtime enum from service_catalog (baremetal, docker, podman, microk8s, kubeadm, minikube, talos, external).
+        # Runtime enum from service_catalog (baremetal, docker, podman, microk8s, kubeadm, rke2, minikube, talos, external).
         # provision-cilium-hubble and platform-haproxy-frontend read the runtime to decide which of the two owns a segment VIP.
         runtime = seg.runtime
 
@@ -27,7 +27,7 @@ output "topology" {
     }
 
     # Runtimes which run Kubernetes. The consumers split the Kubernetes backends from the external backends by this list.
-    kubernetes_native_runtimes = ["talos", "kubeadm", "microk8s", "minikube"]
+    kubernetes_native_runtimes = module.service_catalog.kubernetes_runtimes
   }
 }
 

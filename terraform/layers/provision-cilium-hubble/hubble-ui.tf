@@ -11,8 +11,8 @@ resource "kubernetes_manifest" "gateway_class" {
   }
 }
 
-module "kubernetes_cilium_hubble" {
-  source     = "../../modules/kubernetes-addons/cilium-hubble"
+module "manifest_cilium_hubble" {
+  source     = "../../modules/kubernetes-addons/manifest-cilium-hubble"
   depends_on = [ephemeral.talos_cluster_health.this]
 
   hubble_ui_config = {
@@ -31,6 +31,6 @@ module "kubernetes_cilium_hubble" {
     class_name        = kubernetes_manifest.gateway_class.manifest.metadata.name
     secret_store_name = kubernetes_manifest.downstream_vault_store.manifest.metadata.name
     lb_policy_name    = "${local.foundation_project_code}-hubble-ui"
-    issuer_ref        = module.platform_cluster_issuer.cluster_issuer
+    issuer_ref        = module.manifest_cluster_issuer.cluster_issuer
   }
 }

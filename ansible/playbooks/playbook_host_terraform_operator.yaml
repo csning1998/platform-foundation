@@ -19,7 +19,9 @@
   tags:
     - spire_agent
   roles:
-    - csning1998_lab.platform_foundation.utils_spire_agent
+    - role: csning1998_lab.platform_foundation.utils_spire_agent
+      vars:
+        utils_spire_agent_instance: parent
 
 # Deploys the second workstation SPIRE Agent, which attests to the SPIRE Child through the static agent VIP.
 - name: "Play [SPIRE Child Agent]: Provision the SPIRE Agent of this host for the SPIRE Child"

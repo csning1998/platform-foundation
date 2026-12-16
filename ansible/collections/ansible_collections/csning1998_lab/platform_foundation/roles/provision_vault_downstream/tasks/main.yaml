@@ -125,20 +125,19 @@
 
         # Encodes unseal keys as JSON string to satisfy provider schema constraints requiring scalar string values.
         - name: "A8b. Write the init leaf"
+          ansible.builtin.include_role:
+            name: csning1998_lab.platform_foundation.utils_vault_api
           vars:
             _init: "{{ _provision_vault_downstream_init.stdout | from_json }}"
-          ansible.builtin.uri:
-            url: "{{ operator_vault_url }}/v1/secret/data/{{ provision_vault_downstream_init_kv_path }}"
-            method: POST
-            headers:
-              X-Vault-Token: "{{ utils_vault_operator_login_token }}"
-            ca_path: "{{ operator_vault_ca_cert_path }}"
-            client_cert: "{{ operator_vault_client_cert | default(omit, true) }}"
-            client_key: "{{ operator_vault_client_key | default(omit, true) }}"
-            validate_certs: true
-            body_format: json
-            status_code: [200, 204]
-            body:
+            utils_vault_api_endpoint: "{{ operator_vault_url }}"
+            utils_vault_api_ca_cert_path: "{{ operator_vault_ca_cert_path }}"
+            utils_vault_api_client_cert: "{{ operator_vault_client_cert | default('', true) }}"
+            utils_vault_api_client_key: "{{ operator_vault_client_key | default('', true) }}"
+            utils_vault_api_token: "{{ utils_vault_operator_login_token }}"
+            utils_vault_api_method: "POST"
+            utils_vault_api_path: "secret/data/{{ provision_vault_downstream_init_kv_path }}"
+            utils_vault_api_status_codes: [200, 204]
+            utils_vault_api_body:
               data: >-
                 {{
                   {
@@ -151,7 +150,6 @@
                     'prod_vault_unseal_keys': _init.unseal_keys_b64 | to_json
                   }
                 }}
-          no_log: true
 
       rescue:
         # Writes ephemeral init credentials to disk on persistence failure to prevent permanent data loss.

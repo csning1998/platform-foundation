@@ -80,6 +80,9 @@ variable "service_catalog" {
       ingress = optional(map(object({
         subdomains  = list(string)
         node_groups = optional(list(string), [])
+        target      = optional(string, "vip")
+        ip_offset   = optional(number, null)
+        node_index  = optional(number, 0)
       })), {})
       oidc_client = optional(object({
         name          = string

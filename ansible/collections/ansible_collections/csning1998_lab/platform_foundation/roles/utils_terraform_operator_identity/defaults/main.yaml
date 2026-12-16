@@ -3,8 +3,8 @@ utils_terraform_operator_identity_name: "harbor-origin-provisioner"
 
 # The agent instance of the host serves the identity.
 # The kind names the SPIRE server which receives the attestation of that agent.
-# The empty instance names the agent of the Parent. The instance child names the agent of the Child.
-utils_terraform_operator_identity_spire_instance: ""
+# The instance parent names the agent of the Parent. The instance child names the agent of the Child.
+utils_terraform_operator_identity_spire_instance: "parent"
 utils_terraform_operator_identity_spire_server_kind: "parent"
 utils_terraform_operator_identity_child_kubeconfig_kv_path: ""
 utils_terraform_operator_identity_spire_agent_socket_dir: >-

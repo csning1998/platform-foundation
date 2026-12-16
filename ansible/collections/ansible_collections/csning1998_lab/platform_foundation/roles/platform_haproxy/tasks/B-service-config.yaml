@@ -60,26 +60,26 @@
             utils_vault_operator_login_use_ambient: true
 
         - name: "B1e-ii. Issue the certificate and the private key"
-          ansible.builtin.uri:
-            url: "{{ operator_vault_url ~ '/v1/' ~ platform_haproxy_pki_mount ~ '/issue/' ~ platform_haproxy_pki_role }}"
-            method: POST
-            headers:
-              X-Vault-Token: "{{ utils_vault_operator_login_token }}"
-            body_format: json
-            body:
+          ansible.builtin.include_role:
+            name: csning1998_lab.platform_foundation.utils_vault_api
+          vars:
+            utils_vault_api_endpoint: "{{ operator_vault_url }}"
+            utils_vault_api_ca_cert_path: "{{ operator_vault_ca_cert_path }}"
+            utils_vault_api_client_cert: "{{ operator_vault_client_cert | default('', true) }}"
+            utils_vault_api_client_key: "{{ operator_vault_client_key | default('', true) }}"
+            utils_vault_api_token: "{{ utils_vault_operator_login_token }}"
+            utils_vault_api_method: "POST"
+            utils_vault_api_path: "{{ platform_haproxy_pki_mount ~ '/issue/' ~ platform_haproxy_pki_role }}"
+            utils_vault_api_body:
               common_name: "{{ platform_haproxy_common_name }}"
               alt_names: "{{ platform_haproxy_alt_names }}"
               ip_sans: "{{ platform_haproxy_ip_sans }}"
               ttl: "{{ platform_haproxy_stats_cert_ttl }}"
-            ca_path: "{{ operator_vault_ca_cert_path }}"
-            client_cert: "{{ operator_vault_client_cert | default(omit, true) }}"
-            client_key: "{{ operator_vault_client_key | default(omit, true) }}"
-            validate_certs: true
-            status_code: 200
-            return_content: true
-          register: _platform_haproxy_stats_issue
-          delegate_to: localhost
-          become: false
+            utils_vault_api_status_codes: [200]
+
+        - name: "B1e-iib. Record the issued stats certificate response"
+          ansible.builtin.set_fact:
+            _platform_haproxy_stats_issue: "{{ utils_vault_api_response }}"
           no_log: true
 
         # HAProxy reads the leaf, the issuing intermediate, and the key from one PEM file.
@@ -185,12 +185,29 @@
 
 - name: "Block B4: Policy-Based Routing for symmetric VIP return traffic"
   block:
-    - name: "B4a. Ensure custom routing tables exist"
-      ansible.builtin.lineinfile:
-        path: /etc/iproute2/rt_tables
-        line: "{{ item.vrid }} rt_{{ item.name | replace('-', '_') }}"
-        regexp: "^{{ item.vrid }} "
-      loop: "{{ platform_haproxy_lb_service_segments }}"
+    # iproute2 >= 6.x on Ubuntu 26.04 stores default tables in /usr/share/iproute2/rt_tables;
+    # a drop-in under rt_tables.d/ merges additively on Ubuntu 24.04 and 26.04 without shadowing main/local.
+    - name: "B4a-i. Ensure iproute2 rt_tables.d directory exists"
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      loop:
+        - /etc/iproute2
+        - /etc/iproute2/rt_tables.d
+
+    - name: "B4a-ii. Declare custom routing tables in iproute2 drop-in"
+      ansible.builtin.copy:
+        dest: /etc/iproute2/rt_tables.d/60-platform-haproxy.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          {% for item in platform_haproxy_lb_service_segments %}
+          {{ item.vrid }} rt_{{ item.name | replace('-', '_') }}
+          {% endfor %}
 
     - name: "B4b. Read the netplan ethernet definitions"
       ansible.builtin.command:

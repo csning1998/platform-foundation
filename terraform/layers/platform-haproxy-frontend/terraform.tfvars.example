@@ -1,12 +1,14 @@
 
-target_components = { "frontend" = { service = "haproxy", component = "frontend" } }
-
-primary_role = "frontend"
+image_config = {
+  distro  = "ubuntu"
+  version = "26.04"
+  service         = "haproxy"
+  service_version = "3.2"
+}
 
 service_config = {
-  frontend = {
-    role            = "haproxy"
-    base_image_path = "../../../packer/output/base-baremetal-haproxy/ubuntu-26-base-baremetal-haproxy.qcow2"
+  "haproxy" = {
+    catalog = { service = "haproxy", component = "frontend" }
     nodes = {
       "00" = { ip_suffix = 200, vcpu = 2, ram_size = 512 }
     }

@@ -94,30 +94,29 @@
 
         # The raft peers join through the node addresses, hence each node certificate contains its own address and the VIP.
         - name: "A2d-ii. Issue the certificate and the private key"
-          ansible.builtin.uri:
-            url: >-
+          ansible.builtin.include_role:
+            name: csning1998_lab.platform_foundation.utils_vault_api
+          vars:
+            utils_vault_api_endpoint: "{{ operator_vault_url }}"
+            utils_vault_api_ca_cert_path: "{{ operator_vault_ca_cert_path }}"
+            utils_vault_api_client_cert: "{{ operator_vault_client_cert | default('', true) }}"
+            utils_vault_api_client_key: "{{ operator_vault_client_key | default('', true) }}"
+            utils_vault_api_token: "{{ utils_vault_operator_login_token }}"
+            utils_vault_api_method: "POST"
+            utils_vault_api_path: >-
               {{
-                operator_vault_url ~ '/v1/' ~ platform_vault_pki_mount_path
-                ~ '/issue/' ~ platform_vault_pki_role_name
+                platform_vault_pki_mount_path ~ '/issue/' ~ platform_vault_pki_role_name
               }}
-            method: POST
-            headers:
-              X-Vault-Token: "{{ utils_vault_operator_login_token }}"
-            body_format: json
-            body:
+            utils_vault_api_body:
               common_name: "{{ platform_vault_common_name }}"
               alt_names: "{{ platform_vault_alt_names }}"
               ip_sans: "{{ advertise_ip ~ ',' ~ vault_vip }}"
               ttl: "{{ platform_vault_listener_cert_ttl }}"
-            ca_path: "{{ operator_vault_ca_cert_path }}"
-            client_cert: "{{ operator_vault_client_cert | default(omit, true) }}"
-            client_key: "{{ operator_vault_client_key | default(omit, true) }}"
-            validate_certs: true
-            status_code: 200
-            return_content: true
-          register: _platform_vault_listener_issue
-          delegate_to: localhost
-          become: false
+            utils_vault_api_status_codes: [200]
+
+        - name: "A2d-iib. Record the issued listener certificate response"
+          ansible.builtin.set_fact:
+            _platform_vault_listener_issue: "{{ utils_vault_api_response }}"
           no_log: true
 
         - name: "A2d-iii. Write the server certificate followed by the issuing intermediate"

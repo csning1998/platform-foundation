@@ -7,13 +7,18 @@ module "terraform_layer_context" {
   global_pki_map               = local.state.foundation_libvirt_resources.foundation_pki.map
   global_network_baseline      = local.state.foundation_libvirt_resources.foundation_network_global.network_baseline
   infrastructure_map           = local.state.foundation_libvirt_resources.foundation_topology.infrastructure
-  downstream_vault_service_vip = local.state.security_vault_downstream_tenants.downstream_vault_service_vip
-  security_pki_outputs         = local.state.security_vault_downstream_pki
-  guest_usernames              = local.state.foundation_libvirt_resources.foundation_ssh.usernames
+  vault_downstream_service_vip = local.state.security_vault_downstream_tenants.downstream_vault_service_vip
+  vault_downstream_pki_outputs = {
+    vault_downstream_pki_configuration   = local.state.security_vault_downstream_pki.downstream_pki_configuration
+    vault_bastion_pki_trust_anchors      = local.state.security_vault_downstream_pki.bastion_pki_chain_b64
+    vault_downstream_pki_issuer_cert_b64 = local.state.security_vault_downstream_pki.downstream_pki_issuer_cert_b64
+  }
+  guest_usernames = local.state.foundation_libvirt_resources.foundation_ssh.usernames
 
-  target_clusters = local.target_clusters
-  primary_role    = var.primary_role
-  service_config  = var.service_config
+  target_clusters    = local.target_clusters
+  image_config       = var.image_config
+  service_config     = var.service_config
+  packer_output_root = "${path.root}/../../../packer/output"
 }
 
 module "establish_platform_harbor_origin_generic_cluster" {
@@ -32,7 +37,7 @@ module "establish_platform_harbor_origin_generic_cluster" {
 
   # Guest authentication MUST combine cluster-specific SSH keypairs from foundation resources
   # with shared baseline credentials from Vault storage.
-  credentials_system = merge(module.terraform_layer_context.security_vm_credentials, {
+  credentials_system = merge(module.terraform_layer_context.guest_vm_credentials, {
     ssh_private_key_path = local.state.foundation_libvirt_resources.foundation_ssh.identity_key_paths[module.terraform_layer_context.cluster_identity.cluster_name]
     ssh_public_key_path  = local.state.foundation_libvirt_resources.foundation_ssh.public_key_paths[module.terraform_layer_context.cluster_identity.cluster_name]
   })

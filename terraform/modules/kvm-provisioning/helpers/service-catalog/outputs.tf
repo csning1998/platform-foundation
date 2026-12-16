@@ -32,6 +32,11 @@ output "dns_records" {
   value       = local.dns_records
 }
 
+output "kubernetes_runtimes" {
+  description = "Supported Kubernetes execution runtimes across the catalog abstraction."
+  value       = local.kubernetes_runtimes
+}
+
 output "credential_paths" {
   description = "Mount-relative Vault KV paths for all service component credentials, nested by service and component."
   value = {
