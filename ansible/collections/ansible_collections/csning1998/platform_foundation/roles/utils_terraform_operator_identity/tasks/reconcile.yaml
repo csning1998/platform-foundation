@@ -19,7 +19,7 @@
 
     - name: "Step R1b. List the registration entries of the SPIRE server"
       ansible.builtin.include_role:
-        name: csning1998_lab.platform_foundation.utils_spire_server_command
+        name: csning1998.platform_foundation.utils_spire_server_command
       vars:
         # The anchor contains the coordinates shared by every call, and each call adds its own arguments.
         <<: &server_command_vars
@@ -68,7 +68,7 @@
 
     - name: "Step R1e. Delete the undeclared operator entries"
       ansible.builtin.include_role:
-        name: csning1998_lab.platform_foundation.utils_spire_server_command
+        name: csning1998.platform_foundation.utils_spire_server_command
       vars:
         <<: *server_command_vars
         utils_spire_server_command_arguments: "entry delete -entryID {{ _utils_terraform_operator_identity_stale_entry.id }}"

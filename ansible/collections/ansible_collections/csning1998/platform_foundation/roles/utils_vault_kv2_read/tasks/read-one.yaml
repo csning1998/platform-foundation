@@ -1,7 +1,7 @@
 ---
 - name: "Read secret via Vault API for {{ _utils_vault_kv2_read_item.as }}"
   ansible.builtin.include_role:
-    name: csning1998_lab.platform_foundation.utils_vault_api
+    name: csning1998.platform_foundation.utils_vault_api
   vars:
     utils_vault_api_endpoint: "{{ utils_vault_kv2_read_access.endpoint }}"
     utils_vault_api_ca_cert_path: "{{ utils_vault_kv2_read_access.ca_cert_path }}"

@@ -14,7 +14,7 @@
     # Documentation: documentation/architecture/platform-spire-parent-frontend.md Section 8 Item A.
     - name: "Step A1. Read inventory_hostname's join_token from the operator Vault"
       ansible.builtin.include_role:
-        name: csning1998_lab.platform_foundation.utils_vault_kv2_read
+        name: csning1998.platform_foundation.utils_vault_kv2_read
       vars:
         utils_vault_kv2_read_access:
           endpoint: "{{ operator_vault_url }}"
@@ -52,7 +52,7 @@
   block:
     - name: "Step B1. Check for an existing registration entry"
       ansible.builtin.include_role:
-        name: csning1998_lab.platform_foundation.utils_spire_server_command
+        name: csning1998.platform_foundation.utils_spire_server_command
       vars:
         # The anchor contains the coordinates shared by every call, and each call adds its own arguments.
         <<: &server_command_vars
@@ -103,7 +103,7 @@
 
     - name: "Step B2c. Delete only stale registration entries for this SPIFFE ID"
       ansible.builtin.include_role:
-        name: csning1998_lab.platform_foundation.utils_spire_server_command
+        name: csning1998.platform_foundation.utils_spire_server_command
       vars:
         <<: *server_command_vars
         utils_spire_server_command_arguments: "entry delete -entryID {{ _utils_spire_workload_entry_stale_item.id }}"
@@ -113,7 +113,7 @@
 
     - name: "Step B3. Create the registration entry"
       ansible.builtin.include_role:
-        name: csning1998_lab.platform_foundation.utils_spire_server_command
+        name: csning1998.platform_foundation.utils_spire_server_command
       vars:
         <<: *server_command_vars
         utils_spire_server_command_arguments: >-

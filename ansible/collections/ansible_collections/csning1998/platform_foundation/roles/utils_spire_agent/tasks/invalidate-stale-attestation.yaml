@@ -6,7 +6,7 @@
   block:
     - name: "Step D2d-1a. Read the record from the operator Vault"
       ansible.builtin.include_role:
-        name: csning1998_lab.platform_foundation.utils_vault_kv2_read
+        name: csning1998.platform_foundation.utils_vault_kv2_read
       vars:
         utils_vault_kv2_read_access:
           endpoint: "{{ operator_vault_url }}"
@@ -31,7 +31,7 @@
 
 - name: "Step D2d-3. List the agents which the SPIRE server knows"
   ansible.builtin.include_role:
-    name: csning1998_lab.platform_foundation.utils_spire_server_command
+    name: csning1998.platform_foundation.utils_spire_server_command
   vars:
     utils_spire_server_command_arguments: "agent list -output json"
     utils_spire_server_command_tolerate_failure: true

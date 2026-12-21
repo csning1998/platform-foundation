@@ -194,7 +194,7 @@
       block:
         - name: "Step D2c-1. Fetch current trust bundle from the SPIRE server"
           ansible.builtin.include_role:
-            name: csning1998_lab.platform_foundation.utils_spire_server_command
+            name: csning1998.platform_foundation.utils_spire_server_command
           vars:
             # The anchor contains the coordinates shared by every call, and each call adds its own arguments.
             <<: &server_command_vars
@@ -274,7 +274,7 @@
 
     - name: "Step E0a. Log in to the operator Vault"
       ansible.builtin.include_role:
-        name: csning1998_lab.platform_foundation.utils_vault_operator_login
+        name: csning1998.platform_foundation.utils_vault_operator_login
       vars:
         utils_vault_operator_login_wrapper: "{{ operator_vault_wrapper | default('') }}"
         utils_vault_operator_login_role: "{{ operator_vault_role | default('') }}"
@@ -285,7 +285,7 @@
 
     - name: "Step E1. Generate join_token on the SPIRE server"
       ansible.builtin.include_role:
-        name: csning1998_lab.platform_foundation.utils_spire_server_command
+        name: csning1998.platform_foundation.utils_spire_server_command
       vars:
         <<: *server_command_vars
         utils_spire_server_command_arguments: "token generate -output json"
@@ -298,7 +298,7 @@
 
     - name: "Step E3. Persist join_token to the operator Vault for audit"
       ansible.builtin.include_role:
-        name: csning1998_lab.platform_foundation.utils_vault_api
+        name: csning1998.platform_foundation.utils_vault_api
       vars:
         utils_vault_api_endpoint: "{{ operator_vault_url }}"
         utils_vault_api_ca_cert_path: "{{ operator_vault_ca_cert_path }}"
@@ -314,7 +314,7 @@
 
     - name: "Step E4. Set join_token retention metadata in the operator Vault"
       ansible.builtin.include_role:
-        name: csning1998_lab.platform_foundation.utils_vault_api
+        name: csning1998.platform_foundation.utils_vault_api
       vars:
         utils_vault_api_endpoint: "{{ operator_vault_url }}"
         utils_vault_api_ca_cert_path: "{{ operator_vault_ca_cert_path }}"
@@ -341,7 +341,7 @@
   block:
     - name: "Step F1. Read the trust bundle from the SPIRE server"
       ansible.builtin.include_role:
-        name: csning1998_lab.platform_foundation.utils_spire_server_command
+        name: csning1998.platform_foundation.utils_spire_server_command
       vars:
         <<: *server_command_vars
         utils_spire_server_command_arguments: "bundle show"

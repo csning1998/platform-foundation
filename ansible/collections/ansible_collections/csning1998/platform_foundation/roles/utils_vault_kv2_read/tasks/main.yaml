@@ -19,7 +19,7 @@
 
 - name: "Section A. Log in to the Vault as the operator"
   ansible.builtin.include_role:
-    name: csning1998_lab.platform_foundation.utils_vault_operator_login
+    name: csning1998.platform_foundation.utils_vault_operator_login
   vars:
     utils_vault_operator_login_wrapper: "{{ utils_vault_kv2_read_access.wrapper | default('') }}"
     utils_vault_operator_login_role: "{{ utils_vault_kv2_read_access.role | default('') }}"
