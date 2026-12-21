@@ -1,5 +1,5 @@
 ---
-- name: "Test Phase 5D template and contract invariants"
+- name: "Verify platform_kubeadm templates and platform_spire_parent telemetry contracts"
   hosts: localhost
   connection: local
   gather_facts: false
@@ -185,7 +185,7 @@
         - name: "Case 6. Create temporary directory for synthetic playbook evaluation"
           ansible.builtin.tempfile:
             state: directory
-            prefix: "test-phase-5d-ufw."
+            prefix: "test-spire-parent-ufw."
           register: _case6_dir
 
         - name: "Case 6. Write synthetic playbook embedding B1d-iii and B1d-iv vars"
