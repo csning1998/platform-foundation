@@ -1,0 +1,64 @@
+---
+argument_specs:
+  main:
+    short_description: Execute a Vault HTTP API request via the local Go vault CLI.
+    description: >-
+      Invokes the local Go vault CLI on localhost to support ML-DSA-87 mTLS against Vault Proxy,
+      parses the HTTP status code and JSON response into utils_vault_api_response,
+      and asserts that the returned status code is in utils_vault_api_status_codes.
+    options:
+      # Required
+      utils_vault_api_endpoint:
+        type: str
+        required: true
+        description: Vault API base URL exported as VAULT_ADDR.
+      utils_vault_api_ca_cert_path:
+        type: str
+        required: true
+        description: Path to the CA certificate bundle exported as VAULT_CACERT.
+      utils_vault_api_token:
+        type: str
+        required: true
+        no_log: true
+        description: Vault authentication token exported as VAULT_TOKEN.
+      utils_vault_api_path:
+        type: str
+        required: true
+        description: Vault API path passed to vault read or vault write.
+
+      # Optional
+      utils_vault_api_binary:
+        type: str
+        required: false
+        default: 'vault'
+        description: Executable name or path of the local Go vault CLI binary.
+      utils_vault_api_client_cert:
+        type: str
+        required: false
+        default: ''
+        description: Optional mTLS client certificate path exported as VAULT_CLIENT_CERT.
+      utils_vault_api_client_key:
+        type: str
+        required: false
+        default: ''
+        description: Optional mTLS client private key path exported as VAULT_CLIENT_KEY.
+      utils_vault_api_method:
+        type: str
+        required: false
+        default: 'GET'
+        choices:
+          - GET
+          - POST
+        description: Vault API request method; GET runs vault read and POST runs vault write.
+      utils_vault_api_body:
+        type: dict
+        required: false
+        default: {}
+        description: JSON request payload piped to stdin on POST requests.
+      utils_vault_api_status_codes:
+        type: list
+        elements: int
+        required: false
+        default:
+          - 200
+        description: List of allowed HTTP status codes for the Vault API response.
