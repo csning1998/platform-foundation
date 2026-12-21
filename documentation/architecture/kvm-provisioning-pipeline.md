@@ -428,7 +428,7 @@ Location: `terraform/layers/platform-spire-parent`.
 
 ## Section 9. SPIRE Agent Consumption Contract
 
-Location: `ansible/collections/ansible_collections/csning1998_lab/platform_foundation/roles/utils_spire_agent`.
+Location: `ansible/collections/ansible_collections/csning1998/platform_foundation/roles/utils_spire_agent`.
 
 ### Item A. Role Structure
 

@@ -1,12 +1,12 @@
 ---
-# Builds and publishes the csning1998_lab.platform_foundation collection.
+# Builds and publishes the csning1998.platform_foundation collection.
 # The build job validates every merge request, and the release job publishes on each unprefixed SemVer tag.
 
 .collection-ansible:
   image: python:3.13-alpine
   variables:
-    COLLECTION_DIR: ansible/collections/ansible_collections/csning1998_lab/platform_foundation
-    COLLECTION_PACKAGE: csning1998_lab-platform_foundation
+    COLLECTION_DIR: ansible/collections/ansible_collections/csning1998/platform_foundation
+    COLLECTION_PACKAGE: csning1998-platform_foundation
 
 .collection-ansible-build:
   script:

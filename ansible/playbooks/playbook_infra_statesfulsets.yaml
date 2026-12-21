@@ -22,8 +22,8 @@
         + (groups['praefect_patroni'] | default([])) }}
   become: true
   roles:
-    - csning1998_lab.platform_foundation.base_baremetal_etcd
-    - csning1998_lab.platform_foundation.platform_etcd
+    - csning1998.platform_foundation.base_baremetal_etcd
+    - csning1998.platform_foundation.platform_etcd
 
 # Patroni
 - name: "Play [Postgres]: Configure Patroni and Postgres Cluster"
@@ -32,18 +32,18 @@
         + (groups['praefect_patroni'] | default([])) }}
   become: true
   roles:
-    - csning1998_lab.platform_foundation.platform_postgres
+    - csning1998.platform_foundation.platform_postgres
 
 # Redis Sentinel
 - name: "Play [Redis]: Configure Redis High Availability Cluster"
   hosts: "{{ 'redis' if 'redis' in groups else [] }}"
   become: true
   roles:
-    - csning1998_lab.platform_foundation.platform_redis
+    - csning1998.platform_foundation.platform_redis
 
 # MinIO Distributed
 - name: "Play [MinIO]: Configure MinIO High Availability Cluster"
   hosts: "{{ 'minio' if 'minio' in groups else [] }}"
   become: true
   roles:
-    - csning1998_lab.platform_foundation.platform_minio
+    - csning1998.platform_foundation.platform_minio

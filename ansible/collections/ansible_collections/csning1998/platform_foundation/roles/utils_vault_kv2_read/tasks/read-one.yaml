@@ -1,0 +1,28 @@
+---
+- name: "Read secret via Vault API for {{ _utils_vault_kv2_read_item.as }}"
+  ansible.builtin.include_role:
+    name: csning1998.platform_foundation.utils_vault_api
+  vars:
+    utils_vault_api_endpoint: "{{ utils_vault_kv2_read_access.endpoint }}"
+    utils_vault_api_ca_cert_path: "{{ utils_vault_kv2_read_access.ca_cert_path }}"
+    utils_vault_api_client_cert: "{{ (utils_vault_kv2_read_use_ambient | bool) | ternary(operator_vault_client_cert, '') }}"
+    utils_vault_api_client_key: "{{ (utils_vault_kv2_read_use_ambient | bool) | ternary(operator_vault_client_key, '') }}"
+    utils_vault_api_token: "{{ utils_vault_operator_login_token }}"
+    utils_vault_api_method: "GET"
+    utils_vault_api_path: >-
+      {{
+        (_utils_vault_kv2_read_item.mount | default(utils_vault_kv2_read_engine_mount))
+        ~ '/data/' ~ _utils_vault_kv2_read_item.path
+      }}
+    utils_vault_api_status_codes: [200]
+
+- name: "Append Vault API secret response for {{ _utils_vault_kv2_read_item.as }}"
+  ansible.builtin.set_fact:
+    _utils_vault_kv2_read_results: >-
+      {{
+        _utils_vault_kv2_read_results + [{
+          'item': _utils_vault_kv2_read_item,
+          'json': utils_vault_api_response.json
+        }]
+      }}
+  no_log: true

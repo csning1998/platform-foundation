@@ -18,19 +18,19 @@
   hosts: "{{ 'harbor_origin' if 'harbor_origin' in groups else [] }}"
   become: true
   roles:
-    - csning1998_lab.platform_foundation.platform_harbor_origin
+    - csning1998.platform_foundation.platform_harbor_origin
 
 - name: "Play [Keycloak]: Configure Keycloak Container"
   hosts: "{{ 'keycloak' if 'keycloak' in groups else [] }}"
   become: true
   roles:
-    - csning1998_lab.platform_foundation.platform_keycloak
+    - csning1998.platform_foundation.platform_keycloak
 
 - name: "Play [HAProxy]: Configure HAProxy + Keepalived Frontend"
   hosts: "{{ 'haproxy' if 'haproxy' in groups else [] }}"
   become: true
   roles:
-    - csning1998_lab.platform_foundation.platform_haproxy
+    - csning1998.platform_foundation.platform_haproxy
 
 # Generic Kubernetes Cluster
 - name: "Play [Kubernetes]: Provision and Configure MicroK8s Cluster"
@@ -38,11 +38,11 @@
   become: true
   gather_facts: true
   roles:
-    - csning1998_lab.platform_foundation.platform_microk8s
+    - csning1998.platform_foundation.platform_microk8s
 
 - name: "Play [Kubernetes]: Provision and Configure Kubeadm Cluster"
   hosts: "{{ (groups['master'] | default([])) + (groups['worker'] | default([])) }}"
   become: true
   gather_facts: true
   roles:
-    - csning1998_lab.platform_foundation.platform_kubeadm
+    - csning1998.platform_foundation.platform_kubeadm

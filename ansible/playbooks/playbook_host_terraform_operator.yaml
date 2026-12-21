@@ -19,7 +19,7 @@
   tags:
     - spire_agent
   roles:
-    - role: csning1998_lab.platform_foundation.utils_spire_agent
+    - role: csning1998.platform_foundation.utils_spire_agent
       vars:
         utils_spire_agent_instance: parent
 
@@ -30,7 +30,7 @@
   tags:
     - spire_agent_child
   roles:
-    - role: csning1998_lab.platform_foundation.utils_spire_agent
+    - role: csning1998.platform_foundation.utils_spire_agent
       vars:
         utils_spire_agent_instance: child
         utils_spire_agent_server_kind: child
@@ -69,7 +69,7 @@
   tasks:
     - name: "Register workload identity"
       ansible.builtin.include_role:
-        name: csning1998_lab.platform_foundation.utils_terraform_operator_identity
+        name: csning1998.platform_foundation.utils_terraform_operator_identity
       vars:
         utils_terraform_operator_identity_name: "{{ _operator_identity_name }}"
         utils_terraform_operator_identity_spiffe_path: >-
@@ -83,7 +83,7 @@
 
     - name: "Remove the operator identities which the caller no longer declares"
       ansible.builtin.include_role:
-        name: csning1998_lab.platform_foundation.utils_terraform_operator_identity
+        name: csning1998.platform_foundation.utils_terraform_operator_identity
         tasks_from: reconcile.yaml
       vars:
         utils_terraform_operator_identity_reconcile_identities: "{{ _utils_terraform_operator_identity_spiffe_paths }}"
