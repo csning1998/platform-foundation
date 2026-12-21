@@ -76,7 +76,7 @@
 
         - name: "Case 1. Invoke GET 200 with mTLS client certificate"
           ansible.builtin.include_role:
-            name: csning1998_lab.platform_foundation.utils_vault_api
+            name: csning1998.platform_foundation.utils_vault_api
           vars:
             utils_vault_api_binary: "{{ _test_dir.path }}/fake-vault.sh"
             utils_vault_api_endpoint: "{{ _example_endpoint }}"
@@ -110,7 +110,7 @@
 
         - name: "Case 2. Invoke GET 404 when 404 is allowed"
           ansible.builtin.include_role:
-            name: csning1998_lab.platform_foundation.utils_vault_api
+            name: csning1998.platform_foundation.utils_vault_api
           vars:
             utils_vault_api_binary: "{{ _test_dir.path }}/fake-vault.sh"
             utils_vault_api_endpoint: "{{ _example_endpoint }}"
@@ -129,7 +129,7 @@
 
         - name: "Case 3. Invoke POST with empty body"
           ansible.builtin.include_role:
-            name: csning1998_lab.platform_foundation.utils_vault_api
+            name: csning1998.platform_foundation.utils_vault_api
           vars:
             utils_vault_api_binary: "{{ _test_dir.path }}/fake-vault.sh"
             utils_vault_api_endpoint: "{{ _example_endpoint }}"
@@ -158,7 +158,7 @@
 
         - name: "Case 4. Invoke POST JSON body returning 204"
           ansible.builtin.include_role:
-            name: csning1998_lab.platform_foundation.utils_vault_api
+            name: csning1998.platform_foundation.utils_vault_api
           vars:
             utils_vault_api_binary: "{{ _test_dir.path }}/fake-vault.sh"
             utils_vault_api_endpoint: "{{ _example_endpoint }}"
@@ -185,7 +185,7 @@
 
         - name: "Case 5. Invoke POST JSON body returning 400"
           ansible.builtin.include_role:
-            name: csning1998_lab.platform_foundation.utils_vault_api
+            name: csning1998.platform_foundation.utils_vault_api
           vars:
             utils_vault_api_binary: "{{ _test_dir.path }}/fake-vault.sh"
             utils_vault_api_endpoint: "{{ _example_endpoint }}"
@@ -208,7 +208,7 @@
           block:
             - name: "Case 6. Invoke GET 403 with only 200 allowed"
               ansible.builtin.include_role:
-                name: csning1998_lab.platform_foundation.utils_vault_api
+                name: csning1998.platform_foundation.utils_vault_api
               vars:
                 utils_vault_api_binary: "{{ _test_dir.path }}/fake-vault.sh"
                 utils_vault_api_endpoint: "{{ _example_endpoint }}"
@@ -236,7 +236,7 @@
           block:
             - name: "Case 7. Invoke non-ambient GET with empty client cert and key"
               ansible.builtin.include_role:
-                name: csning1998_lab.platform_foundation.utils_vault_api
+                name: csning1998.platform_foundation.utils_vault_api
               vars:
                 utils_vault_api_binary: "{{ _test_dir.path }}/fake-vault.sh"
                 utils_vault_api_endpoint: "{{ _example_endpoint }}"

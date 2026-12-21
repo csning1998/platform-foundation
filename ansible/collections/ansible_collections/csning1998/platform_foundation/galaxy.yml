@@ -1,5 +1,5 @@
 ---
-namespace: csning1998_lab
+namespace: csning1998
 name: platform_foundation
 # The release job MUST write the repository SemVer tag into version before the build.
 version: 0.0.0

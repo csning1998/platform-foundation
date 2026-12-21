@@ -1,4 +1,4 @@
-# Collection csning1998_lab.platform_foundation
+# Collection csning1998.platform_foundation
 
 This collection contains every Ansible role of `platform-foundation`. The roles build the platform images through Packer and configure the platform services after Terraform creates the guests.
 
@@ -16,7 +16,7 @@ This collection contains every Ansible role of `platform-foundation`. The roles 
 
 ## Section 2. Consumption
 
-1. A consumer repository MUST reference a role by its fully qualified name, for example `csning1998_lab.platform_foundation.platform_postgres`.
+1. A consumer repository MUST reference a role by its fully qualified name, for example `csning1998.platform_foundation.platform_postgres`.
 2. A consumer repository MUST keep a role specific to the consumer in its own `ansible/roles` directory, since the `ansible-runner` module renders both `roles_path` and `collections_path` below the Ansible root of the caller.
 3. A role MUST NOT contain a confidential value in its defaults or examples. A role reads a confidential value from Vault at runtime.
 
