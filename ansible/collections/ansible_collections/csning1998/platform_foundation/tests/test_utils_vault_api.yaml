@@ -259,6 +259,94 @@
               - "'VAULT_CLIENT_CERT=\n' in (_capture_case7.content | b64decode)"
               - "'VAULT_CLIENT_KEY=\n' in (_capture_case7.content | b64decode)"
 
+        - name: "Case 8. Reject missing required endpoint via argument spec"
+          block:
+            - name: "Case 8. Invoke role without utils_vault_api_endpoint"
+              ansible.builtin.include_role:
+                name: csning1998.platform_foundation.utils_vault_api
+              vars:
+                utils_vault_api_binary: "{{ _test_dir.path }}/fake-vault.sh"
+                utils_vault_api_ca_cert_path: "{{ _example_ca_cert }}"
+                utils_vault_api_token: "{{ _example_token }}"
+                utils_vault_api_method: "GET"
+                utils_vault_api_path: "secret/data/example-owner/item"
+          rescue:
+            - name: "Case 8. Record failing task action for missing required parameter"
+              ansible.builtin.set_fact:
+                _case8_failed_action: "{{ ansible_failed_task.action | default('') }}"
+
+        - name: "Case 8. Assert argument spec rejected missing required endpoint"
+          ansible.builtin.assert:
+            that:
+              - _case8_failed_action | default('') == 'ansible.builtin.validate_argument_spec'
+
+        - name: "Case 9a. Reject unsupported HTTP method via argument spec"
+          block:
+            - name: "Case 9a. Invoke role with unsupported method DELETE"
+              ansible.builtin.include_role:
+                name: csning1998.platform_foundation.utils_vault_api
+              vars:
+                utils_vault_api_binary: "{{ _test_dir.path }}/fake-vault.sh"
+                utils_vault_api_endpoint: "{{ _example_endpoint }}"
+                utils_vault_api_ca_cert_path: "{{ _example_ca_cert }}"
+                utils_vault_api_token: "{{ _example_token }}"
+                utils_vault_api_method: "DELETE"
+                utils_vault_api_path: "secret/data/example-owner/item"
+          rescue:
+            - name: "Case 9a. Record failing task action for invalid method"
+              ansible.builtin.set_fact:
+                _case9a_failed_action: "{{ ansible_failed_task.action | default('') }}"
+
+        - name: "Case 9a. Assert argument spec rejected unsupported method"
+          ansible.builtin.assert:
+            that:
+              - _case9a_failed_action | default('') == 'ansible.builtin.validate_argument_spec'
+
+        - name: "Case 9b. Reject non-dict body via argument spec"
+          block:
+            - name: "Case 9b. Invoke role with string utils_vault_api_body"
+              ansible.builtin.include_role:
+                name: csning1998.platform_foundation.utils_vault_api
+              vars:
+                utils_vault_api_binary: "{{ _test_dir.path }}/fake-vault.sh"
+                utils_vault_api_endpoint: "{{ _example_endpoint }}"
+                utils_vault_api_ca_cert_path: "{{ _example_ca_cert }}"
+                utils_vault_api_token: "{{ _example_token }}"
+                utils_vault_api_method: "POST"
+                utils_vault_api_path: "auth/approle/role/example-role/secret-id/lookup"
+                utils_vault_api_body: "not-a-dict"
+          rescue:
+            - name: "Case 9b. Record failing task action for invalid body type"
+              ansible.builtin.set_fact:
+                _case9b_failed_action: "{{ ansible_failed_task.action | default('') }}"
+
+        - name: "Case 9b. Assert argument spec rejected non-dict body"
+          ansible.builtin.assert:
+            that:
+              - _case9b_failed_action | default('') == 'ansible.builtin.validate_argument_spec'
+
+        - name: "Case 10. Reject explicit empty endpoint via runtime assert"
+          block:
+            - name: "Case 10. Invoke role with explicit empty utils_vault_api_endpoint"
+              ansible.builtin.include_role:
+                name: csning1998.platform_foundation.utils_vault_api
+              vars:
+                utils_vault_api_binary: "{{ _test_dir.path }}/fake-vault.sh"
+                utils_vault_api_endpoint: ""
+                utils_vault_api_ca_cert_path: "{{ _example_ca_cert }}"
+                utils_vault_api_token: "{{ _example_token }}"
+                utils_vault_api_method: "GET"
+                utils_vault_api_path: "secret/data/example-owner/item"
+          rescue:
+            - name: "Case 10. Record failing task action for empty endpoint"
+              ansible.builtin.set_fact:
+                _case10_failed_action: "{{ ansible_failed_task.action | default('') }}"
+
+        - name: "Case 10. Assert runtime assert rejected explicit empty endpoint"
+          ansible.builtin.assert:
+            that:
+              - _case10_failed_action | default('') == 'ansible.builtin.assert'
+
       always:
         - name: "Remove temporary stub directory"
           when: _test_dir.path is defined

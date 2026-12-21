@@ -1,12 +1,8 @@
 ---
 utils_vault_api_binary: "vault"
-utils_vault_api_endpoint: ""
-utils_vault_api_ca_cert_path: ""
 utils_vault_api_client_cert: ""
 utils_vault_api_client_key: ""
-utils_vault_api_token: ""
 utils_vault_api_method: "GET"
-utils_vault_api_path: ""
 utils_vault_api_body: {}
 utils_vault_api_status_codes:
   - 200
