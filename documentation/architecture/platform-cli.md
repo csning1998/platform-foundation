@@ -175,7 +175,7 @@ The interactive menu MUST present options in the following sequence:
 ## Section 6. Build Prerequisites and Compilation Constraints
 
 1. Compiling `internal/libvirtops` REQUIRES the `libvirt-devel` package on Fedora/RHEL systems or `libvirt-dev` on Debian/Ubuntu systems.
-2. System dependency installation is automated by Ansible role `ansible/collections/ansible_collections/csning1998_lab/platform_foundation/roles/hypervisor_baseline/tasks/libvirt-dev-headers.yaml`.
+2. System dependency installation is automated by Ansible role `ansible/collections/ansible_collections/csning1998/platform_foundation/roles/hypervisor_baseline/tasks/libvirt-dev-headers.yaml`.
 3. The build environment MUST support CGO compilation (`CGO_ENABLED=1`).
 
 ## Section 7. Quality Assurance and Testing Standards
