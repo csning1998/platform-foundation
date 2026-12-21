@@ -4,4 +4,4 @@
   connection: local
   become: true
   roles:
-    - csning1998_lab.platform_foundation.hypervisor_baseline
+    - csning1998.platform_foundation.hypervisor_baseline
