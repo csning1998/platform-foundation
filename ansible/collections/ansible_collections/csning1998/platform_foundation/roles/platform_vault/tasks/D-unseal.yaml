@@ -12,7 +12,7 @@
 
     - name: "D1b. Take the Vault Proxy route of identity {{ project_code }}"
       ansible.builtin.include_role:
-        name: csning1998_lab.platform_foundation.utils_vault_operator_login
+        name: csning1998.platform_foundation.utils_vault_operator_login
       vars:
         utils_vault_operator_login_use_ambient: true
       when:
@@ -28,7 +28,7 @@
       block:
         - name: "D1c-i. Read unseal keys from the Bastion Vault"
           ansible.builtin.include_role:
-            name: csning1998_lab.platform_foundation.utils_vault_api
+            name: csning1998.platform_foundation.utils_vault_api
           vars:
             utils_vault_api_endpoint: "{{ operator_vault_url }}"
             utils_vault_api_ca_cert_path: "{{ operator_vault_ca_cert_path }}"
@@ -84,7 +84,7 @@
 
     - name: "D2b. Take the Vault Proxy route of identity {{ project_code }}"
       ansible.builtin.include_role:
-        name: csning1998_lab.platform_foundation.utils_vault_operator_login
+        name: csning1998.platform_foundation.utils_vault_operator_login
       vars:
         utils_vault_operator_login_use_ambient: true
       when:
@@ -100,7 +100,7 @@
       block:
         - name: "D2c-i. Read unseal keys from the Bastion Vault"
           ansible.builtin.include_role:
-            name: csning1998_lab.platform_foundation.utils_vault_api
+            name: csning1998.platform_foundation.utils_vault_api
           vars:
             utils_vault_api_endpoint: "{{ operator_vault_url }}"
             utils_vault_api_ca_cert_path: "{{ operator_vault_ca_cert_path }}"

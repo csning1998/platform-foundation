@@ -5,7 +5,7 @@
 # Role 81 (scalar): Standalone Postgres layers pass individual routing variables.
 - name: "Role 81: Configure Network Routing (scalar format)"
   ansible.builtin.include_role:
-    name: csning1998_lab.platform_foundation.utils_asymmetric_routing
+    name: csning1998.platform_foundation.utils_asymmetric_routing
   vars:
     routing_static_routes:
       - to: "{{ postgres_static_route_to }}"
@@ -16,7 +16,7 @@
 # Role 81 (list): Multi-component layers (e.g. Gitaly layer) pass a pre-built list.
 - name: "Role 81: Configure Network Routing (list format)"
   ansible.builtin.include_role:
-    name: csning1998_lab.platform_foundation.utils_asymmetric_routing
+    name: csning1998.platform_foundation.utils_asymmetric_routing
   vars:
     routing_static_routes: "{{ postgres_static_routes }}"
   when:
@@ -44,7 +44,7 @@
 
 - name: "Role 82: Prepare Environment for Vault Agent"
   ansible.builtin.include_role:
-    name: csning1998_lab.platform_foundation.utils_vault_agent
+    name: csning1998.platform_foundation.utils_vault_agent
   vars:
     vault_agent_owner: "{{ platform_postgres_user }}"
     vault_agent_group: "{{ platform_postgres_group }}"
