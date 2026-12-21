@@ -19,18 +19,27 @@
   ansible.builtin.include_role:
     name: csning1998.platform_foundation.utils_vault_agent
   vars:
-    vault_agent_owner: "{{ platform_minio_user }}"
-    vault_agent_group: "{{ platform_minio_group }}"
-    vault_agent_cert_base_dir: "/etc/minio/certs"
-    vault_agent_cert_dirs:
+    utils_vault_agent_owner: "{{ platform_minio_user }}"
+    utils_vault_agent_group: "{{ platform_minio_group }}"
+    utils_vault_agent_cert_base_dir: "/etc/minio/certs"
+    utils_vault_agent_cert_dirs:
       - "/etc/minio/certs"
       - "/etc/minio/certs/CAs"
-    vault_agent_cert_name: "public.crt"
-    vault_agent_key_name: "private.key"
-    vault_agent_ca_name: "CAs/root_ca.crt"
-    vault_agent_wait_file: "/etc/minio/certs/public.crt"
-    vault_agent_post_command: "systemctl restart minio"
-    vault_agent_ip_sans: "{{ advertise_ip }},{{ minio_vip }}"
+    utils_vault_agent_cert_name: "public.crt"
+    utils_vault_agent_key_name: "private.key"
+    utils_vault_agent_ca_name: "CAs/root_ca.crt"
+    utils_vault_agent_wait_file: "/etc/minio/certs/public.crt"
+    utils_vault_agent_post_command: "systemctl restart minio"
+    utils_vault_agent_ip_sans: "{{ advertise_ip }},{{ minio_vip }}"
+    utils_vault_agent_vault_downstream_url: "{{ vault_endpoint }}"
+    utils_vault_agent_spire_cluster_name: "{{ spire_cluster_name }}"
+    utils_vault_agent_vault_downstream_issuer_cert_b64: "{{ vault_intermediate_ca_b64 }}"
+    utils_vault_agent_vault_listener_ca_cert_b64: "{{ vault_ca_cert_b64 }}"
+    utils_vault_agent_auth_mount: "{{ vault_auth_path }}"
+    utils_vault_agent_auth_role_name: "{{ vault_agent_auth_role_name }}"
+    utils_vault_agent_pki_mount: "{{ vault_pki_mount_path }}"
+    utils_vault_agent_pki_role_name: "{{ vault_role_name }}"
+    utils_vault_agent_common_name: "{{ vault_agent_common_name }}"
 
 - name: "Section C. Manage MinIO Service"
   ansible.builtin.include_tasks: C-service.yaml

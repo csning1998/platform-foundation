@@ -19,11 +19,20 @@
   ansible.builtin.include_role:
     name: csning1998.platform_foundation.utils_vault_agent
   vars:
-    vault_agent_owner: "{{ platform_redis_user }}"
-    vault_agent_group: "{{ platform_redis_group }}"
-    vault_agent_cert_base_dir: "/etc/redis/certs"
-    vault_agent_post_command: "systemctl restart redis-server redis-sentinel"
-    vault_agent_ip_sans: "{{ advertise_ip }},{{ redis_vip }}"
+    utils_vault_agent_owner: "{{ platform_redis_user }}"
+    utils_vault_agent_group: "{{ platform_redis_group }}"
+    utils_vault_agent_cert_base_dir: "/etc/redis/certs"
+    utils_vault_agent_post_command: "systemctl restart redis-server redis-sentinel"
+    utils_vault_agent_ip_sans: "{{ advertise_ip }},{{ redis_vip }}"
+    utils_vault_agent_vault_downstream_url: "{{ vault_endpoint }}"
+    utils_vault_agent_spire_cluster_name: "{{ spire_cluster_name }}"
+    utils_vault_agent_vault_downstream_issuer_cert_b64: "{{ vault_intermediate_ca_b64 }}"
+    utils_vault_agent_vault_listener_ca_cert_b64: "{{ vault_ca_cert_b64 }}"
+    utils_vault_agent_auth_mount: "{{ vault_auth_path }}"
+    utils_vault_agent_auth_role_name: "{{ vault_agent_auth_role_name }}"
+    utils_vault_agent_pki_mount: "{{ vault_pki_mount_path }}"
+    utils_vault_agent_pki_role_name: "{{ vault_role_name }}"
+    utils_vault_agent_common_name: "{{ vault_agent_common_name }}"
 
 - name: "Section C. Manage Redis Services"
   ansible.builtin.include_tasks: C-service.yaml
