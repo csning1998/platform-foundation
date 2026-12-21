@@ -1,0 +1,186 @@
+---
+argument_specs:
+  main:
+    short_description: Configure SPIFFE JWT-SVID retrieval and Vault Agent certificate renewal.
+    description: >-
+      Deploys spiffe-helper and Vault Agent to authenticate against Downstream Vault via SPIFFE
+      JWT-SVIDs and render renewed TLS certificates and private keys on the target host.
+    options:
+      # Required
+      utils_vault_agent_vault_downstream_url:
+        type: str
+        required: true
+        description: Downstream Vault API base URL written to vault-agent.hcl.
+      utils_vault_agent_spire_cluster_name:
+        type: str
+        required: true
+        description: SPIRE cluster identifier attached to the spiffe-helper workload container label.
+      utils_vault_agent_vault_downstream_issuer_cert_b64:
+        type: str
+        required: true
+        description: Base64-encoded Downstream Vault intermediate issuer CA appended to rendered certificates.
+      utils_vault_agent_vault_listener_ca_cert_b64:
+        type: str
+        required: true
+        description: Base64-encoded CA certificate trusted by Vault Agent when connecting to Downstream Vault.
+      utils_vault_agent_auth_mount:
+        type: str
+        required: true
+        description: Downstream Vault JWT auth mount name under auth/.
+      utils_vault_agent_auth_role_name:
+        type: str
+        required: true
+        description: Downstream Vault JWT auth role name used by Vault Agent.
+      utils_vault_agent_pki_mount:
+        type: str
+        required: true
+        description: Downstream Vault PKI mount path used to issue certificates.
+      utils_vault_agent_pki_role_name:
+        type: str
+        required: true
+        description: Downstream Vault PKI role name used to issue certificates.
+      utils_vault_agent_common_name:
+        type: str
+        required: true
+        description: Common Name requested on the issued TLS certificate.
+
+      # Optional (static defaults)
+      utils_vault_agent_config_owner:
+        type: str
+        required: false
+        default: "vault"
+        description: Owner of Vault Agent configuration files.
+      utils_vault_agent_config_group:
+        type: str
+        required: false
+        default: "vault"
+        description: Group of Vault Agent configuration files.
+      utils_vault_agent_service_owner:
+        type: str
+        required: false
+        default: "root"
+        description: Owner of the vault-agent systemd unit file.
+      utils_vault_agent_service_group:
+        type: str
+        required: false
+        default: "root"
+        description: Group of the vault-agent systemd unit file.
+      utils_vault_agent_owner:
+        type: str
+        required: false
+        default: "root"
+        description: Owner applied to rendered certificate directories and files.
+      utils_vault_agent_group:
+        type: str
+        required: false
+        default: "root"
+        description: Group applied to rendered certificate directories and files.
+      utils_vault_agent_config_dir:
+        type: str
+        required: false
+        default: "/etc/vault.d"
+        description: Base directory for Vault Agent and spiffe-helper configuration files.
+      utils_vault_agent_cert_mode:
+        type: str
+        required: false
+        default: "0755"
+        description: Directory mode for rendered certificate directories.
+      utils_vault_agent_cert_name:
+        type: str
+        required: false
+        default: "server.crt"
+        description: Filename of the rendered leaf certificate.
+      utils_vault_agent_key_name:
+        type: str
+        required: false
+        default: "server.key"
+        description: Filename of the rendered private key.
+      utils_vault_agent_ca_name:
+        type: str
+        required: false
+        default: "ca.crt"
+        description: Filename of the deployed Vault listener CA certificate.
+      utils_vault_agent_post_command:
+        type: str
+        required: false
+        default: "true"
+        description: Shell command executed after Vault Agent renders updated certificates.
+      utils_vault_agent_ip_sans:
+        type: str
+        required: false
+        default: ""
+        description: Comma-separated IP SANs requested on the issued TLS certificate.
+      utils_vault_agent_cert_ttl:
+        type: str
+        required: false
+        default: ""
+        description: Optional certificate TTL override passed to Vault PKI issue.
+      utils_vault_agent_helper_container_name:
+        type: str
+        required: false
+        default: "spiffe-helper"
+        description: Container name for the spiffe-helper sidecar.
+      utils_vault_agent_jwt_dir:
+        type: str
+        required: false
+        default: "/run/spiffe-helper"
+        description: Host directory where spiffe-helper writes the JWT-SVID.
+      utils_vault_agent_jwt_file:
+        type: str
+        required: false
+        default: "vault.jwt"
+        description: Filename of the JWT-SVID written by spiffe-helper.
+      utils_vault_agent_jwt_audience:
+        type: str
+        required: false
+        default: "vault"
+        description: Audience requested in the SPIFFE JWT-SVID.
+      utils_vault_agent_helper_health_port:
+        type: int
+        required: false
+        default: 8090
+        description: Health check bind port for spiffe-helper.
+
+      # Optional (Jinja-evaluated defaults defined in defaults/main.yaml)
+      utils_vault_agent_token_dir:
+        type: str
+        required: false
+        description: Root-only directory storing the Vault Agent sink token.
+      utils_vault_agent_cert_base_dir:
+        type: str
+        required: false
+        description: Base directory for rendered TLS certificates.
+      utils_vault_agent_cert_dirs:
+        type: list
+        elements: str
+        required: false
+        description: List of certificate directories ensured before rendering.
+      utils_vault_agent_cert_content:
+        type: str
+        required: false
+        description: Template body for the rendered leaf certificate and issuer chain.
+      utils_vault_agent_key_content:
+        type: str
+        required: false
+        description: Template body for the rendered private key.
+      utils_vault_agent_cert_files:
+        type: list
+        elements: dict
+        required: false
+        description: List of destination certificate files rendered by Vault Agent.
+      utils_vault_agent_wait_file:
+        type: str
+        required: false
+        description: File path waited on after starting Vault Agent.
+      utils_vault_agent_helper_image:
+        type: str
+        required: false
+        description: Container image reference for spiffe-helper.
+      utils_vault_agent_socket_dir:
+        type: str
+        required: false
+        description: Directory containing the SPIRE Agent workload API socket.
+      utils_vault_agent_socket_mount_dir:
+        type: str
+        required: false
+        description: Parent directory bind-mounted into spiffe-helper to survive socket dir recreation.

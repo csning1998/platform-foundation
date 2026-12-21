@@ -1,4 +1,18 @@
 ---
+- name: "Assert required utils_vault_agent inputs are non-empty"
+  ansible.builtin.assert:
+    that:
+      - utils_vault_agent_vault_downstream_url | trim | length > 0
+      - utils_vault_agent_spire_cluster_name | trim | length > 0
+      - utils_vault_agent_vault_downstream_issuer_cert_b64 | trim | length > 0
+      - utils_vault_agent_vault_listener_ca_cert_b64 | trim | length > 0
+      - utils_vault_agent_auth_mount | trim | length > 0
+      - utils_vault_agent_auth_role_name | trim | length > 0
+      - utils_vault_agent_pki_mount | trim | length > 0
+      - utils_vault_agent_pki_role_name | trim | length > 0
+      - utils_vault_agent_common_name | trim | length > 0
+    fail_msg: "All required utils_vault_agent_* string inputs must be non-empty."
+
 - name: "Block A: Fetch Authentication Material"
   become: true
   block:
@@ -13,8 +27,7 @@
         - "{{ utils_vault_agent_config_dir }}"
         - "{{ utils_vault_agent_jwt_dir }}"
 
-    # 0700 root:root keeps the sink token unreadable by the vault:vault owner shared with the
-    # rest of utils_vault_agent_config_dir.
+    # Restricts sink token access to root, isolating it from vault:vault files in utils_vault_agent_config_dir.
     - name: "Step A1b. Create dedicated Vault Agent token sink directory"
       ansible.builtin.file:
         path: "{{ utils_vault_agent_token_dir }}"
@@ -41,9 +54,9 @@
         restart_policy: always
         state: started
         labels:
-          spiffe-workload: "{{ spire_cluster_name }}"
+          spiffe-workload: "{{ utils_vault_agent_spire_cluster_name }}"
         volumes:
-          - "{{ utils_vault_agent_socket_dir }}:{{ utils_vault_agent_socket_dir }}:ro"
+          - "{{ utils_vault_agent_socket_mount_dir }}:{{ utils_vault_agent_socket_mount_dir }}:ro"
           - "{{ utils_vault_agent_jwt_dir }}:{{ utils_vault_agent_jwt_dir }}:rw"
           - "{{ utils_vault_agent_config_dir }}/spiffe-helper.conf:/config/spiffe-helper.conf:ro"
 
