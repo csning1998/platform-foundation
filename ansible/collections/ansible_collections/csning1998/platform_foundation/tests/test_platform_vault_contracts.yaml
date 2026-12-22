@@ -287,3 +287,275 @@
         fail_msg: "Collection README.md must document platform_postgres and platform_etcd named inputs"
       vars:
         readme_text: "{{ collection_readme_raw.content | b64decode }}"
+
+    - name: Initialize platform_etcd and platform_postgres boundary failure accumulator
+      ansible.builtin.set_fact:
+        _contract_test_failures: []
+
+    - name: Case 5 - Verify upfront assert boundary matrix for platform_etcd and platform_postgres
+      block:
+        - name: Case 5 - Create temporary directory for upfront assert checks
+          ansible.builtin.tempfile:
+            state: directory
+            prefix: test_platform_assert_
+          register: assert_tmpdir
+
+        - name: Case 5 - Parse platform_postgres and platform_etcd main task lists
+          ansible.builtin.set_fact:
+            _pg_main_tasks: "{{ (pg_etcd_sources.results[0].content | b64decode) | from_yaml }}"
+            _etcd_main_tasks: "{{ (pg_etcd_sources.results[4].content | b64decode) | from_yaml }}"
+
+        - name: Case 5 - Write extracted upfront assert task files
+          ansible.builtin.copy:
+            content: "{{ [item.task] | to_nice_yaml }}"
+            dest: "{{ assert_tmpdir.path }}/{{ item.filename }}"
+            mode: "0600"
+          loop:
+            - filename: "postgres_assert.yaml"
+              task: "{{ _pg_main_tasks[0] }}"
+            - filename: "etcd_assert.yaml"
+              task: "{{ _etcd_main_tasks[0] }}"
+          loop_control:
+            label: "{{ item.filename }}"
+
+        - name: Case 5 - Define negative and positive assert matrices
+          ansible.builtin.set_fact:
+            _cidr_negative_cases:
+              - label: "whitespace_string_cidrs"
+                cluster_name: "example-cluster"
+                client_cidrs: "   "
+              - label: "tab_newline_string_cidrs"
+                cluster_name: "example-cluster"
+                client_cidrs: "{{ 'CSAK' | b64decode }}"
+              - label: "empty_string_cidrs"
+                cluster_name: "example-cluster"
+                client_cidrs: ""
+              - label: "empty_list_cidrs"
+                cluster_name: "example-cluster"
+                client_cidrs: []
+              - label: "list_with_empty_string"
+                cluster_name: "example-cluster"
+                client_cidrs: [""]
+              - label: "list_with_whitespace_only_items"
+                cluster_name: "example-cluster"
+                client_cidrs:
+                  - "   "
+                  - "{{ 'CQ==' | b64decode }}"
+              - label: "list_mixing_valid_and_empty"
+                cluster_name: "example-cluster"
+                client_cidrs: ["10.64.20.0/24", ""]
+              - label: "list_mixing_valid_and_whitespace"
+                cluster_name: "example-cluster"
+                client_cidrs: ["10.64.20.0/24", "   "]
+              - label: "mapping_instead_of_cidrs"
+                cluster_name: "example-cluster"
+                client_cidrs:
+                  cidr: "10.64.20.0/24"
+              - label: "whitespace_cluster_name"
+                cluster_name: "   "
+                client_cidrs: "10.64.20.0/24"
+            _cidr_positive_cases:
+              - label: "single_cidr_string"
+                cluster_name: "example-cluster"
+                client_cidrs: "10.64.20.0/24"
+              - label: "spaced_multi_cidr_string"
+                cluster_name: "example-cluster"
+                client_cidrs: "  10.64.20.0/24   10.64.21.0/24  "
+              - label: "list_of_cidrs"
+                cluster_name: "example-cluster"
+                client_cidrs: ["10.64.20.0/24", "10.64.21.0/24"]
+
+        - name: Case 5 - Evaluate platform_etcd negative upfront assert matrix
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          loop: "{{ _cidr_negative_cases }}"
+          loop_control:
+            loop_var: neg_case
+            label: "etcd/{{ neg_case.label }}"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/etcd_assert.yaml"
+            case_label: "case5/etcd/neg/{{ neg_case.label }}"
+            expect_assert_failure: true
+            platform_etcd_cluster_name: "{{ neg_case.cluster_name }}"
+            platform_etcd_client_cidrs: "{{ neg_case.client_cidrs }}"
+
+        - name: Case 5 - Evaluate platform_postgres negative upfront assert matrix
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          loop: "{{ _cidr_negative_cases }}"
+          loop_control:
+            loop_var: neg_case
+            label: "postgres/{{ neg_case.label }}"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/postgres_assert.yaml"
+            case_label: "case5/postgres/neg/{{ neg_case.label }}"
+            expect_assert_failure: true
+            platform_postgres_cluster_name: "{{ neg_case.cluster_name }}"
+            platform_postgres_client_cidrs: "{{ neg_case.client_cidrs }}"
+
+        - name: Case 5 - Evaluate platform_etcd positive upfront assert matrix
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          loop: "{{ _cidr_positive_cases }}"
+          loop_control:
+            loop_var: pos_case
+            label: "etcd/{{ pos_case.label }}"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/etcd_assert.yaml"
+            case_label: "case5/etcd/pos/{{ pos_case.label }}"
+            expect_assert_failure: false
+            platform_etcd_cluster_name: "{{ pos_case.cluster_name }}"
+            platform_etcd_client_cidrs: "{{ pos_case.client_cidrs }}"
+
+        - name: Case 5 - Evaluate platform_postgres positive upfront assert matrix
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          loop: "{{ _cidr_positive_cases }}"
+          loop_control:
+            loop_var: pos_case
+            label: "postgres/{{ pos_case.label }}"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/postgres_assert.yaml"
+            case_label: "case5/postgres/pos/{{ pos_case.label }}"
+            expect_assert_failure: false
+            platform_postgres_cluster_name: "{{ pos_case.cluster_name }}"
+            platform_postgres_client_cidrs: "{{ pos_case.client_cidrs }}"
+      always:
+        - name: Case 5 - Clean up assert temporary directory
+          ansible.builtin.file:
+            path: "{{ assert_tmpdir.path }}"
+            state: absent
+          when: assert_tmpdir is defined and assert_tmpdir.path is defined
+
+    - name: Case 6 - Verify UFW CIDR loop normalization for platform_etcd and platform_postgres
+      block:
+        - name: Case 6 - Create temporary directory for UFW loop checks
+          ansible.builtin.tempfile:
+            state: directory
+            prefix: test_ufw_cidr_loop_
+          register: ufw_tmpdir
+
+        - name: Case 6 - Extract Step B4 and Step C1b CIDR loop expressions
+          ansible.builtin.set_fact:
+            _etcd_b4_tasks: >-
+              {{
+                ((pg_etcd_sources.results[4].content | b64decode) | from_yaml)
+                | selectattr('block', 'defined')
+                | map(attribute='block')
+                | flatten
+                | selectattr('name', 'defined')
+                | selectattr('name', 'search', 'Step B4')
+                | list
+              }}
+            _pg_c1b_tasks: >-
+              {{
+                ((pg_etcd_sources.results[1].content | b64decode) | from_yaml)
+                | selectattr('block', 'defined')
+                | map(attribute='block')
+                | flatten
+                | selectattr('name', 'defined')
+                | selectattr('name', 'search', 'C1b')
+                | list
+              }}
+
+        - name: Case 6 - Write extracted UFW loop templates
+          ansible.builtin.copy:
+            content: "{{ item.expr }}"
+            dest: "{{ ufw_tmpdir.path }}/{{ item.filename }}"
+            mode: "0600"
+          loop:
+            - filename: "etcd_ufw_loop.j2"
+              expr: "{{ _etcd_b4_tasks[0].loop }}"
+            - filename: "postgres_ufw_loop.j2"
+              expr: "{{ _pg_c1b_tasks[0].with_nested[1] }}"
+          loop_control:
+            label: "{{ item.filename }}"
+
+        - name: Case 6 - Define UFW CIDR splitting matrix
+          ansible.builtin.set_fact:
+            _ufw_cidr_cases:
+              - label: "leading_space"
+                input: " 10.64.20.0/24"
+                expected: ["10.64.20.0/24"]
+              - label: "trailing_space"
+                input: "10.64.20.0/24 "
+                expected: ["10.64.20.0/24"]
+              - label: "consecutive_spaces"
+                input: "10.64.20.0/24  10.64.21.0/24"
+                expected: ["10.64.20.0/24", "10.64.21.0/24"]
+              - label: "leading_trailing_tab_multi_spaces"
+                input: "{{ '  ' ~ '10.64.20.0/24' ~ ('CQ==' | b64decode) ~ '  10.64.21.0/24' ~ '  ' }}"
+                expected: ["10.64.20.0/24", "10.64.21.0/24"]
+              - label: "clean_list"
+                input: ["10.64.20.0/24", "10.64.21.0/24"]
+                expected: ["10.64.20.0/24", "10.64.21.0/24"]
+              - label: "whitespace_padded_list"
+                input: [" 10.64.20.0/24 ", " 10.64.21.0/24 "]
+                expected: ["10.64.20.0/24", "10.64.21.0/24"]
+
+        - name: Case 6 - Evaluate platform_etcd Step B4 UFW loop matrix
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/check_ufw_cidr_loop_case.yaml"
+          loop: "{{ _ufw_cidr_cases }}"
+          loop_control:
+            loop_var: cidr_case
+            label: "etcd/{{ cidr_case.label }}"
+          vars:
+            ufw_role: "etcd"
+            ufw_template_src: "{{ ufw_tmpdir.path }}/etcd_ufw_loop.j2"
+            platform_etcd_client_cidrs: "{{ cidr_case.input }}"
+
+        - name: Case 6 - Evaluate platform_postgres Step C1b UFW loop matrix
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/check_ufw_cidr_loop_case.yaml"
+          loop: "{{ _ufw_cidr_cases }}"
+          loop_control:
+            loop_var: cidr_case
+            label: "postgres/{{ cidr_case.label }}"
+          vars:
+            ufw_role: "postgres"
+            ufw_template_src: "{{ ufw_tmpdir.path }}/postgres_ufw_loop.j2"
+            platform_postgres_client_cidrs: "{{ cidr_case.input }}"
+      always:
+        - name: Case 6 - Clean up UFW temporary directory
+          ansible.builtin.file:
+            path: "{{ ufw_tmpdir.path }}"
+            state: absent
+          when: ufw_tmpdir is defined and ufw_tmpdir.path is defined
+
+    - name: Case 7 - Verify patroni.yml.j2 pg_hba rendering under messy string and padded list CIDRs
+      block:
+        - name: Case 7 - Create temporary directory for Patroni edge-case checks
+          ansible.builtin.tempfile:
+            state: directory
+            prefix: test_patroni_edge_
+          register: patroni_edge_tmpdir
+
+        - name: Case 7 - Evaluate patroni.yml.j2 CIDR edge-case matrix
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/check_patroni_cidr_case.yaml"
+          loop:
+            - label: "messy_multi_cidr_string"
+              input: "{{ '  ' ~ '10.64.20.0/24   10.64.21.0/24' ~ ('CQ==' | b64decode) ~ '10.64.22.0/24' ~ '  ' }}"
+              expected: ["10.64.20.0/24", "10.64.21.0/24", "10.64.22.0/24"]
+            - label: "padded_single_cidr_string"
+              input: " 10.64.20.0/24 "
+              expected: ["10.64.20.0/24"]
+            - label: "padded_list_cidrs"
+              input: [" 10.64.20.0/24 ", " 10.64.21.0/24 "]
+              expected: ["10.64.20.0/24", "10.64.21.0/24"]
+          loop_control:
+            loop_var: patroni_case
+            label: "{{ patroni_case.label }}"
+      always:
+        - name: Case 7 - Clean up Patroni edge-case temporary directory
+          ansible.builtin.file:
+            path: "{{ patroni_edge_tmpdir.path }}"
+            state: absent
+          when: patroni_edge_tmpdir is defined and patroni_edge_tmpdir.path is defined
+
+    - name: Assert zero platform_etcd and platform_postgres boundary failures
+      ansible.builtin.assert:
+        that:
+          - _contract_test_failures | length == 0
+        fail_msg: "platform_etcd/platform_postgres boundary failures: {{ _contract_test_failures }}"

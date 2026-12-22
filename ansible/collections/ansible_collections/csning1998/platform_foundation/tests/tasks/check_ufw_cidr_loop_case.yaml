@@ -1,0 +1,28 @@
+---
+- name: Render UFW CIDR loop expression
+  ansible.builtin.template:
+    src: "{{ ufw_template_src }}"
+    dest: "{{ ufw_tmpdir.path }}/{{ ufw_role }}-{{ cidr_case.label }}.yaml"
+    mode: "0600"
+
+- name: Read rendered UFW CIDR list
+  ansible.builtin.slurp:
+    src: "{{ ufw_tmpdir.path }}/{{ ufw_role }}-{{ cidr_case.label }}.yaml"
+  register: _ufw_rendered_raw
+
+- name: Record UFW CIDR normalization failures
+  ansible.builtin.set_fact:
+    _contract_test_failures: >-
+      {{
+        _contract_test_failures
+        + (
+          [
+            'case6/' ~ ufw_role ~ '/' ~ cidr_case.label
+            ~ ': got ' ~ (_parsed | to_json)
+            ~ ', expected ' ~ (cidr_case.expected | to_json)
+          ]
+          if (_parsed != cidr_case.expected or '' in _parsed) else []
+        )
+      }}
+  vars:
+    _parsed: "{{ (_ufw_rendered_raw.content | b64decode) | from_yaml }}"

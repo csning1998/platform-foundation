@@ -1,0 +1,73 @@
+---
+- name: Render patroni.yml.j2 for current CIDR case
+  ansible.builtin.template:
+    src: "{{ roles_dir }}/platform_postgres/templates/patroni.yml.j2"
+    dest: "{{ patroni_edge_tmpdir.path }}/patroni-{{ patroni_case.label }}.yml"
+    mode: "0600"
+  vars:
+    platform_postgres_cluster_name: "example-pg-cluster"
+    platform_postgres_client_cidrs: "{{ patroni_case.input }}"
+    advertise_ip: "10.64.20.10"
+    platform_postgres_patroni_restapi_port: 8008
+    platform_postgres_port: 5432
+    platform_postgres_version: "16"
+    platform_postgres_password_encryption: "scram-sha-256"
+    platform_postgres_mtls_pod_subnet: "10.244.0.0/16"
+    pg_replication_password: "example-repl-password"
+    pg_superuser_password: "example-super-password"
+    praefect_db_password: "example-praefect-password"
+
+- name: Read rendered patroni.yml for current CIDR case
+  ansible.builtin.slurp:
+    src: "{{ patroni_edge_tmpdir.path }}/patroni-{{ patroni_case.label }}.yml"
+  register: _patroni_edge_raw
+
+- name: Record pg_hba formatting and count failures
+  ansible.builtin.set_fact:
+    _contract_test_failures: >-
+      {{
+        _contract_test_failures
+        + _malformed_rules
+        + _missing_rules
+        + _count_errors
+      }}
+  vars:
+    _pg_hba: "{{ ((_patroni_edge_raw.content | b64decode) | from_yaml).bootstrap.pg_hba }}"
+    _expected: "{{ patroni_case.expected }}"
+    _malformed_rules: >-
+      {%- set errs = [] -%}
+      {%- for rule in _pg_hba -%}
+        {%- if '  ' in rule -%}
+          {%- set _ = errs.append('case7/' ~ patroni_case.label ~ ': malformed rule ' ~ rule) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ errs }}
+    _missing_rules: >-
+      {%- set errs = [] -%}
+      {%- for cidr in _expected -%}
+        {%- if ('hostssl all harbor ' ~ cidr ~ ' "scram-sha-256"') not in _pg_hba -%}
+          {%- set _ = errs.append('case7/' ~ patroni_case.label ~ ': missing harbor ' ~ cidr) -%}
+        {%- endif -%}
+        {%- if ('hostssl all praefect ' ~ cidr ~ ' "scram-sha-256"') not in _pg_hba -%}
+          {%- set _ = errs.append('case7/' ~ patroni_case.label ~ ': missing praefect ' ~ cidr) -%}
+        {%- endif -%}
+        {%- if ('hostssl all all ' ~ cidr ~ ' "scram-sha-256" clientcert=verify-ca') not in _pg_hba -%}
+          {%- set _ = errs.append('case7/' ~ patroni_case.label ~ ': missing mtls ' ~ cidr) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ errs }}
+    _harbor_count: "{{ _pg_hba | select('search', '^hostssl all harbor ') | list | length }}"
+    _praefect_count: "{{ _pg_hba | select('search', '^hostssl all praefect ') | list | length }}"
+    _mtls_count: "{{ _pg_hba | select('search', 'clientcert=verify-ca$') | list | length }}"
+    _count_errors: >-
+      {%- set errs = [] -%}
+      {%- if (_harbor_count | int) != (_expected | length) -%}
+        {%- set _ = errs.append('case7/' ~ patroni_case.label ~ ': harbor count ' ~ _harbor_count) -%}
+      {%- endif -%}
+      {%- if (_praefect_count | int) != (_expected | length) -%}
+        {%- set _ = errs.append('case7/' ~ patroni_case.label ~ ': praefect count ' ~ _praefect_count) -%}
+      {%- endif -%}
+      {%- if (_mtls_count | int) != ((_expected | length) + 1) -%}
+        {%- set _ = errs.append('case7/' ~ patroni_case.label ~ ': mtls count ' ~ _mtls_count) -%}
+      {%- endif -%}
+      {{ errs }}

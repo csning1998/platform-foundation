@@ -1,0 +1,44 @@
+---
+- name: Override socket dir for current case
+  ansible.builtin.set_fact:
+    utils_vault_agent_socket_dir: "{{ socket_case.input }}"
+
+- name: Render spiffe-helper.conf for current case
+  ansible.builtin.template:
+    src: "{{ role_dir }}/templates/spiffe-helper.conf.j2"
+    dest: "{{ socket_tmpdir.path }}/spiffe-{{ socket_case.label }}.conf"
+    mode: "0600"
+  vars:
+    utils_common_defaults_spiffe_helper_version: "0.0.0-test"
+
+- name: Read rendered spiffe-helper.conf for current case
+  ansible.builtin.slurp:
+    src: "{{ socket_tmpdir.path }}/spiffe-{{ socket_case.label }}.conf"
+  register: _socket_spiffe_raw
+
+- name: Record failures for current socket case
+  ansible.builtin.set_fact:
+    _contract_test_failures: >-
+      {{
+        _contract_test_failures
+        + (
+          [
+            'case6/' ~ socket_case.label ~ '_mount: got '
+            ~ utils_vault_agent_socket_mount_dir
+            ~ ', expected ' ~ socket_case.expected_mount
+          ]
+          if utils_vault_agent_socket_mount_dir != socket_case.expected_mount else []
+        )
+        + (
+          [
+            'case6/' ~ socket_case.label ~ '_address: expected '
+            ~ socket_case.expected_address
+          ]
+          if (
+            ('agent_address = "' ~ socket_case.expected_address ~ '"') not in _spiffe_text
+            or '//api.sock' in _spiffe_text
+          ) else []
+        )
+      }}
+  vars:
+    _spiffe_text: "{{ _socket_spiffe_raw.content | b64decode }}"

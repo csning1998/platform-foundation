@@ -294,3 +294,241 @@
             | selectattr('name', 'search', 'Role 82')
             | list
           }}
+
+    - name: Initialize utils_vault_agent boundary failure accumulator
+      ansible.builtin.set_fact:
+        _contract_test_failures: []
+
+    - name: Case 6 - Verify socket trailing slash normalization for mount dir and spiffe-helper.conf
+      block:
+        - name: Case 6 - Create temporary directory for socket normalization checks
+          ansible.builtin.tempfile:
+            state: directory
+            prefix: test_vault_agent_socket_
+          register: socket_tmpdir
+
+        - name: Case 6a - Render spiffe-helper.conf with inherited trailing-slash socket dir
+          ansible.builtin.template:
+            src: "{{ role_dir }}/templates/spiffe-helper.conf.j2"
+            dest: "{{ socket_tmpdir.path }}/spiffe-inherited.conf"
+            mode: "0600"
+          vars:
+            utils_common_defaults_spiffe_helper_version: "0.0.0-test"
+            utils_spire_agent_socket_dir: "/run/spire-agent/public/"
+
+        - name: Case 6a - Read rendered inherited spiffe-helper.conf
+          ansible.builtin.slurp:
+            src: "{{ socket_tmpdir.path }}/spiffe-inherited.conf"
+          register: inherited_spiffe_raw
+
+        - name: Case 6a - Record inherited socket dir normalization failures
+          ansible.builtin.set_fact:
+            _contract_test_failures: >-
+              {{
+                _contract_test_failures
+                + (
+                  ['case6/inherited_mount: got ' ~ actual_mount ~ ', expected /run/spire-agent']
+                  if actual_mount != '/run/spire-agent' else []
+                )
+                + (
+                  ['case6/inherited_agent_address: missing normalized api.sock or contains //api.sock']
+                  if (
+                    'agent_address = "/run/spire-agent/public/api.sock"' not in rendered_text
+                    or '//api.sock' in rendered_text
+                  ) else []
+                )
+              }}
+          vars:
+            utils_spire_agent_socket_dir: "/run/spire-agent/public/"
+            actual_mount: "{{ utils_vault_agent_socket_mount_dir }}"
+            rendered_text: "{{ inherited_spiffe_raw.content | b64decode }}"
+
+        - name: Case 6b - Evaluate direct socket dir normalization matrix
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/check_vault_agent_socket_case.yaml"
+          loop:
+            - label: "canonical"
+              input: "/run/spire-agent/public"
+              expected_mount: "/run/spire-agent"
+              expected_address: "/run/spire-agent/public/api.sock"
+            - label: "trailing_single_slash"
+              input: "/run/spire-agent/public/"
+              expected_mount: "/run/spire-agent"
+              expected_address: "/run/spire-agent/public/api.sock"
+            - label: "trailing_multi_slash"
+              input: "/run/spire-agent/public///"
+              expected_mount: "/run/spire-agent"
+              expected_address: "/run/spire-agent/public/api.sock"
+            - label: "nested_custom_trailing_slash"
+              input: "/var/run/custom/spire/public/"
+              expected_mount: "/var/run/custom/spire"
+              expected_address: "/var/run/custom/spire/public/api.sock"
+          loop_control:
+            loop_var: socket_case
+            label: "{{ socket_case.label }}"
+      always:
+        - name: Case 6 - Clean up socket temporary directory
+          ansible.builtin.file:
+            path: "{{ socket_tmpdir.path }}"
+            state: absent
+          when: socket_tmpdir is defined and socket_tmpdir.path is defined
+
+    - name: Case 7 - Verify vault-agent.hcl.j2 sanitizes mounts, URLs, and cert TTL
+      block:
+        - name: Case 7 - Create temporary directory for HCL sanitization checks
+          ansible.builtin.tempfile:
+            state: directory
+            prefix: test_vault_agent_hcl_
+          register: hcl_tmpdir
+
+        - name: Case 7 - Evaluate HCL sanitization matrix
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/check_vault_agent_hcl_case.yaml"
+          loop:
+            - label: "slashes_on_mounts_and_url"
+              url: "https://vault.example.invalid:8200//"
+              auth_mount: "/jwt-example/"
+              pki_mount: "/pki-intermediate/"
+              cert_ttl: "24h"
+              must_contain:
+                - 'address = "https://vault.example.invalid:8200"'
+                - 'mount_path = "auth/jwt-example"'
+                - 'secret "pki-intermediate/issue/example-pki-role"'
+                - '"ttl=24h"'
+              must_not_contain:
+                - "//issue/"
+            - label: "nested_mounts_with_spaces_and_slashes"
+              url: " https://vault.example.invalid:8200/ "
+              auth_mount: " /spire/jwt-example/ "
+              pki_mount: " /infra/pki-intermediate/ "
+              cert_ttl: " 12h "
+              must_contain:
+                - 'address = "https://vault.example.invalid:8200"'
+                - 'mount_path = "auth/spire/jwt-example"'
+                - 'secret "infra/pki-intermediate/issue/example-pki-role"'
+                - '"ttl=12h"'
+              must_not_contain:
+                - "//issue/"
+            - label: "empty_cert_ttl"
+              url: "https://vault.example.invalid:8200"
+              auth_mount: "jwt-example"
+              pki_mount: "pki-example"
+              cert_ttl: ""
+              must_contain:
+                - 'secret "pki-example/issue/example-pki-role"'
+              must_not_contain:
+                - "ttl="
+            - label: "whitespace_only_cert_ttl"
+              url: "https://vault.example.invalid:8200"
+              auth_mount: "jwt-example"
+              pki_mount: "pki-example"
+              cert_ttl: "   "
+              must_contain:
+                - 'secret "pki-example/issue/example-pki-role"'
+              must_not_contain:
+                - "ttl="
+          loop_control:
+            loop_var: hcl_case
+            label: "{{ hcl_case.label }}"
+      always:
+        - name: Case 7 - Clean up HCL temporary directory
+          ansible.builtin.file:
+            path: "{{ hcl_tmpdir.path }}"
+            state: absent
+          when: hcl_tmpdir is defined and hcl_tmpdir.path is defined
+
+    - name: Case 8 - Verify upfront assert rejects whitespace-only and slash-only required inputs
+      block:
+        - name: Case 8 - Create temporary directory for upfront assert checks
+          ansible.builtin.tempfile:
+            state: directory
+            prefix: test_vault_agent_assert_
+          register: assert_tmpdir
+
+        - name: Case 8 - Write extracted utils_vault_agent upfront assert task
+          ansible.builtin.copy:
+            content: "{{ [role_tasks[0]] | to_nice_yaml }}"
+            dest: "{{ assert_tmpdir.path }}/assert_only.yaml"
+            mode: "0600"
+
+        - name: Case 8 - Evaluate negative upfront assert matrix
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          loop:
+            - label: "whitespace_url"
+              overrides:
+                utils_vault_agent_vault_downstream_url: "   "
+            - label: "slash_only_auth_mount"
+              overrides:
+                utils_vault_agent_auth_mount: "/"
+            - label: "spaces_and_slashes_auth_mount"
+              overrides:
+                utils_vault_agent_auth_mount: " /// "
+            - label: "slash_only_pki_mount"
+              overrides:
+                utils_vault_agent_pki_mount: "/"
+            - label: "spaces_and_slashes_pki_mount"
+              overrides:
+                utils_vault_agent_pki_mount: " /// "
+            - label: "whitespace_common_name"
+              overrides:
+                utils_vault_agent_common_name: "   "
+          loop_control:
+            loop_var: neg_case
+            label: "{{ neg_case.label }}"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/assert_only.yaml"
+            case_label: "case8/neg/{{ neg_case.label }}"
+            expect_assert_failure: true
+            _merged: "{{ valid_role_vars | combine(neg_case.overrides) }}"
+            utils_vault_agent_vault_downstream_url: "{{ _merged.utils_vault_agent_vault_downstream_url }}"
+            utils_vault_agent_spire_cluster_name: "{{ _merged.utils_vault_agent_spire_cluster_name }}"
+            utils_vault_agent_vault_downstream_issuer_cert_b64: >-
+              {{ _merged.utils_vault_agent_vault_downstream_issuer_cert_b64 }}
+            utils_vault_agent_vault_listener_ca_cert_b64: >-
+              {{ _merged.utils_vault_agent_vault_listener_ca_cert_b64 }}
+            utils_vault_agent_auth_mount: "{{ _merged.utils_vault_agent_auth_mount }}"
+            utils_vault_agent_auth_role_name: "{{ _merged.utils_vault_agent_auth_role_name }}"
+            utils_vault_agent_pki_mount: "{{ _merged.utils_vault_agent_pki_mount }}"
+            utils_vault_agent_pki_role_name: "{{ _merged.utils_vault_agent_pki_role_name }}"
+            utils_vault_agent_common_name: "{{ _merged.utils_vault_agent_common_name }}"
+
+        - name: Case 8 - Evaluate positive upfront assert matrix
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          loop:
+            - label: "slash_wrapped_mounts"
+              overrides:
+                utils_vault_agent_auth_mount: "/jwt-example/"
+                utils_vault_agent_pki_mount: "/pki-intermediate/"
+          loop_control:
+            loop_var: pos_case
+            label: "{{ pos_case.label }}"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/assert_only.yaml"
+            case_label: "case8/pos/{{ pos_case.label }}"
+            expect_assert_failure: false
+            _merged: "{{ valid_role_vars | combine(pos_case.overrides) }}"
+            utils_vault_agent_vault_downstream_url: "{{ _merged.utils_vault_agent_vault_downstream_url }}"
+            utils_vault_agent_spire_cluster_name: "{{ _merged.utils_vault_agent_spire_cluster_name }}"
+            utils_vault_agent_vault_downstream_issuer_cert_b64: >-
+              {{ _merged.utils_vault_agent_vault_downstream_issuer_cert_b64 }}
+            utils_vault_agent_vault_listener_ca_cert_b64: >-
+              {{ _merged.utils_vault_agent_vault_listener_ca_cert_b64 }}
+            utils_vault_agent_auth_mount: "{{ _merged.utils_vault_agent_auth_mount }}"
+            utils_vault_agent_auth_role_name: "{{ _merged.utils_vault_agent_auth_role_name }}"
+            utils_vault_agent_pki_mount: "{{ _merged.utils_vault_agent_pki_mount }}"
+            utils_vault_agent_pki_role_name: "{{ _merged.utils_vault_agent_pki_role_name }}"
+            utils_vault_agent_common_name: "{{ _merged.utils_vault_agent_common_name }}"
+      always:
+        - name: Case 8 - Clean up assert temporary directory
+          ansible.builtin.file:
+            path: "{{ assert_tmpdir.path }}"
+            state: absent
+          when: assert_tmpdir is defined and assert_tmpdir.path is defined
+
+    - name: Assert zero utils_vault_agent boundary failures
+      ansible.builtin.assert:
+        that:
+          - _contract_test_failures | length == 0
+        fail_msg: "utils_vault_agent boundary failures: {{ _contract_test_failures }}"

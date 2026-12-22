@@ -1,0 +1,38 @@
+---
+- name: Evaluate extracted role upfront assert case
+  block:
+    - name: Execute extracted upfront assert task
+      ansible.builtin.include_tasks:
+        file: "{{ assert_task_file }}"
+
+    - name: Record unexpected assert pass for negative case
+      ansible.builtin.set_fact:
+        _contract_test_failures: >-
+          {{
+            _contract_test_failures
+            + [case_label ~ ': expected assert failure but passed']
+          }}
+      when: expect_assert_failure | bool
+  rescue:
+    - name: Record unexpected assert failure for positive case
+      ansible.builtin.set_fact:
+        _contract_test_failures: >-
+          {{
+            _contract_test_failures
+            + [case_label ~ ': expected assert pass but failed']
+          }}
+      when: not (expect_assert_failure | bool)
+
+    - name: Record non-assert failure action for negative case
+      ansible.builtin.set_fact:
+        _contract_test_failures: >-
+          {{
+            _contract_test_failures
+            + [
+              case_label ~ ': got '
+              ~ (ansible_failed_task.action | default('unknown'))
+            ]
+          }}
+      when:
+        - expect_assert_failure | bool
+        - ansible_failed_task.action | default('') != 'ansible.builtin.assert'

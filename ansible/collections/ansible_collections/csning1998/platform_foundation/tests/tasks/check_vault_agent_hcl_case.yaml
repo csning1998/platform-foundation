@@ -1,0 +1,55 @@
+---
+- name: Override cert TTL fact for current case
+  ansible.builtin.set_fact:
+    utils_vault_agent_cert_ttl: "{{ hcl_case.cert_ttl }}"
+
+- name: Render vault-agent.hcl.j2 for current case
+  ansible.builtin.template:
+    src: "{{ role_dir }}/templates/vault-agent.hcl.j2"
+    dest: "{{ hcl_tmpdir.path }}/vault-{{ hcl_case.label }}.hcl"
+    mode: "0600"
+  vars:
+    utils_common_defaults_spiffe_helper_version: "0.0.0-test"
+    utils_vault_agent_vault_downstream_url: "{{ hcl_case.url }}"
+    utils_vault_agent_spire_cluster_name: "{{ valid_role_vars.utils_vault_agent_spire_cluster_name }}"
+    utils_vault_agent_vault_downstream_issuer_cert_b64: >-
+      {{ valid_role_vars.utils_vault_agent_vault_downstream_issuer_cert_b64 }}
+    utils_vault_agent_vault_listener_ca_cert_b64: >-
+      {{ valid_role_vars.utils_vault_agent_vault_listener_ca_cert_b64 }}
+    utils_vault_agent_auth_mount: "{{ hcl_case.auth_mount }}"
+    utils_vault_agent_auth_role_name: "{{ valid_role_vars.utils_vault_agent_auth_role_name }}"
+    utils_vault_agent_pki_mount: "{{ hcl_case.pki_mount }}"
+    utils_vault_agent_pki_role_name: "{{ valid_role_vars.utils_vault_agent_pki_role_name }}"
+    utils_vault_agent_common_name: "{{ valid_role_vars.utils_vault_agent_common_name }}"
+
+- name: Read rendered vault-agent.hcl for current case
+  ansible.builtin.slurp:
+    src: "{{ hcl_tmpdir.path }}/vault-{{ hcl_case.label }}.hcl"
+  register: _hcl_case_raw
+
+- name: Record unmet expectations for current HCL case
+  ansible.builtin.set_fact:
+    _contract_test_failures: >-
+      {{
+        _contract_test_failures
+        + _missing_expected
+        + _present_forbidden
+      }}
+  vars:
+    _hcl_text: "{{ _hcl_case_raw.content | b64decode }}"
+    _missing_expected: >-
+      {%- set errs = [] -%}
+      {%- for token in hcl_case.must_contain -%}
+        {%- if token not in _hcl_text -%}
+          {%- set _ = errs.append('case7/' ~ hcl_case.label ~ ': missing ' ~ token) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ errs }}
+    _present_forbidden: >-
+      {%- set errs = [] -%}
+      {%- for token in hcl_case.must_not_contain -%}
+        {%- if token in _hcl_text -%}
+          {%- set _ = errs.append('case7/' ~ hcl_case.label ~ ': forbidden ' ~ token) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ errs }}
