@@ -1,0 +1,12 @@
+---
+argument_specs:
+  main:
+    short_description: Install Docker Engine, Python SDK, and daemon configuration in a Packer image.
+    description: >-
+      Installs the Docker Python SDK, configures the official Docker repository, installs
+      Docker Engine packages, and enables the Docker service.
+    options:
+      base_docker_base:
+        type: dict
+        required: false
+        description: Structured Docker package list, group name, and repository configuration.

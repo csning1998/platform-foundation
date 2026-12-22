@@ -1,0 +1,22 @@
+---
+argument_specs:
+  main:
+    short_description: Install containerd, kubeadm, kubelet, kubectl, and crictl in a Packer image.
+    description: >-
+      Applies OS and Kubernetes prerequisites, installs and configures containerd, and
+      installs versioned kubeadm cluster components.
+    options:
+      base_kubernetes_kubeadm_containerd_pause_image:
+        type: str
+        required: false
+        default: "registry.k8s.io/pause:3.10.1"
+        description: Sandbox pause container image configured in containerd.
+      base_kubernetes_kubeadm_version:
+        type: str
+        required: false
+        default: "1.32.0"
+        description: Kubernetes release version installed for kubeadm, kubelet, and kubectl.
+      base_kubernetes_kubeadm_base:
+        type: dict
+        required: false
+        description: Structured Kubernetes versions, binaries, repositories, and packages config.

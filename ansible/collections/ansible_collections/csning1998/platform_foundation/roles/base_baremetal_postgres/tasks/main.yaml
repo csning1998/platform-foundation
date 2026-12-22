@@ -1,4 +1,16 @@
 ---
+- name: Assert required base_baremetal_postgres inputs are valid
+  ansible.builtin.assert:
+    that:
+      - base_baremetal_postgres_version is defined
+      - base_baremetal_postgres_version is string
+      - (base_baremetal_postgres_version | trim | length) > 0
+      - base_baremetal_postgres_base is defined
+      - base_baremetal_postgres_base is mapping
+    fail_msg: >-
+      base_baremetal_postgres requires a non-empty base_baremetal_postgres_version
+      and a mapping base_baremetal_postgres_base.
+
 - name: Section A. Install Postgres Server via Official apt Repository
   ansible.builtin.include_tasks: A-postgres.yaml
 

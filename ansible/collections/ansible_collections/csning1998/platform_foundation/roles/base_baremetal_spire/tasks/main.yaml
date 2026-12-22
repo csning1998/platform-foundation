@@ -1,4 +1,18 @@
 ---
+- name: Assert required base_baremetal_spire inputs are valid
+  ansible.builtin.assert:
+    that:
+      - lookup('vars', item, default=None) is string
+      - (lookup('vars', item) | trim | length) > 0
+    fail_msg: "{{ item }} must be a non-empty string."
+  loop:
+    - base_baremetal_spire_target_os
+    - base_baremetal_spire_target_arch
+    - base_baremetal_spire_target_libc
+    - base_baremetal_spire_target_version
+    - base_baremetal_spire_target_sha256
+    - base_baremetal_spire_extras_target_sha256
+
 - name: "Block A: Install SPIRE Server Binary"
   become: true
   block:

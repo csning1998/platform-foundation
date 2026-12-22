@@ -1,4 +1,16 @@
 ---
+- name: Assert required base_baremetal_minio inputs are valid
+  ansible.builtin.assert:
+    that:
+      - base_baremetal_minio_version is defined
+      - base_baremetal_minio_version is string
+      - (base_baremetal_minio_version | trim | length) > 0
+      - base_baremetal_minio_base is defined
+      - base_baremetal_minio_base is mapping
+    fail_msg: >-
+      base_baremetal_minio requires a non-empty base_baremetal_minio_version
+      and a mapping base_baremetal_minio_base.
+
 - name: "Block A: Install Golang"
   become: true
   block:

@@ -35,5 +35,10 @@ This collection contains every Ansible role of `platform-foundation`. The roles 
 | `operator_vault_client_key`      | Client key for the Vault Proxy, empty for a Vault without a Proxy                             |
 | `platform_postgres_cluster_name` | Patroni cluster scope and namespace identifier required by `platform_postgres`                |
 | `platform_postgres_client_cidrs` | Client CIDR list or space-separated string allowed to reach Postgres and Patroni              |
-| `platform_etcd_cluster_name`     | Etcd initial cluster token suffix required by `platform_etcd`                                 |
-| `platform_etcd_client_cidrs`     | Client CIDR list or space-separated string allowed to reach the etcd client port              |
+| `platform_etcd_cluster_name`                      | Etcd initial cluster token suffix required by `platform_etcd`                                 |
+| `platform_etcd_client_cidrs`                      | Client CIDR list or space-separated string allowed to reach the etcd client port              |
+| `foundation_image_finalization_expected_hostname` | Target hostname written by `foundation_image_finalization` before cloud-init cleanup          |
+| `foundation_image_finalization_public_key_file`   | Local SSH public key path installed by `foundation_image_finalization`                        |
+| `foundation_image_finalization_ssh_user`          | Guest login user owning `.ssh` and `authorized_keys` in `foundation_image_finalization`       |
+| `base_kubernetes_microk8s_ssh_user`               | Guest login user added to the `microk8s` group by `base_kubernetes_microk8s`                  |
+| `utilities_ssh_user`                              | Guest login user whose interactive shell is configured by `utilities`                         |

@@ -1,0 +1,23 @@
+---
+argument_specs:
+  main:
+    short_description: Install the HashiCorp Vault binary and disable swap in a Packer image.
+    description: >-
+      Installs unzip, downloads and extracts the Vault binary, creates the Vault system
+      account, and disables swap for secure memory locking.
+    options:
+      base_baremetal_vault_target_os:
+        type: str
+        required: false
+        default: "linux"
+        description: Target operating system segment in Vault release archive names.
+      base_baremetal_vault_target_arch:
+        type: str
+        required: false
+        default: "amd64"
+        description: Target CPU architecture segment in Vault release archive names.
+      base_baremetal_vault_target_version:
+        type: str
+        required: false
+        default: "2.2.0"
+        description: HashiCorp Vault release version installed into the image.

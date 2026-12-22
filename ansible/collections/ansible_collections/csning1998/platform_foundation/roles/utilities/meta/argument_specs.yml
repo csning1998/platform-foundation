@@ -1,0 +1,37 @@
+---
+argument_specs:
+  main:
+    short_description: Configure optional interactive shell utilities for a guest user.
+    description: >-
+      Installs and configures Zsh, Oh My Zsh, and pinned shell plugins for the target guest user
+      when enabled.
+    options:
+      utilities_ssh_user:
+        type: str
+        required: true
+        description: Guest login user whose home directory and default shell are configured.
+      utilities_configure_zsh:
+        type: bool
+        required: false
+        default: false
+        description: Whether to install and configure Zsh and Oh My Zsh.
+      utilities_configure_tmux:
+        type: bool
+        required: false
+        default: false
+        description: Whether to configure tmux for the guest user.
+      utilities_configure_vim:
+        type: bool
+        required: false
+        default: false
+        description: Whether to configure vim for the guest user.
+      utilities_zsh_autosuggestions_version:
+        type: str
+        required: false
+        default: "v0.7.1"
+        description: Pinned git tag for zsh-autosuggestions.
+      utilities_zsh_syntax_highlighting_version:
+        type: str
+        required: false
+        default: "0.8.0"
+        description: Pinned git tag for zsh-syntax-highlighting.

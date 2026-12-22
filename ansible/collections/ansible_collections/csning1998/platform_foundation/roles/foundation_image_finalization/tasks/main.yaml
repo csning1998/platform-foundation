@@ -1,23 +1,41 @@
 ---
+- name: Assert required foundation_image_finalization inputs are non-empty strings
+  ansible.builtin.assert:
+    that:
+      - foundation_image_finalization_expected_hostname is defined
+      - foundation_image_finalization_expected_hostname is string
+      - (foundation_image_finalization_expected_hostname | trim | length) > 0
+      - foundation_image_finalization_public_key_file is defined
+      - foundation_image_finalization_public_key_file is string
+      - (foundation_image_finalization_public_key_file | trim | length) > 0
+      - foundation_image_finalization_ssh_user is defined
+      - foundation_image_finalization_ssh_user is string
+      - (foundation_image_finalization_ssh_user | trim | length) > 0
+    fail_msg: >-
+      foundation_image_finalization requires non-empty strings for
+      foundation_image_finalization_expected_hostname,
+      foundation_image_finalization_public_key_file, and
+      foundation_image_finalization_ssh_user.
+
 - name: Section E. Finalize image and clean up
   block:
     - name: "Step 1. Ensure hostname is correct"
       ansible.builtin.hostname:
-        name: "{{ expected_hostname }}"
+        name: "{{ foundation_image_finalization_expected_hostname }}"
 
     - name: "Step 2. Ensure .ssh directory exists with correct permissions"
       ansible.builtin.file:
-        path: "/home/{{ ssh_user }}/.ssh"
+        path: "/home/{{ foundation_image_finalization_ssh_user }}/.ssh"
         state: directory
         mode: "0700"
-        owner: "{{ ssh_user }}"
-        group: "{{ ssh_user }}"
+        owner: "{{ foundation_image_finalization_ssh_user }}"
+        group: "{{ foundation_image_finalization_ssh_user }}"
 
     - name: "Step 3. Install the automated SSH public key for automation"
       ansible.posix.authorized_key:
-        user: "{{ ssh_user }}"
-        key: "{{ lookup('file', public_key_file | expanduser) }}"
-        path: "/home/{{ ssh_user }}/.ssh/authorized_keys"
+        user: "{{ foundation_image_finalization_ssh_user }}"
+        key: "{{ lookup('file', foundation_image_finalization_public_key_file | expanduser) }}"
+        path: "/home/{{ foundation_image_finalization_ssh_user }}/.ssh/authorized_keys"
         state: present
 
     - name: "Step 4. Remove installer netplan and cloud-init network overrides"

@@ -1,4 +1,12 @@
 ---
+- name: Assert required base_baremetal_haproxy inputs are valid
+  ansible.builtin.assert:
+    that:
+      - base_baremetal_haproxy_version is defined
+      - base_baremetal_haproxy_version is string
+      - (base_baremetal_haproxy_version | trim | length) > 0
+    fail_msg: "base_baremetal_haproxy requires a non-empty string for base_baremetal_haproxy_version."
+
 - name: "Block: Install Proxy Components"
   become: true
   block:

@@ -1,0 +1,17 @@
+---
+argument_specs:
+  main:
+    short_description: Install Redis server, Sentinel, and exporter into a Packer base image.
+    description: >-
+      Applies Redis OS prerequisites, configures the official Redis repository, installs
+      Redis server and Sentinel packages, and disables services for runtime configuration.
+    options:
+      base_baremetal_redis_version:
+        type: str
+        required: false
+        default: "8.12"
+        description: Redis major.minor release series pinned during package installation.
+      base_baremetal_redis_base:
+        type: dict
+        required: false
+        description: Structured Redis repository, package, service, and OS configuration.

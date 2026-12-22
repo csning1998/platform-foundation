@@ -1,4 +1,18 @@
 ---
+- name: Assert required base_docker_keycloak inputs are valid
+  ansible.builtin.assert:
+    that:
+      - base_docker_keycloak_version is defined
+      - base_docker_keycloak_version is string
+      - (base_docker_keycloak_version | trim | length) > 0
+      - base_docker_keycloak_keycloak is defined
+      - base_docker_keycloak_keycloak is mapping
+      - base_docker_keycloak_postgres is defined
+      - base_docker_keycloak_postgres is mapping
+    fail_msg: >-
+      base_docker_keycloak requires a non-empty base_docker_keycloak_version
+      and mapping values for base_docker_keycloak_keycloak and base_docker_keycloak_postgres.
+
 - name: "Step 1. Pull Keycloak Docker image"
   community.docker.docker_image:
     name: "{{ base_docker_keycloak_keycloak.image }}:{{ base_docker_keycloak_keycloak.version }}"

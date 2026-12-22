@@ -1,4 +1,19 @@
 ---
+- name: Assert required base_kubernetes_kubeadm inputs are valid
+  ansible.builtin.assert:
+    that:
+      - base_kubernetes_kubeadm_containerd_pause_image is defined
+      - base_kubernetes_kubeadm_containerd_pause_image is string
+      - (base_kubernetes_kubeadm_containerd_pause_image | trim | length) > 0
+      - base_kubernetes_kubeadm_version is defined
+      - base_kubernetes_kubeadm_version is string
+      - (base_kubernetes_kubeadm_version | trim | length) > 0
+      - base_kubernetes_kubeadm_base is defined
+      - base_kubernetes_kubeadm_base is mapping
+    fail_msg: >-
+      base_kubernetes_kubeadm requires non-empty containerd_pause_image and
+      version strings plus a mapping base_kubernetes_kubeadm_base.
+
 - name: Section A. Run OS prerequisites setup
   ansible.builtin.include_tasks: A-prerequisites-os.yaml
 

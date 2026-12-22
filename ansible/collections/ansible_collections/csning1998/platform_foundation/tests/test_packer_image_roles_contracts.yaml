@@ -1,0 +1,316 @@
+---
+- name: Verify Packer image-building role input contracts and README entries
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    collection_root: "{{ playbook_dir | dirname }}"
+    roles_dir: "{{ collection_root }}/roles"
+    role_contracts:
+      - role: foundation_image_finalization
+        required_options:
+          - foundation_image_finalization_expected_hostname
+          - foundation_image_finalization_public_key_file
+          - foundation_image_finalization_ssh_user
+      - role: base_kubernetes_microk8s
+        required_options:
+          - base_kubernetes_microk8s_ssh_user
+      - role: utilities
+        required_options:
+          - utilities_ssh_user
+    deprecated_keys:
+      - expected_hostname
+      - public_key_file
+      - ssh_user
+    role_task_files:
+      - foundation_image_finalization/tasks/main.yaml
+      - base_kubernetes_microk8s/tasks/main.yaml
+      - utilities/tasks/main.yaml
+      - utilities/tasks/setup-zsh.yaml
+    readme_required_vars:
+      - foundation_image_finalization_expected_hostname
+      - foundation_image_finalization_public_key_file
+      - foundation_image_finalization_ssh_user
+      - base_kubernetes_microk8s_ssh_user
+      - utilities_ssh_user
+
+  tasks:
+    - name: Case 1 - Check argument_specs.yml exists for all 3 Packer image roles
+      ansible.builtin.stat:
+        path: "{{ roles_dir }}/{{ item.role }}/meta/argument_specs.yml"
+      loop: "{{ role_contracts }}"
+      loop_control:
+        label: "{{ item.role }}"
+      register: argspec_stats
+
+    - name: Case 1 - Assert argument_specs.yml exists for all 3 roles
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+        fail_msg: "Missing {{ roles_dir }}/{{ item.item.role }}/meta/argument_specs.yml"
+      loop: "{{ argspec_stats.results }}"
+      loop_control:
+        label: "{{ item.item.role }}"
+
+    - name: Case 1 - Read argument_specs.yml for all 3 roles
+      ansible.builtin.slurp:
+        src: "{{ roles_dir }}/{{ item.role }}/meta/argument_specs.yml"
+      loop: "{{ role_contracts }}"
+      loop_control:
+        label: "{{ item.role }}"
+      register: argspec_files
+
+    - name: Case 1 - Assert required prefixed options are declared and legacy keys are absent
+      ansible.builtin.assert:
+        that:
+          - (item.item.required_options | difference(declared_required)) | length == 0
+          - (deprecated_keys | intersect(argspec_options.keys() | list)) | length == 0
+        fail_msg: >-
+          Role {{ item.item.role }} meta/argument_specs.yml must declare
+          {{ item.item.required_options }} as required: true and omit {{ deprecated_keys }}.
+      loop: "{{ argspec_files.results }}"
+      loop_control:
+        label: "{{ item.item.role }}"
+      vars:
+        argspec_options: "{{ (item.content | b64decode | from_yaml).argument_specs.main.options }}"
+        declared_required: >-
+          {{
+            argspec_options
+            | dict2items
+            | selectattr('value.required', 'defined')
+            | selectattr('value.required', 'equalto', true)
+            | map(attribute='key')
+            | list
+          }}
+
+    - name: Case 2 - Verify foundation_image_finalization fails validate_argument_spec when required input is omitted
+      block:
+        - name: Case 2 - Invoke foundation_image_finalization without expected_hostname
+          ansible.builtin.include_role:
+            name: csning1998.platform_foundation.foundation_image_finalization
+          vars:
+            foundation_image_finalization_public_key_file: "/tmp/example.pub"
+            foundation_image_finalization_ssh_user: "example-user"
+
+        - name: Case 2 - Fail if foundation_image_finalization did not fail validate_argument_spec
+          ansible.builtin.fail:
+            msg: "foundation_image_finalization should fail validate_argument_spec when required input is omitted"
+      rescue:
+        - name: Case 2 - Assert foundation_image_finalization failed at validate_argument_spec
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.validate_argument_spec'
+            fail_msg: "Expected validate_argument_spec failure, got {{ ansible_failed_task.action }}"
+
+    - name: Case 2 - Verify base_kubernetes_microk8s fails validate_argument_spec when required input is omitted
+      block:
+        - name: Case 2 - Invoke base_kubernetes_microk8s without ssh_user
+          ansible.builtin.include_role:
+            name: csning1998.platform_foundation.base_kubernetes_microk8s
+
+        - name: Case 2 - Fail if base_kubernetes_microk8s did not fail validate_argument_spec
+          ansible.builtin.fail:
+            msg: "base_kubernetes_microk8s should fail validate_argument_spec when required input is omitted"
+      rescue:
+        - name: Case 2 - Assert base_kubernetes_microk8s failed at validate_argument_spec
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.validate_argument_spec'
+            fail_msg: "Expected validate_argument_spec failure, got {{ ansible_failed_task.action }}"
+
+    - name: Case 2 - Verify utilities fails validate_argument_spec when required input is omitted
+      block:
+        - name: Case 2 - Invoke utilities without ssh_user
+          ansible.builtin.include_role:
+            name: csning1998.platform_foundation.utilities
+
+        - name: Case 2 - Fail if utilities did not fail validate_argument_spec
+          ansible.builtin.fail:
+            msg: "utilities should fail validate_argument_spec when required input is omitted"
+      rescue:
+        - name: Case 2 - Assert utilities failed at validate_argument_spec
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.validate_argument_spec'
+            fail_msg: "Expected validate_argument_spec failure, got {{ ansible_failed_task.action }}"
+
+    - name: Case 3 - Verify empty required string fails upfront assert for foundation_image_finalization
+      block:
+        - name: Case 3 - Invoke foundation_image_finalization with empty expected_hostname
+          ansible.builtin.include_role:
+            name: csning1998.platform_foundation.foundation_image_finalization
+          vars:
+            foundation_image_finalization_expected_hostname: ""
+            foundation_image_finalization_public_key_file: "/tmp/example.pub"
+            foundation_image_finalization_ssh_user: "example-user"
+
+        - name: Case 3 - Fail if foundation_image_finalization did not fail assert
+          ansible.builtin.fail:
+            msg: "foundation_image_finalization should fail assert on empty required string"
+      rescue:
+        - name: Case 3 - Assert foundation_image_finalization failed at ansible.builtin.assert
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.assert'
+            fail_msg: "Expected ansible.builtin.assert failure, got {{ ansible_failed_task.action }}"
+
+    - name: Case 3 - Verify empty required string fails upfront assert for base_kubernetes_microk8s
+      block:
+        - name: Case 3 - Invoke base_kubernetes_microk8s with whitespace ssh_user
+          ansible.builtin.include_role:
+            name: csning1998.platform_foundation.base_kubernetes_microk8s
+          vars:
+            base_kubernetes_microk8s_ssh_user: "   "
+
+        - name: Case 3 - Fail if base_kubernetes_microk8s did not fail assert
+          ansible.builtin.fail:
+            msg: "base_kubernetes_microk8s should fail assert on whitespace ssh_user"
+      rescue:
+        - name: Case 3 - Assert base_kubernetes_microk8s failed at ansible.builtin.assert
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.assert'
+            fail_msg: "Expected ansible.builtin.assert failure, got {{ ansible_failed_task.action }}"
+
+    - name: Case 3 - Verify empty required string fails upfront assert for utilities
+      block:
+        - name: Case 3 - Invoke utilities with whitespace ssh_user
+          ansible.builtin.include_role:
+            name: csning1998.platform_foundation.utilities
+          vars:
+            utilities_ssh_user: "   "
+
+        - name: Case 3 - Fail if utilities did not fail assert
+          ansible.builtin.fail:
+            msg: "utilities should fail assert on whitespace ssh_user"
+      rescue:
+        - name: Case 3 - Assert utilities failed at ansible.builtin.assert
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.assert'
+            fail_msg: "Expected ansible.builtin.assert failure, got {{ ansible_failed_task.action }}"
+
+    - name: Case 3 - Initialize upfront assert boundary failure accumulator
+      ansible.builtin.set_fact:
+        _contract_test_failures: []
+
+    - name: Case 3 - Verify extracted upfront assert tasks for negative and positive inputs
+      block:
+        - name: Case 3 - Create temporary directory for extracted upfront assert tasks
+          ansible.builtin.tempfile:
+            state: directory
+            prefix: test_packer_roles_assert_
+          register: assert_tmpdir
+
+        - name: Case 3 - Read tasks/main.yaml for all 3 roles
+          ansible.builtin.slurp:
+            src: "{{ roles_dir }}/{{ item.role }}/tasks/main.yaml"
+          loop: "{{ role_contracts }}"
+          loop_control:
+            label: "{{ item.role }}"
+          register: role_main_files
+
+        - name: Case 3 - Write extracted upfront assert task files
+          ansible.builtin.copy:
+            content: "{{ [(item.content | b64decode | from_yaml)[0]] | to_nice_yaml }}"
+            dest: "{{ assert_tmpdir.path }}/{{ item.item.role }}_assert.yaml"
+            mode: "0600"
+          loop: "{{ role_main_files.results }}"
+          loop_control:
+            label: "{{ item.item.role }}"
+
+        - name: Case 3 - Evaluate foundation_image_finalization negative assert case
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/foundation_image_finalization_assert.yaml"
+            case_label: "case3/foundation_image_finalization/neg/whitespace"
+            expect_assert_failure: true
+            foundation_image_finalization_expected_hostname: "   "
+            foundation_image_finalization_public_key_file: "/tmp/example.pub"
+            foundation_image_finalization_ssh_user: "example-user"
+
+        - name: Case 3 - Evaluate foundation_image_finalization positive assert case
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/foundation_image_finalization_assert.yaml"
+            case_label: "case3/foundation_image_finalization/pos/valid"
+            expect_assert_failure: false
+            foundation_image_finalization_expected_hostname: "example-host"
+            foundation_image_finalization_public_key_file: "/tmp/example.pub"
+            foundation_image_finalization_ssh_user: "example-user"
+
+        - name: Case 3 - Evaluate base_kubernetes_microk8s positive assert case
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/base_kubernetes_microk8s_assert.yaml"
+            case_label: "case3/base_kubernetes_microk8s/pos/valid"
+            expect_assert_failure: false
+            base_kubernetes_microk8s_ssh_user: "example-user"
+
+        - name: Case 3 - Evaluate utilities positive assert case
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/utilities_assert.yaml"
+            case_label: "case3/utilities/pos/valid"
+            expect_assert_failure: false
+            utilities_ssh_user: "example-user"
+      always:
+        - name: Case 3 - Clean up temporary assert directory
+          ansible.builtin.file:
+            path: "{{ assert_tmpdir.path }}"
+            state: absent
+          when: assert_tmpdir is defined and assert_tmpdir.path is defined
+
+    - name: Case 3 - Assert zero upfront assert boundary failures
+      ansible.builtin.assert:
+        that:
+          - _contract_test_failures | length == 0
+        fail_msg: "Packer image role upfront assert failures: {{ _contract_test_failures }}"
+
+    - name: Case 4 - Read task files for all 3 roles
+      ansible.builtin.slurp:
+        src: "{{ roles_dir }}/{{ item }}"
+      loop: "{{ role_task_files }}"
+      register: task_file_contents
+
+    - name: Case 4 - Assert unprefixed variable regex matches legacy names and ignores prefixed names
+      ansible.builtin.assert:
+        that:
+          - "'expected_hostname' is regex(unprefixed_var_regex)"
+          - "'public_key_file' is regex(unprefixed_var_regex)"
+          - "'ssh_user' is regex(unprefixed_var_regex)"
+          - "not ('foundation_image_finalization_expected_hostname' is regex(unprefixed_var_regex))"
+          - "not ('utilities_ssh_user' is regex(unprefixed_var_regex))"
+        fail_msg: "Unprefixed variable regex failed self-check"
+      vars:
+        unprefixed_var_regex: '(?<![a-z0-9_])(expected_hostname|public_key_file|ssh_user)\b'
+
+    - name: Case 4 - Assert zero unprefixed expected_hostname, public_key_file, or ssh_user references
+      ansible.builtin.assert:
+        that:
+          - "not (file_text is regex(unprefixed_var_regex))"
+        fail_msg: "Legacy unprefixed Packer variable reference found in {{ item.item }}"
+      loop: "{{ task_file_contents.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      vars:
+        unprefixed_var_regex: '(?<![a-z0-9_])(expected_hostname|public_key_file|ssh_user)\b'
+        file_text: "{{ item.content | b64decode }}"
+
+    - name: Case 5 - Read Collection README.md
+      ansible.builtin.slurp:
+        src: "{{ collection_root }}/README.md"
+      register: collection_readme_raw
+
+    - name: Case 5 - Assert Collection README.md documents all 5 Packer image role inputs
+      ansible.builtin.assert:
+        that:
+          - item in readme_text
+        fail_msg: "Collection README.md must document {{ item }}"
+      loop: "{{ readme_required_vars }}"
+      vars:
+        readme_text: "{{ collection_readme_raw.content | b64decode }}"

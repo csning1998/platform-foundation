@@ -1,4 +1,21 @@
 ---
+- name: Assert required base_baremetal_vault inputs are valid
+  ansible.builtin.assert:
+    that:
+      - base_baremetal_vault_target_os is defined
+      - base_baremetal_vault_target_os is string
+      - (base_baremetal_vault_target_os | trim | length) > 0
+      - base_baremetal_vault_target_arch is defined
+      - base_baremetal_vault_target_arch is string
+      - (base_baremetal_vault_target_arch | trim | length) > 0
+      - base_baremetal_vault_target_version is defined
+      - base_baremetal_vault_target_version is string
+      - (base_baremetal_vault_target_version | trim | length) > 0
+    fail_msg: >-
+      base_baremetal_vault requires non-empty strings for
+      base_baremetal_vault_target_os, base_baremetal_vault_target_arch, and
+      base_baremetal_vault_target_version.
+
 - name: "Block A: Install Dependencies"
   become: true
   block:

@@ -1,4 +1,24 @@
 ---
+- name: Assert required foundation_common inputs are valid
+  ansible.builtin.assert:
+    that:
+      - foundation_common_node_exporter_base is mapping
+      - lookup('vars', item, default=None) is string
+      - (lookup('vars', item) | trim | length) > 0
+    fail_msg: >-
+      foundation_common requires a mapping foundation_common_node_exporter_base
+      and a non-empty string for {{ item }}.
+  loop:
+    - foundation_common_alloy_agent_version
+    - foundation_common_alloy_agent_sha256
+    - foundation_common_alloy_agent_os
+    - foundation_common_alloy_agent_arch
+    - foundation_common_alloy_agent_user
+    - foundation_common_alloy_agent_group
+    - foundation_common_alloy_agent_bin
+    - foundation_common_alloy_agent_config_dir
+    - foundation_common_alloy_agent_data_dir
+
 - name: "System: Apply OS baseline (apt, admin tools, terminfo, sysctl)"
   ansible.builtin.include_tasks: system-baseline.yaml
 

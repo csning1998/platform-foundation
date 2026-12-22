@@ -1,0 +1,17 @@
+---
+argument_specs:
+  main:
+    short_description: Install etcd and etcdctl binaries into a Packer base image.
+    description: >-
+      Downloads, extracts, and installs etcd and etcdctl binaries into the guest image
+      using the configured release version and installation paths.
+    options:
+      base_baremetal_etcd_version:
+        type: str
+        required: false
+        default: "3.5.14"
+        description: Upstream etcd release version without leading v prefix.
+      base_baremetal_etcd_base:
+        type: dict
+        required: false
+        description: Structured etcd download URL, install path, and binary list configuration.

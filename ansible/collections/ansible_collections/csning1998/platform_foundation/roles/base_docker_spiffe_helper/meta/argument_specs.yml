@@ -1,0 +1,26 @@
+---
+argument_specs:
+  main:
+    short_description: Build the spiffe-helper container image inside a Packer base image.
+    description: >-
+      Downloads the checksum-verified spiffe-helper release tarball and builds a scratch
+      container image tagged for local runtime use.
+    options:
+      base_docker_spiffe_helper_target_version:
+        type: str
+        required: false
+        description: Upstream spiffe-helper release version built into the image.
+      base_docker_spiffe_helper_target_arch:
+        type: str
+        required: false
+        default: "x86_64"
+        description: Target CPU architecture segment in spiffe-helper archive names.
+      base_docker_spiffe_helper_target_sha256:
+        type: str
+        required: false
+        default: "7fba909574320d6a656e2e7d7f0657890fefad08a2abecd86c7bafe62d6d9134"
+        description: Expected SHA-256 digest of the spiffe-helper release archive.
+      base_docker_spiffe_helper_image_tag:
+        type: str
+        required: false
+        description: Local Docker image name and tag assigned to the built spiffe-helper image.

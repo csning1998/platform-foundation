@@ -1,4 +1,12 @@
 ---
+- name: Assert required base_kubernetes_microk8s inputs are non-empty strings
+  ansible.builtin.assert:
+    that:
+      - base_kubernetes_microk8s_ssh_user is defined
+      - base_kubernetes_microk8s_ssh_user is string
+      - (base_kubernetes_microk8s_ssh_user | trim | length) > 0
+    fail_msg: "base_kubernetes_microk8s requires a non-empty string for base_kubernetes_microk8s_ssh_user."
+
 - name: "Block Pre: Revive Snapd (Required for MicroK8s)"
   become: true
   block:
@@ -98,7 +106,7 @@
   block:
     - name: "Step C1. Add user to the 'microk8s' group"
       ansible.builtin.user:
-        name: "{{ ssh_user }}"
+        name: "{{ base_kubernetes_microk8s_ssh_user }}"
         groups: "{{ base_kubernetes_microk8s_base.user_group }}"
         append: true
 

@@ -1,0 +1,21 @@
+---
+argument_specs:
+  main:
+    short_description: Install and prepare MicroK8s inside a Packer base image.
+    description: >-
+      Enables snapd, installs MicroK8s with kubectl and helm aliases, grants the build user
+      membership in the microk8s group, and resets cluster state for golden image capture.
+    options:
+      base_kubernetes_microk8s_ssh_user:
+        type: str
+        required: true
+        description: Guest login user added to the microk8s system group.
+      base_kubernetes_microk8s_version:
+        type: str
+        required: false
+        default: "1.32"
+        description: MicroK8s snap channel minor version.
+      base_kubernetes_microk8s_base:
+        type: dict
+        required: false
+        description: Structured snapd, alias, sudoers, and lifecycle command configuration.

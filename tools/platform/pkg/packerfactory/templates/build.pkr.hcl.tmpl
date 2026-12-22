@@ -36,9 +36,11 @@ build {
       "ANSIBLE_CONFIG=${var.ansible_config}"
     ]
     extra_arguments = concat([
-      "--extra-vars", "expected_hostname=${local.final_hostname}",
-      "--extra-vars", "public_key_file=${var.ssh_public_key_path}",
-      "--extra-vars", "ssh_user=${local.ssh_username}",
+      "--extra-vars", "foundation_image_finalization_expected_hostname=${local.final_hostname}",
+      "--extra-vars", "foundation_image_finalization_public_key_file=${var.ssh_public_key_path}",
+      "--extra-vars", "foundation_image_finalization_ssh_user=${local.ssh_username}",
+      "--extra-vars", "base_kubernetes_microk8s_ssh_user=${local.ssh_username}",
+      "--extra-vars", "utilities_ssh_user=${local.ssh_username}",
       "--extra-vars", "ansible_ssh_transfer_method=piped",
     ], var.extra_vars, ["-v"])
   }
