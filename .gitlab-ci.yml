@@ -49,11 +49,19 @@ include:
       # Layers reference modules by relative path.
       # - local: ".gitlab/ci/modules-terraform.yml"
   - local: ".gitlab/ci/collection-ansible.yml"
+  - local: ".gitlab/ci/test-iac.yml"
 
 # Ansible ignores an ansible.cfg in the world-writable checkout of the runner, unless ANSIBLE_CONFIG names the file.
 lint:ansible:
   variables:
     ANSIBLE_CONFIG: "${CI_PROJECT_DIR}/ansible/ansible.cfg"
+
+# Python tests also verify Terraform image triggers and Ansible download resilience.
+test:python:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_TAG'
 
 # internal/libvirtops uses cgo bindings against libvirt.org/go/libvirt. The golang:*-alpine image of the lang-go
 # component sets CGO_ENABLED=0 and lacks the libvirt headers. The overrides below are specific to

@@ -1,0 +1,108 @@
+---
+# Runs the full Ansible collection contract suite and all Terraform module tests
+# on every merge request, default-branch push, and release tag.
+
+.test-iac-rules:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_TAG'
+
+test:ansible:
+  extends: .test-iac-rules
+  stage: test
+  image: python:3.13-alpine
+  needs: []
+  interruptible: true
+  variables:
+    COLLECTION_DIR: ansible/collections/ansible_collections/csning1998/platform_foundation
+    ANSIBLE_CONFIG: '${CI_PROJECT_DIR}/ansible.cfg'
+    ANSIBLE_COLLECTIONS_PATH: '${CI_PROJECT_DIR}/ansible/collections'
+    ANSIBLE_CORE_VERSION: '2.20.5'
+  before_script:
+    - pip install --no-cache-dir "ansible-core==${ANSIBLE_CORE_VERSION}"
+  script:
+    - |
+      set -eu
+      TEST_DIR="${COLLECTION_DIR}/tests"
+      FAIL_LOG=$(mktemp)
+      trap 'rm -f "${FAIL_LOG}"' EXIT
+      PLAYBOOKS=$(
+        find "${TEST_DIR}" -maxdepth 1 -type f \
+          \( -name 'test_*.yaml' -o -name 'test_*.yml' \) \
+        | sort
+      )
+      if [ -z "${PLAYBOOKS}" ]; then
+        echo "No Ansible test playbooks found in ${TEST_DIR}." >&2
+        exit 1
+      fi
+      for PLAYBOOK in ${PLAYBOOKS}; do
+        echo "=== Running ${PLAYBOOK} ==="
+        if ! ansible-playbook "${PLAYBOOK}"; then
+          echo "${PLAYBOOK}" >> "${FAIL_LOG}"
+        fi
+      done
+      if [ -s "${FAIL_LOG}" ]; then
+        echo "Failed Ansible test playbooks:" >&2
+        cat "${FAIL_LOG}" >&2
+        exit 1
+      fi
+
+test:terraform:
+  extends: .test-iac-rules
+  stage: test
+  image:
+    name: hashicorp/terraform:1.17.3
+    entrypoint: ['']
+  needs:
+    - job: fmt:terraform
+      optional: true
+  interruptible: true
+  variables:
+    TF_IN_AUTOMATION: 'true'
+  script:
+    - |
+      set -eu
+      FAIL_LOG=$(mktemp)
+      trap 'rm -f "${FAIL_LOG}"' EXIT
+      REPORT_DIR="${CI_PROJECT_DIR}/reports/terraform"
+      mkdir -p "${REPORT_DIR}"
+      TEST_DIRS=$(
+        find terraform \
+          -path '*/.terraform/*' -prune -o \
+          -type f \( -name '*.tftest.hcl' -o -name '*.tftest.json' \) -print \
+        | while IFS= read -r TEST_FILE; do
+            DIR=$(dirname "${TEST_FILE}")
+            if [ "$(basename "${DIR}")" = "tests" ]; then
+              dirname "${DIR}"
+            else
+              echo "${DIR}"
+            fi
+          done \
+        | sort -u
+      )
+      if [ -z "${TEST_DIRS}" ]; then
+        echo "No Terraform test suites found under terraform/." >&2
+        exit 1
+      fi
+      for MODULE_DIR in ${TEST_DIRS}; do
+        echo "=== Testing ${MODULE_DIR} ==="
+        SLUG=$(printf '%s' "${MODULE_DIR}" | tr '/' '_')
+        if ! (
+          cd "${MODULE_DIR}"
+          terraform init -backend=false -input=false -no-color
+          terraform test -no-color -junit-xml="${REPORT_DIR}/${SLUG}.xml"
+        ); then
+          echo "${MODULE_DIR}" >> "${FAIL_LOG}"
+        fi
+      done
+      if [ -s "${FAIL_LOG}" ]; then
+        echo "Failed Terraform test modules:" >&2
+        cat "${FAIL_LOG}" >&2
+        exit 1
+      fi
+  artifacts:
+    when: always
+    reports:
+      junit: reports/terraform/*.xml
+    expire_in: 1 day
