@@ -16,9 +16,15 @@
         - "{{ _platform_postgres_ufw_ports }}"
         - >-
           {{
-            platform_postgres_client_cidrs.split(' ')
+            platform_postgres_client_cidrs.split()
             if platform_postgres_client_cidrs is string
-            else platform_postgres_client_cidrs
+            else (
+              platform_postgres_client_cidrs
+              | map('string')
+              | map('trim')
+              | reject('equalto', '')
+              | list
+            )
           }}
       vars:
         _platform_postgres_ufw_ports:

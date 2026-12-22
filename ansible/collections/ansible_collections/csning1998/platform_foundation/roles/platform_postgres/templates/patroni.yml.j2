@@ -45,7 +45,7 @@ bootstrap:
     - hostssl all all {{ terraform_runner_subnet | default('172.16.137.0/24') }} "{{ platform_postgres_password_encryption }}"
 
     # Exception: Harbor Application lacks native mTLS client cert support
-{% set _pg_client_cidrs = platform_postgres_client_cidrs.split(' ') if platform_postgres_client_cidrs is string else platform_postgres_client_cidrs %}
+{% set _pg_client_cidrs = platform_postgres_client_cidrs.split() if platform_postgres_client_cidrs is string else (platform_postgres_client_cidrs | map('string') | map('trim') | reject('equalto', '') | list) %}
 {% for subnet in _pg_client_cidrs %}
     - hostssl all harbor {{ subnet }} "{{ platform_postgres_password_encryption }}"
 {% endfor %}

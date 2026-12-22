@@ -5,7 +5,33 @@
       - platform_etcd_cluster_name is defined
       - platform_etcd_cluster_name | trim | length > 0
       - platform_etcd_client_cidrs is defined
-      - platform_etcd_client_cidrs | length > 0
+      - >-
+        platform_etcd_client_cidrs is string
+        or (
+          platform_etcd_client_cidrs is sequence
+          and platform_etcd_client_cidrs is not mapping
+        )
+      - >-
+        (
+          platform_etcd_client_cidrs.split()
+          if platform_etcd_client_cidrs is string
+          else (
+            platform_etcd_client_cidrs
+            | map('string')
+            | map('trim')
+            | reject('equalto', '')
+            | list
+          )
+        ) | length > 0
+      - >-
+        platform_etcd_client_cidrs is string
+        or (
+          platform_etcd_client_cidrs
+          | map('string')
+          | map('trim')
+          | select('equalto', '')
+          | list
+        ) | length == 0
     fail_msg: >-
       platform_etcd_cluster_name and platform_etcd_client_cidrs
       must both be supplied by the caller.
@@ -81,9 +107,15 @@
         src: "{{ item }}"
       loop: >-
         {{
-          platform_etcd_client_cidrs.split(' ')
+          platform_etcd_client_cidrs.split()
           if platform_etcd_client_cidrs is string
-          else platform_etcd_client_cidrs
+          else (
+            platform_etcd_client_cidrs
+            | map('string')
+            | map('trim')
+            | reject('equalto', '')
+            | list
+          )
         }}
       when: platform_etcd_ufw_stat.stat.exists
 
