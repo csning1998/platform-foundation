@@ -277,15 +277,28 @@
       loop: "{{ role_task_files }}"
       register: task_file_contents
 
+    - name: Case 4 - Assert unprefixed variable regex matches legacy names and ignores prefixed names
+      ansible.builtin.assert:
+        that:
+          - "'expected_hostname' is regex(unprefixed_var_regex)"
+          - "'public_key_file' is regex(unprefixed_var_regex)"
+          - "'ssh_user' is regex(unprefixed_var_regex)"
+          - "not ('foundation_image_finalization_expected_hostname' is regex(unprefixed_var_regex))"
+          - "not ('utilities_ssh_user' is regex(unprefixed_var_regex))"
+        fail_msg: "Unprefixed variable regex failed self-check"
+      vars:
+        unprefixed_var_regex: '(?<![a-z0-9_])(expected_hostname|public_key_file|ssh_user)\b'
+
     - name: Case 4 - Assert zero unprefixed expected_hostname, public_key_file, or ssh_user references
       ansible.builtin.assert:
         that:
-          - "not (file_text is regex('(?<![a-z0-9_])(expected_hostname|public_key_file|ssh_user)\\b'))"
+          - "not (file_text is regex(unprefixed_var_regex))"
         fail_msg: "Legacy unprefixed Packer variable reference found in {{ item.item }}"
       loop: "{{ task_file_contents.results }}"
       loop_control:
         label: "{{ item.item }}"
       vars:
+        unprefixed_var_regex: '(?<![a-z0-9_])(expected_hostname|public_key_file|ssh_user)\b'
         file_text: "{{ item.content | b64decode }}"
 
     - name: Case 5 - Read Collection README.md
