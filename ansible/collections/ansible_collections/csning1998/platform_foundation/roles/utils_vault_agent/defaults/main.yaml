@@ -44,7 +44,7 @@ utils_vault_agent_helper_container_name: "spiffe-helper"
 utils_vault_agent_helper_image: "spiffe-helper:{{ utils_common_defaults_spiffe_helper_version }}"
 utils_vault_agent_socket_dir: "{{ utils_spire_agent_socket_dir | default('/run/spire-agent/public') }}"
 # Bind-mount the parent directory to avoid a stale inode when spire-agent recreates RuntimeDirectory.
-utils_vault_agent_socket_mount_dir: "{{ utils_vault_agent_socket_dir | dirname }}"
+utils_vault_agent_socket_mount_dir: "{{ utils_vault_agent_socket_dir | regex_replace('/+$', '') | dirname }}"
 utils_vault_agent_jwt_dir: "/run/spiffe-helper"
 utils_vault_agent_jwt_file: "vault.jwt"
 utils_vault_agent_jwt_audience: "vault"

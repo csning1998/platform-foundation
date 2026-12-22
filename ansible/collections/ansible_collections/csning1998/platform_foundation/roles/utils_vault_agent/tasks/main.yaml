@@ -2,13 +2,13 @@
 - name: "Assert required utils_vault_agent inputs are non-empty"
   ansible.builtin.assert:
     that:
-      - utils_vault_agent_vault_downstream_url | trim | length > 0
+      - utils_vault_agent_vault_downstream_url | trim | trim('/') | length > 0
       - utils_vault_agent_spire_cluster_name | trim | length > 0
       - utils_vault_agent_vault_downstream_issuer_cert_b64 | trim | length > 0
       - utils_vault_agent_vault_listener_ca_cert_b64 | trim | length > 0
-      - utils_vault_agent_auth_mount | trim | length > 0
+      - utils_vault_agent_auth_mount | trim | trim('/') | length > 0
       - utils_vault_agent_auth_role_name | trim | length > 0
-      - utils_vault_agent_pki_mount | trim | length > 0
+      - utils_vault_agent_pki_mount | trim | trim('/') | length > 0
       - utils_vault_agent_pki_role_name | trim | length > 0
       - utils_vault_agent_common_name | trim | length > 0
     fail_msg: "All required utils_vault_agent_* string inputs must be non-empty."
