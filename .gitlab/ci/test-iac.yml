@@ -1,6 +1,5 @@
 ---
-# Runs the full Ansible collection contract suite and all Terraform module tests
-# on every merge request, default-branch push, and release tag.
+# Omits changes filters to catch cross domain IaC regressions across Ansible and Terraform suites.
 
 .test-iac-rules:
   rules:
@@ -17,10 +16,27 @@ test:ansible:
   variables:
     COLLECTION_DIR: ansible/collections/ansible_collections/csning1998/platform_foundation
     ANSIBLE_CONFIG: '${CI_PROJECT_DIR}/ansible.cfg'
-    ANSIBLE_COLLECTIONS_PATH: '${CI_PROJECT_DIR}/ansible/collections'
+    ANSIBLE_COLLECTIONS_PATH: '${CI_PROJECT_DIR}/ansible/collections:/tmp/ansible-collections'
     ANSIBLE_CORE_VERSION: '2.20.5'
   before_script:
     - pip install --no-cache-dir "ansible-core==${ANSIBLE_CORE_VERSION}"
+    - |
+      python3 - "${COLLECTION_DIR}/galaxy.yml" /tmp/collection-requirements.yml <<'PY'
+      import sys
+      import yaml
+
+      with open(sys.argv[1], encoding="utf-8") as handle:
+          deps = (yaml.safe_load(handle) or {}).get("dependencies") or {}
+      reqs = {
+          "collections": [
+              {"name": name, "version": spec}
+              for name, spec in sorted(deps.items())
+          ]
+      }
+      with open(sys.argv[2], "w", encoding="utf-8") as handle:
+          yaml.safe_dump(reqs, handle, sort_keys=False)
+      PY
+    - ansible-galaxy collection install -r /tmp/collection-requirements.yml -p /tmp/ansible-collections
   script:
     - |
       set -eu
