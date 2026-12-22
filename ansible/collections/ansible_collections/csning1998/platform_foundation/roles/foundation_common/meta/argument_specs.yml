@@ -1,0 +1,57 @@
+---
+argument_specs:
+  main:
+    short_description: Apply common OS baseline, Node Exporter, and Grafana Alloy in a Packer image.
+    description: >-
+      Installs base OS packages and sysctl settings, enables Prometheus Node Exporter, and
+      installs the checksum-verified Grafana Alloy agent binary.
+    options:
+      foundation_common_node_exporter_base:
+        type: dict
+        required: false
+        description: Structured Prometheus Node Exporter package and service configuration.
+      foundation_common_alloy_agent_version:
+        type: str
+        required: false
+        default: "1.17.1"
+        description: Grafana Alloy release version installed into the image.
+      foundation_common_alloy_agent_sha256:
+        type: str
+        required: false
+        default: "b92bfa2815a0a2c51477b4965d1ace3bf2ffc7b841e1361bd4cda6069e8c65bd"
+        description: Expected SHA-256 digest of the Grafana Alloy release archive.
+      foundation_common_alloy_agent_os:
+        type: str
+        required: false
+        default: "linux"
+        description: Target operating system segment in Grafana Alloy archive names.
+      foundation_common_alloy_agent_arch:
+        type: str
+        required: false
+        default: "amd64"
+        description: Target CPU architecture segment in Grafana Alloy archive names.
+      foundation_common_alloy_agent_user:
+        type: str
+        required: false
+        default: "alloy"
+        description: System user created to run the Grafana Alloy service.
+      foundation_common_alloy_agent_group:
+        type: str
+        required: false
+        default: "alloy"
+        description: System group created for the Grafana Alloy service.
+      foundation_common_alloy_agent_bin:
+        type: str
+        required: false
+        default: "/usr/local/bin/alloy"
+        description: Destination path of the installed Grafana Alloy binary.
+      foundation_common_alloy_agent_config_dir:
+        type: str
+        required: false
+        default: "/etc/alloy"
+        description: Configuration directory created for Grafana Alloy.
+      foundation_common_alloy_agent_data_dir:
+        type: str
+        required: false
+        default: "/var/lib/alloy"
+        description: Data directory created for Grafana Alloy state.

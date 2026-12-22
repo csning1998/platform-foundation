@@ -1,4 +1,16 @@
 ---
+- name: Assert required base_baremetal_redis inputs are valid
+  ansible.builtin.assert:
+    that:
+      - base_baremetal_redis_version is defined
+      - base_baremetal_redis_version is string
+      - (base_baremetal_redis_version | trim | length) > 0
+      - base_baremetal_redis_base is defined
+      - base_baremetal_redis_base is mapping
+    fail_msg: >-
+      base_baremetal_redis requires a non-empty base_baremetal_redis_version
+      and a mapping base_baremetal_redis_base.
+
 - name: "Section A: Run OS prerequisites for Redis"
   ansible.builtin.include_tasks: A-prerequisites.yaml
 

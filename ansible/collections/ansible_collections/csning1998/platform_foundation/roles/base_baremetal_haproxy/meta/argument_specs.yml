@@ -1,0 +1,13 @@
+---
+argument_specs:
+  main:
+    short_description: Install HAProxy, Keepalived, and base networking settings into a Packer image.
+    description: >-
+      Installs HAProxy, Keepalived, and socat, disables services for runtime provisioning,
+      clears the default configuration, and configures forwarding sysctls.
+    options:
+      base_baremetal_haproxy_version:
+        type: str
+        required: false
+        default: "3.2"
+        description: HAProxy minor release series pinned during package installation.

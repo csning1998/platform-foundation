@@ -1,0 +1,22 @@
+---
+argument_specs:
+  main:
+    short_description: Preload the Harbor offline installer and Python hvac into a Packer image.
+    description: >-
+      Downloads the checksum-verified Harbor offline installer archive, extracts it into
+      the target install directory, and installs python3-hvac.
+    options:
+      base_docker_harbor_version:
+        type: str
+        required: false
+        default: "2.14.2"
+        description: Harbor release version preloaded into the image.
+      base_docker_harbor_sha256:
+        type: str
+        required: false
+        default: "fd69d363946809ff7821f4fdbaca323e1c55c0649ffa82f8acc6085ff0eb262d"
+        description: Expected SHA-256 digest of the Harbor offline installer archive.
+      base_docker_harbor_preload:
+        type: dict
+        required: false
+        description: Structured Harbor version, destination directory, and archive filename config.

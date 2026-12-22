@@ -1,0 +1,17 @@
+---
+argument_specs:
+  main:
+    short_description: Install PostgreSQL and Patroni runtime dependencies into a Packer base image.
+    description: >-
+      Configures the official PostgreSQL apt repository, installs versioned PostgreSQL
+      packages, and prepares Patroni and exporter runtime dependencies.
+    options:
+      base_baremetal_postgres_version:
+        type: str
+        required: false
+        default: "18"
+        description: Major PostgreSQL version installed from the PGDG repository.
+      base_baremetal_postgres_base:
+        type: dict
+        required: false
+        description: Structured PostgreSQL repository and package configuration.

@@ -1,4 +1,14 @@
 ---
+- name: Assert required base_docker inputs are valid
+  ansible.builtin.assert:
+    that:
+      - base_docker_base is defined
+      - base_docker_base is mapping
+      - base_docker_base.group_name is defined
+      - base_docker_base.group_name is string
+      - (base_docker_base.group_name | trim | length) > 0
+    fail_msg: "base_docker requires a mapping base_docker_base with a non-empty group_name."
+
 - name: "Step 1. Install Docker SDK for Python"
   ansible.builtin.pip:
     name: "{{ base_docker_base.packages.pip }}"

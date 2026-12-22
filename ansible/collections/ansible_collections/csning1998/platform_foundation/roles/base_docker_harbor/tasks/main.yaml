@@ -1,4 +1,19 @@
 ---
+- name: Assert required base_docker_harbor inputs are valid
+  ansible.builtin.assert:
+    that:
+      - base_docker_harbor_version is defined
+      - base_docker_harbor_version is string
+      - (base_docker_harbor_version | trim | length) > 0
+      - base_docker_harbor_sha256 is defined
+      - base_docker_harbor_sha256 is string
+      - (base_docker_harbor_sha256 | trim | length) > 0
+      - base_docker_harbor_preload is defined
+      - base_docker_harbor_preload is mapping
+    fail_msg: >-
+      base_docker_harbor requires non-empty base_docker_harbor_version and
+      base_docker_harbor_sha256 plus a mapping base_docker_harbor_preload.
+
 - name: "Step 1. Create directory for Harbor installer"
   ansible.builtin.file:
     path: "{{ base_docker_harbor_preload.dest_dir }}" # e.g. /opt/harbor

@@ -1,4 +1,16 @@
 ---
+- name: Assert required base_docker_spiffe_helper inputs are valid
+  ansible.builtin.assert:
+    that:
+      - lookup('vars', item, default=None) is string
+      - (lookup('vars', item) | trim | length) > 0
+    fail_msg: "{{ item }} must be a non-empty string."
+  loop:
+    - base_docker_spiffe_helper_target_version
+    - base_docker_spiffe_helper_target_arch
+    - base_docker_spiffe_helper_target_sha256
+    - base_docker_spiffe_helper_image_tag
+
 - name: "Block A: Build spiffe-helper Container Image"
   become: true
   block:

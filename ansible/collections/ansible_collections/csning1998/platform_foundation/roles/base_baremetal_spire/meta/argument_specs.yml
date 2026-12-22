@@ -1,0 +1,38 @@
+---
+argument_specs:
+  main:
+    short_description: Install SPIRE Server and OIDC Discovery Provider binaries into a Packer image.
+    description: >-
+      Downloads checksum-verified SPIRE Server and spire-extras archives, installs the
+      binaries under /usr/local/bin, and creates the SPIRE system account.
+    options:
+      base_baremetal_spire_target_os:
+        type: str
+        required: false
+        default: "linux"
+        description: Target operating system segment in SPIRE release archive names.
+      base_baremetal_spire_target_arch:
+        type: str
+        required: false
+        default: "amd64"
+        description: Target CPU architecture segment in SPIRE release archive names.
+      base_baremetal_spire_target_libc:
+        type: str
+        required: false
+        default: "musl"
+        description: Target libc segment in SPIRE release archive names.
+      base_baremetal_spire_target_version:
+        type: str
+        required: false
+        default: "1.15.3"
+        description: SPIRE release version installed into the image.
+      base_baremetal_spire_target_sha256:
+        type: str
+        required: false
+        default: "ca1a4d1155317bdd2afc7f36663828a10410c7c840e54725b90b4064b0a301c7"
+        description: Expected SHA-256 digest of the SPIRE Server release archive.
+      base_baremetal_spire_extras_target_sha256:
+        type: str
+        required: false
+        default: "625aff623d620dce459d730565709f12b4d6ce2c18a08aa16eb86df03069ccf1"
+        description: Expected SHA-256 digest of the spire-extras release archive.

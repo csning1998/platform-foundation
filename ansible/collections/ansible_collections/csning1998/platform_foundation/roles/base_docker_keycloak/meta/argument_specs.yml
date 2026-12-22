@@ -1,0 +1,21 @@
+---
+argument_specs:
+  main:
+    short_description: Pre-pull Keycloak and PostgreSQL container images into a Packer image.
+    description: >-
+      Pulls the configured Keycloak and PostgreSQL Docker images into the local daemon
+      cache during Packer image construction.
+    options:
+      base_docker_keycloak_version:
+        type: str
+        required: false
+        default: "26.6.1"
+        description: Keycloak container image tag pre-pulled into the image.
+      base_docker_keycloak_keycloak:
+        type: dict
+        required: false
+        description: Structured Keycloak image repository and version configuration.
+      base_docker_keycloak_postgres:
+        type: dict
+        required: false
+        description: Structured PostgreSQL image repository and version configuration.

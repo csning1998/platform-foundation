@@ -1,0 +1,404 @@
+---
+- name: Verify remaining 13 Packer base and foundation image role input contracts
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    collection_root: "{{ playbook_dir | dirname }}"
+    roles_dir: "{{ collection_root }}/roles"
+    ansible_distribution_release: "noble"
+    role_contracts:
+      - role: base_baremetal_etcd
+        options:
+          - { name: base_baremetal_etcd_version, type: str }
+          - { name: base_baremetal_etcd_base, type: dict }
+      - role: base_baremetal_haproxy
+        options:
+          - { name: base_baremetal_haproxy_version, type: str }
+      - role: base_baremetal_minio
+        options:
+          - { name: base_baremetal_minio_version, type: str }
+          - { name: base_baremetal_minio_base, type: dict }
+      - role: base_baremetal_postgres
+        options:
+          - { name: base_baremetal_postgres_version, type: str }
+          - { name: base_baremetal_postgres_base, type: dict }
+      - role: base_baremetal_redis
+        options:
+          - { name: base_baremetal_redis_version, type: str }
+          - { name: base_baremetal_redis_base, type: dict }
+      - role: base_baremetal_spire
+        options:
+          - { name: base_baremetal_spire_target_os, type: str }
+          - { name: base_baremetal_spire_target_arch, type: str }
+          - { name: base_baremetal_spire_target_libc, type: str }
+          - { name: base_baremetal_spire_target_version, type: str }
+          - { name: base_baremetal_spire_target_sha256, type: str }
+          - { name: base_baremetal_spire_extras_target_sha256, type: str }
+      - role: base_baremetal_vault
+        options:
+          - { name: base_baremetal_vault_target_os, type: str }
+          - { name: base_baremetal_vault_target_arch, type: str }
+          - { name: base_baremetal_vault_target_version, type: str }
+      - role: base_docker
+        options:
+          - { name: base_docker_base, type: dict }
+      - role: base_docker_harbor
+        options:
+          - { name: base_docker_harbor_version, type: str }
+          - { name: base_docker_harbor_sha256, type: str }
+          - { name: base_docker_harbor_preload, type: dict }
+      - role: base_docker_keycloak
+        options:
+          - { name: base_docker_keycloak_version, type: str }
+          - { name: base_docker_keycloak_keycloak, type: dict }
+          - { name: base_docker_keycloak_postgres, type: dict }
+      - role: base_docker_spiffe_helper
+        options:
+          - { name: base_docker_spiffe_helper_target_version, type: str }
+          - { name: base_docker_spiffe_helper_target_arch, type: str }
+          - { name: base_docker_spiffe_helper_target_sha256, type: str }
+          - { name: base_docker_spiffe_helper_image_tag, type: str }
+      - role: base_kubernetes_kubeadm
+        options:
+          - { name: base_kubernetes_kubeadm_containerd_pause_image, type: str }
+          - { name: base_kubernetes_kubeadm_version, type: str }
+          - { name: base_kubernetes_kubeadm_base, type: dict }
+      - role: foundation_common
+        options:
+          - { name: foundation_common_node_exporter_base, type: dict }
+          - { name: foundation_common_alloy_agent_version, type: str }
+          - { name: foundation_common_alloy_agent_sha256, type: str }
+          - { name: foundation_common_alloy_agent_os, type: str }
+          - { name: foundation_common_alloy_agent_arch, type: str }
+          - { name: foundation_common_alloy_agent_user, type: str }
+          - { name: foundation_common_alloy_agent_group, type: str }
+          - { name: foundation_common_alloy_agent_bin, type: str }
+          - { name: foundation_common_alloy_agent_config_dir, type: str }
+          - { name: foundation_common_alloy_agent_data_dir, type: str }
+
+    # Valid ADR-009 fictitious values shared across positive upfront assert checks
+    base_baremetal_etcd_version: "3.5.14"
+    base_baremetal_etcd_base:
+      version: "v3.5.14"
+    base_baremetal_haproxy_version: "3.2"
+    base_baremetal_minio_version: "RELEASE.2025-10-15T17-29-55Z"
+    base_baremetal_minio_base:
+      user: "minio-user"
+    base_baremetal_postgres_version: "18"
+    base_baremetal_postgres_base:
+      versions:
+        postgres: "18"
+    base_baremetal_redis_version: "8.12"
+    base_baremetal_redis_base:
+      packages:
+        apt: []
+    base_baremetal_spire_target_os: "linux"
+    base_baremetal_spire_target_arch: "amd64"
+    base_baremetal_spire_target_libc: "musl"
+    base_baremetal_spire_target_version: "1.15.3"
+    base_baremetal_spire_target_sha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    base_baremetal_spire_extras_target_sha256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    base_baremetal_vault_target_os: "linux"
+    base_baremetal_vault_target_arch: "amd64"
+    base_baremetal_vault_target_version: "2.2.0"
+    base_docker_base:
+      group_name: "docker"
+    base_docker_harbor_version: "2.14.2"
+    base_docker_harbor_sha256: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    base_docker_harbor_preload:
+      version: "2.14.2"
+    base_docker_keycloak_version: "26.6.1"
+    base_docker_keycloak_keycloak:
+      version: "26.6.1"
+    base_docker_keycloak_postgres:
+      version: "18-alpine"
+    base_docker_spiffe_helper_target_version: "0.10.1"
+    base_docker_spiffe_helper_target_arch: "x86_64"
+    base_docker_spiffe_helper_target_sha256: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    base_docker_spiffe_helper_image_tag: "spiffe-helper:0.10.1"
+    base_kubernetes_kubeadm_containerd_pause_image: "registry.k8s.io/pause:3.10.1"
+    base_kubernetes_kubeadm_version: "1.32.0"
+    base_kubernetes_kubeadm_base:
+      versions:
+        binary_full: "v1.32.0"
+    foundation_common_node_exporter_base:
+      package: "prometheus-node-exporter"
+    foundation_common_alloy_agent_version: "1.17.1"
+    foundation_common_alloy_agent_sha256: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    foundation_common_alloy_agent_os: "linux"
+    foundation_common_alloy_agent_arch: "amd64"
+    foundation_common_alloy_agent_user: "alloy"
+    foundation_common_alloy_agent_group: "alloy"
+    foundation_common_alloy_agent_bin: "/usr/local/bin/alloy"
+    foundation_common_alloy_agent_config_dir: "/etc/alloy"
+    foundation_common_alloy_agent_data_dir: "/var/lib/alloy"
+
+  tasks:
+    - name: Case 1 - Check argument_specs.yml exists for all 13 image roles
+      ansible.builtin.stat:
+        path: "{{ roles_dir }}/{{ item.role }}/meta/argument_specs.yml"
+      loop: "{{ role_contracts }}"
+      loop_control:
+        label: "{{ item.role }}"
+      register: argspec_stats
+
+    - name: Case 1 - Assert argument_specs.yml exists for all 13 roles
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+        fail_msg: "Missing {{ roles_dir }}/{{ item.item.role }}/meta/argument_specs.yml"
+      loop: "{{ argspec_stats.results }}"
+      loop_control:
+        label: "{{ item.item.role }}"
+
+    - name: Case 1 - Read argument_specs.yml for all 13 roles
+      ansible.builtin.slurp:
+        src: "{{ roles_dir }}/{{ item.role }}/meta/argument_specs.yml"
+      loop: "{{ role_contracts }}"
+      loop_control:
+        label: "{{ item.role }}"
+      register: argspec_files
+
+    - name: Case 1 - Index parsed argument_specs options by role
+      ansible.builtin.set_fact:
+        argspec_by_role: >-
+          {{
+            argspec_by_role | default({})
+            | combine({
+                item.item.role: (item.content | b64decode | from_yaml).argument_specs.main.options
+              })
+          }}
+      loop: "{{ argspec_files.results }}"
+      loop_control:
+        label: "{{ item.item.role }}"
+
+    - name: Case 1 - Assert every expected option is declared with its expected type
+      ansible.builtin.assert:
+        that:
+          - item.1.name in argspec_by_role[item.0.role]
+          - argspec_by_role[item.0.role][item.1.name].type | default('') == item.1.type
+        fail_msg: >-
+          Role {{ item.0.role }} option {{ item.1.name }} must be declared with type {{ item.1.type }}.
+      loop: "{{ role_contracts | subelements('options') }}"
+      loop_control:
+        label: "{{ item.0.role }}.{{ item.1.name }}"
+
+    - name: Case 2 - Verify non-string version fails upfront assert for base_baremetal_haproxy
+      block:
+        - name: Case 2 - Invoke base_baremetal_haproxy with non-string version
+          ansible.builtin.include_role:
+            name: csning1998.platform_foundation.base_baremetal_haproxy
+          vars:
+            base_baremetal_haproxy_version:
+              - "3.2"
+
+        - name: Case 2 - Fail if base_baremetal_haproxy did not fail assert
+          ansible.builtin.fail:
+            msg: "base_baremetal_haproxy should fail assert on non-string version"
+      rescue:
+        - name: Case 2 - Assert base_baremetal_haproxy failed at ansible.builtin.assert
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.assert'
+            fail_msg: "Expected ansible.builtin.assert failure, got {{ ansible_failed_task.action }}"
+
+    - name: Case 2 - Verify invalid option type fails validate_argument_spec for base_docker
+      block:
+        - name: Case 2 - Invoke base_docker with non-dict base config
+          ansible.builtin.include_role:
+            name: csning1998.platform_foundation.base_docker
+          vars:
+            base_docker_base: "not-a-dict"
+
+        - name: Case 2 - Fail if base_docker did not fail validate_argument_spec
+          ansible.builtin.fail:
+            msg: "base_docker should fail validate_argument_spec on invalid type"
+      rescue:
+        - name: Case 2 - Assert base_docker failed at validate_argument_spec
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.validate_argument_spec'
+            fail_msg: "Expected validate_argument_spec failure, got {{ ansible_failed_task.action }}"
+
+    - name: Case 3 - Initialize upfront assert boundary failure accumulator
+      ansible.builtin.set_fact:
+        _contract_test_failures: []
+
+    - name: Case 3 - Verify extracted upfront assert tasks for all 13 image roles
+      block:
+        - name: Case 3 - Create temporary directory for extracted upfront assert tasks
+          ansible.builtin.tempfile:
+            state: directory
+            prefix: test_base_roles_assert_
+          register: assert_tmpdir
+
+        - name: Case 3 - Read tasks/main.yaml for all 13 roles
+          ansible.builtin.slurp:
+            src: "{{ roles_dir }}/{{ item.role }}/tasks/main.yaml"
+          loop: "{{ role_contracts }}"
+          loop_control:
+            label: "{{ item.role }}"
+          register: role_main_files
+
+        - name: Case 3 - Assert first task of every role is ansible.builtin.assert
+          ansible.builtin.assert:
+            that:
+              - "'ansible.builtin.assert' in first_task"
+            fail_msg: "Role {{ item.item.role }} tasks/main.yaml task 0 must be ansible.builtin.assert"
+          loop: "{{ role_main_files.results }}"
+          loop_control:
+            label: "{{ item.item.role }}"
+          vars:
+            first_task: "{{ (item.content | b64decode | from_yaml)[0] }}"
+
+        - name: Case 3 - Write extracted upfront assert task files
+          ansible.builtin.copy:
+            content: "{{ [(item.content | b64decode | from_yaml)[0]] | to_nice_yaml }}"
+            dest: "{{ assert_tmpdir.path }}/{{ item.item.role }}_assert.yaml"
+            mode: "0600"
+          loop: "{{ role_main_files.results }}"
+          loop_control:
+            label: "{{ item.item.role }}"
+
+        - name: Case 3 - Evaluate positive upfront assert cases for all 13 roles
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          loop: "{{ role_contracts }}"
+          loop_control:
+            loop_var: pos_role
+            label: "pos/{{ pos_role.role }}"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/{{ pos_role.role }}_assert.yaml"
+            case_label: "case3/{{ pos_role.role }}/pos/valid"
+            expect_assert_failure: false
+
+        - name: Case 3 - Evaluate negative assert for base_baremetal_etcd
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/base_baremetal_etcd_assert.yaml"
+            case_label: "case3/base_baremetal_etcd/neg/blank_version"
+            expect_assert_failure: true
+            base_baremetal_etcd_version: "   "
+
+        - name: Case 3 - Evaluate negative assert for base_baremetal_haproxy
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/base_baremetal_haproxy_assert.yaml"
+            case_label: "case3/base_baremetal_haproxy/neg/blank_version"
+            expect_assert_failure: true
+            base_baremetal_haproxy_version: "   "
+
+        - name: Case 3 - Evaluate negative assert for base_baremetal_minio
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/base_baremetal_minio_assert.yaml"
+            case_label: "case3/base_baremetal_minio/neg/blank_version"
+            expect_assert_failure: true
+            base_baremetal_minio_version: "   "
+
+        - name: Case 3 - Evaluate negative assert for base_baremetal_postgres
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/base_baremetal_postgres_assert.yaml"
+            case_label: "case3/base_baremetal_postgres/neg/blank_version"
+            expect_assert_failure: true
+            base_baremetal_postgres_version: "   "
+
+        - name: Case 3 - Evaluate negative assert for base_baremetal_redis
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/base_baremetal_redis_assert.yaml"
+            case_label: "case3/base_baremetal_redis/neg/blank_version"
+            expect_assert_failure: true
+            base_baremetal_redis_version: "   "
+
+        - name: Case 3 - Evaluate negative assert for base_baremetal_spire
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/base_baremetal_spire_assert.yaml"
+            case_label: "case3/base_baremetal_spire/neg/blank_version"
+            expect_assert_failure: true
+            base_baremetal_spire_target_version: "   "
+
+        - name: Case 3 - Evaluate negative assert for base_baremetal_vault
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/base_baremetal_vault_assert.yaml"
+            case_label: "case3/base_baremetal_vault/neg/blank_version"
+            expect_assert_failure: true
+            base_baremetal_vault_target_version: "   "
+
+        - name: Case 3 - Evaluate negative assert for base_docker
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/base_docker_assert.yaml"
+            case_label: "case3/base_docker/neg/blank_group_name"
+            expect_assert_failure: true
+            base_docker_base:
+              group_name: "   "
+
+        - name: Case 3 - Evaluate negative assert for base_docker_harbor
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/base_docker_harbor_assert.yaml"
+            case_label: "case3/base_docker_harbor/neg/blank_version"
+            expect_assert_failure: true
+            base_docker_harbor_version: "   "
+
+        - name: Case 3 - Evaluate negative assert for base_docker_keycloak
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/base_docker_keycloak_assert.yaml"
+            case_label: "case3/base_docker_keycloak/neg/blank_version"
+            expect_assert_failure: true
+            base_docker_keycloak_version: "   "
+
+        - name: Case 3 - Evaluate negative assert for base_docker_spiffe_helper
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/base_docker_spiffe_helper_assert.yaml"
+            case_label: "case3/base_docker_spiffe_helper/neg/blank_version"
+            expect_assert_failure: true
+            base_docker_spiffe_helper_target_version: "   "
+
+        - name: Case 3 - Evaluate negative assert for base_kubernetes_kubeadm
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/base_kubernetes_kubeadm_assert.yaml"
+            case_label: "case3/base_kubernetes_kubeadm/neg/blank_version"
+            expect_assert_failure: true
+            base_kubernetes_kubeadm_version: "   "
+
+        - name: Case 3 - Evaluate negative assert for foundation_common
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/foundation_common_assert.yaml"
+            case_label: "case3/foundation_common/neg/blank_alloy_version"
+            expect_assert_failure: true
+            foundation_common_alloy_agent_version: "   "
+      always:
+        - name: Case 3 - Clean up temporary assert directory
+          ansible.builtin.file:
+            path: "{{ assert_tmpdir.path }}"
+            state: absent
+          when: assert_tmpdir is defined and assert_tmpdir.path is defined
+
+    - name: Case 3 - Assert zero upfront assert boundary failures across all 13 image roles
+      ansible.builtin.assert:
+        that:
+          - _contract_test_failures | length == 0
+        fail_msg: "Base/foundation image role upfront assert failures: {{ _contract_test_failures }}"

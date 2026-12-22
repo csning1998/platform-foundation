@@ -1,0 +1,17 @@
+---
+argument_specs:
+  main:
+    short_description: Build and install MinIO and mc binaries into a Packer base image.
+    description: >-
+      Installs Go, builds MinIO server and mc client binaries from source, creates the
+      system user and directories, and installs a disabled systemd unit.
+    options:
+      base_baremetal_minio_version:
+        type: str
+        required: false
+        default: "RELEASE.2025-10-15T17-29-55Z"
+        description: MinIO release tag installed via go install.
+      base_baremetal_minio_base:
+        type: dict
+        required: false
+        description: Structured MinIO user, paths, Go package, and mc release configuration.
