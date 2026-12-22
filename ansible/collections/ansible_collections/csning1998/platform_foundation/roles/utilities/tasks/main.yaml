@@ -1,4 +1,12 @@
 ---
+- name: Assert required utilities inputs are non-empty strings
+  ansible.builtin.assert:
+    that:
+      - utilities_ssh_user is defined
+      - utilities_ssh_user is string
+      - (utilities_ssh_user | trim | length) > 0
+    fail_msg: "utilities requires a non-empty string for utilities_ssh_user."
+
 - name: "Include Zsh setup tasks"
   ansible.builtin.include_tasks: setup-zsh.yaml
   when: utilities_configure_zsh | bool

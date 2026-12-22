@@ -1,0 +1,20 @@
+---
+argument_specs:
+  main:
+    short_description: Finalize a Packer-built guest image and clean cloud-init state.
+    description: >-
+      Sets the guest hostname, installs the automation SSH public key for the build user,
+      removes installer network overrides, and resets cloud-init state for cloning.
+    options:
+      foundation_image_finalization_expected_hostname:
+        type: str
+        required: true
+        description: Target hostname written to the guest image before cloud-init cleanup.
+      foundation_image_finalization_public_key_file:
+        type: str
+        required: true
+        description: Local path to the SSH public key installed into authorized_keys.
+      foundation_image_finalization_ssh_user:
+        type: str
+        required: true
+        description: Guest login user owning the .ssh directory and authorized_keys file.

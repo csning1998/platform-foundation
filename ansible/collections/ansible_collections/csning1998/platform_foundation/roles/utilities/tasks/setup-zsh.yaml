@@ -13,13 +13,13 @@
         cmd: |-
           sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended
       args:
-        creates: "/home/{{ ssh_user }}/.oh-my-zsh"
+        creates: "/home/{{ utilities_ssh_user }}/.oh-my-zsh"
       become: false
 
     - name: "Step 3. Install ZSH plugins"
       ansible.builtin.git:
         repo: "{{ item.repo }}"
-        dest: "/home/{{ ssh_user }}/{{ item.dest }}"
+        dest: "/home/{{ utilities_ssh_user }}/{{ item.dest }}"
         version: "{{ item.version }}"
       loop:
         - repo: "https://github.com/zsh-users/zsh-autosuggestions.git"
@@ -33,15 +33,15 @@
     - name: "Step 4. Configure ~/.zshrc"
       ansible.builtin.template:
         src: zshrc.j2
-        dest: "/home/{{ ssh_user }}/.zshrc"
-        owner: "{{ ssh_user }}"
-        group: "{{ ssh_user }}"
+        dest: "/home/{{ utilities_ssh_user }}/.zshrc"
+        owner: "{{ utilities_ssh_user }}"
+        group: "{{ utilities_ssh_user }}"
         mode: "0644"
       become: false
 
     - name: "Step 5. Set ZSH as default shell"
       ansible.builtin.user:
-        name: "{{ ssh_user }}"
+        name: "{{ utilities_ssh_user }}"
         shell: /usr/bin/zsh
       become: true
 
