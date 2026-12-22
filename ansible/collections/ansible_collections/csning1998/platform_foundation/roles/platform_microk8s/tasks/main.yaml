@@ -13,13 +13,22 @@
   ansible.builtin.include_role:
     name: csning1998.platform_foundation.utils_vault_agent
   vars:
-    vault_agent_owner: root
-    vault_agent_group: root
-    vault_agent_cert_base_dir: /etc/ssl/certs
-    vault_agent_cert_dirs:
-      - /etc/ssl/certs
-    vault_agent_wait_file: /etc/ssl/certs/ca-certificates.crt
-    vault_agent_post_command: update-ca-certificates
+    utils_vault_agent_owner: "root"
+    utils_vault_agent_group: "root"
+    utils_vault_agent_cert_base_dir: "/etc/ssl/certs"
+    utils_vault_agent_cert_dirs:
+      - "/etc/ssl/certs"
+    utils_vault_agent_wait_file: "/etc/ssl/certs/ca-certificates.crt"
+    utils_vault_agent_post_command: "update-ca-certificates"
+    utils_vault_agent_vault_downstream_url: "{{ vault_endpoint }}"
+    utils_vault_agent_spire_cluster_name: "{{ spire_cluster_name }}"
+    utils_vault_agent_vault_downstream_issuer_cert_b64: "{{ vault_intermediate_ca_b64 }}"
+    utils_vault_agent_vault_listener_ca_cert_b64: "{{ vault_ca_cert_b64 }}"
+    utils_vault_agent_auth_mount: "{{ vault_auth_path }}"
+    utils_vault_agent_auth_role_name: "{{ vault_agent_auth_role_name }}"
+    utils_vault_agent_pki_mount: "{{ vault_pki_mount_path }}"
+    utils_vault_agent_pki_role_name: "{{ vault_role_name }}"
+    utils_vault_agent_common_name: "{{ vault_agent_common_name }}"
 
 - name: "Section B. Cleanup and Prepare Nodes"
   ansible.builtin.include_tasks: C-nodes.yaml

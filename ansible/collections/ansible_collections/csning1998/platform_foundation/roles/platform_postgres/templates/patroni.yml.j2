@@ -1,7 +1,7 @@
 ---
 # Global settings for the Patroni cluster
-scope: {{ postgres_cluster_name }}
-namespace: /service/{{ postgres_cluster_name }}/postgres/
+scope: {{ platform_postgres_cluster_name }}
+namespace: /service/{{ platform_postgres_cluster_name }}/postgres/
 name: {{ inventory_hostname }}
 
 # REST API
@@ -45,7 +45,8 @@ bootstrap:
     - hostssl all all {{ terraform_runner_subnet | default('172.16.137.0/24') }} "{{ platform_postgres_password_encryption }}"
 
     # Exception: Harbor Application lacks native mTLS client cert support
-{% for subnet in postgres_mtls_node_subnet.split(' ') %}
+{% set _pg_client_cidrs = platform_postgres_client_cidrs.split() if platform_postgres_client_cidrs is string else (platform_postgres_client_cidrs | map('string') | map('trim') | reject('equalto', '') | list) %}
+{% for subnet in _pg_client_cidrs %}
     - hostssl all harbor {{ subnet }} "{{ platform_postgres_password_encryption }}"
 {% endfor %}
 
@@ -53,13 +54,13 @@ bootstrap:
     # Praefect connects via HAProxy VIP; the LB node IP falls in the mTLS subnet
     # and would be rejected by the clientcert=verify-ca rule below.
 {% if praefect_db_password is defined and praefect_db_password | length > 0 %}
-{% for subnet in postgres_mtls_node_subnet.split(' ') %}
+{% for subnet in _pg_client_cidrs %}
     - hostssl all praefect {{ subnet }} "{{ platform_postgres_password_encryption }}"
 {% endfor %}
 {% endif %}
 
     # Rule 1: K8s Node Network (Enforce mTLS) from Terraform
-{% for subnet in postgres_mtls_node_subnet.split(' ') %}
+{% for subnet in _pg_client_cidrs %}
     - hostssl all all {{ subnet }} "{{ platform_postgres_password_encryption }}" clientcert=verify-ca
 {% endfor %}
 

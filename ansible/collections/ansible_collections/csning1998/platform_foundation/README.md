@@ -4,15 +4,15 @@ This collection contains every Ansible role of `platform-foundation`. The roles 
 
 ## Section 1. Role Families
 
-| Prefix         | Stage                                                      |
-| :------------- | :--------------------------------------------------------- |
-| `base_`        | Installs packages into a Packer image                      |
-| `foundation_`  | Applies the common layer and the final cleanup of an image |
-| `platform_`    | Configures a service on a running guest                    |
-| `provision_`   | Configures a service after the platform stage completes    |
-| `utils_`       | Serves other roles through `include_role`                  |
-| `hypervisor_`  | Configures the physical hypervisor host                    |
-| `utilities`    | Configures the interactive shell of a guest                |
+| Prefix        | Stage                                                      |
+| :------------ | :--------------------------------------------------------- |
+| `base_`       | Installs packages into a Packer image                      |
+| `foundation_` | Applies the common layer and the final cleanup of an image |
+| `platform_`   | Configures a service on a running guest                    |
+| `provision_`  | Configures a service after the platform stage completes    |
+| `utils_`      | Serves other roles through `include_role`                  |
+| `hypervisor_` | Configures the physical hypervisor host                    |
+| `utilities`   | Configures the interactive shell of a guest                |
 
 ## Section 2. Consumption
 
@@ -26,10 +26,14 @@ This collection contains every Ansible role of `platform-foundation`. The roles 
 2. A constant which several roles share resides in the defaults of `utils_common_defaults`, and each reader declares that role as a dependency in `meta/main.yaml`.
 3. The caller MUST define the variables below in its own `group_vars`, since the values depend on the caller:
 
-| Variable                      | Meaning                                                                                  |
-| :---------------------------- | :--------------------------------------------------------------------------------------- |
-| `project_code`                | Owner code of the caller, which names the Vault Proxy identity in messages               |
-| `operator_vault_url`          | Operator Vault address, `VAULT_ADDR` of `vault-proxy-env` by default in `platform-foundation` |
-| `operator_vault_ca_cert_path` | CA file of the operator Vault listener                                                   |
-| `operator_vault_client_cert`  | Client certificate for the Vault Proxy, empty for a Vault without a Proxy                |
-| `operator_vault_client_key`   | Client key for the Vault Proxy, empty for a Vault without a Proxy                        |
+| Variable                         | Meaning                                                                                       |
+| :------------------------------- | :-------------------------------------------------------------------------------------------- |
+| `project_code`                   | Owner code of the caller, which names the Vault Proxy identity in messages                    |
+| `operator_vault_url`             | Operator Vault address, `VAULT_ADDR` of `vault-proxy-env` by default in `platform-foundation` |
+| `operator_vault_ca_cert_path`    | CA file of the operator Vault listener                                                        |
+| `operator_vault_client_cert`     | Client certificate for the Vault Proxy, empty for a Vault without a Proxy                     |
+| `operator_vault_client_key`      | Client key for the Vault Proxy, empty for a Vault without a Proxy                             |
+| `platform_postgres_cluster_name` | Patroni cluster scope and namespace identifier required by `platform_postgres`                |
+| `platform_postgres_client_cidrs` | Client CIDR list or space-separated string allowed to reach Postgres and Patroni              |
+| `platform_etcd_cluster_name`     | Etcd initial cluster token suffix required by `platform_etcd`                                 |
+| `platform_etcd_client_cidrs`     | Client CIDR list or space-separated string allowed to reach the etcd client port              |

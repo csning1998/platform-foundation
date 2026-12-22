@@ -24,7 +24,13 @@
 
     - name: "B1f. Download Vault PKI Issuing CA directly from Vault API"
       ansible.builtin.get_url:
-        url: "{{ vault_endpoint | trim('/') }}/v1/pki_prod/ca/pem"
+        url: >-
+          {{
+            (vault_endpoint | trim('/'))
+            ~ '/v1/'
+            ~ (vault_pki_mount_path | default('pki-intermediate') | trim('/'))
+            ~ '/ca/pem'
+          }}
         dest: /usr/local/share/ca-certificates/vault-pki-issuing-ca.crt
         mode: "0644"
         owner: root

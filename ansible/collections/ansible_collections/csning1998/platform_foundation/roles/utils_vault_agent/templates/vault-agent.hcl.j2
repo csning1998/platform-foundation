@@ -2,13 +2,13 @@
 pid_file = "/var/run/vault-agent.pid"
 
 vault {
-  address = "{{ vault_endpoint | trim('/') }}"
+  address = "{{ utils_vault_agent_vault_downstream_url | trim | trim('/') }}"
   ca_cert = "{{ utils_vault_agent_config_dir }}/vault-ca.crt"
 }
 
 auto_auth {
   method "jwt" {
-    mount_path = "auth/{{ utils_vault_agent_auth_path | trim('/') }}"
+    mount_path = "auth/{{ utils_vault_agent_auth_mount | trim | trim('/') }}"
     config = {
       path = "{{ utils_vault_agent_jwt_dir }}/{{ utils_vault_agent_jwt_file }}"
       role = "{{ utils_vault_agent_auth_role_name }}"
@@ -30,7 +30,9 @@ template {
   destination = "{{ utils_vault_agent_config_dir }}/deploy-certs.sh"
   perms       = "0700"
   contents    = <<EOH
-{{ '{{- with secret "' ~ utils_vault_agent_pki_mount_path ~ '/issue/' ~ utils_vault_agent_pki_role_name ~ '" "common_name=' ~ utils_vault_agent_common_name ~ '" "ip_sans=' ~ utils_vault_agent_ip_sans ~ '"' ~ (' "ttl=' ~ vault_agent_cert_ttl ~ '"' if vault_agent_cert_ttl | default('') | length > 0 else '') ~ ' -}}' }}
+{% set _pki_mount = utils_vault_agent_pki_mount | trim | trim('/') -%}
+{% set _cert_ttl = utils_vault_agent_cert_ttl | default('') | trim -%}
+{{ '{{- with secret "' ~ _pki_mount ~ '/issue/' ~ utils_vault_agent_pki_role_name ~ '" "common_name=' ~ utils_vault_agent_common_name ~ '" "ip_sans=' ~ utils_vault_agent_ip_sans ~ '"' ~ (' "ttl=' ~ _cert_ttl ~ '"' if _cert_ttl | length > 0 else '') ~ ' -}}' }}
 #!/bin/sh
 umask 077
 

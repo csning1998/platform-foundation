@@ -1,4 +1,4 @@
-agent_address = "{{ utils_vault_agent_socket_dir }}/api.sock"
+agent_address = "{{ utils_vault_agent_socket_dir | regex_replace('/+$', '') }}/api.sock"
 cert_dir      = "{{ utils_vault_agent_jwt_dir }}"
 daemon_mode   = true
 

@@ -1,4 +1,41 @@
 ---
+- name: "Assert platform_postgres required named inputs"
+  ansible.builtin.assert:
+    that:
+      - platform_postgres_cluster_name is defined
+      - platform_postgres_cluster_name | trim | length > 0
+      - platform_postgres_client_cidrs is defined
+      - >-
+        platform_postgres_client_cidrs is string
+        or (
+          platform_postgres_client_cidrs is sequence
+          and platform_postgres_client_cidrs is not mapping
+        )
+      - >-
+        (
+          platform_postgres_client_cidrs.split()
+          if platform_postgres_client_cidrs is string
+          else (
+            platform_postgres_client_cidrs
+            | map('string')
+            | map('trim')
+            | reject('equalto', '')
+            | list
+          )
+        ) | length > 0
+      - >-
+        platform_postgres_client_cidrs is string
+        or (
+          platform_postgres_client_cidrs
+          | map('string')
+          | map('trim')
+          | select('equalto', '')
+          | list
+        ) | length == 0
+    fail_msg: >-
+      platform_postgres_cluster_name and platform_postgres_client_cidrs
+      must both be supplied by the caller.
+
 - name: "Section A. Initialize and mount vdb for Postgres"
   ansible.builtin.include_tasks: A-data-disk.yaml
 
@@ -30,9 +67,7 @@
 - name: "Section C. Configure Patroni and Vault"
   ansible.builtin.include_tasks: C-configure.yaml
 
-# Resolve per-component Vault Agent identity when running inside a multi-component
-# layer (platform_postgres_vault_role_key is set). Falls back to the flat vars injected by
-# the middleware for standalone layers (platform_postgres_vault_role_key is null).
+# Multi-component layers bundle identities in JSON; standalone layers inject flat vars directly.
 - name: "Resolve Vault Agent Identity from shared identities JSON"
   ansible.builtin.set_fact:
     _platform_postgres_vault_identity: >-
@@ -46,40 +81,39 @@
   ansible.builtin.include_role:
     name: csning1998.platform_foundation.utils_vault_agent
   vars:
-    vault_agent_owner: "{{ platform_postgres_user }}"
-    vault_agent_group: "{{ platform_postgres_group }}"
-    vault_agent_cert_base_dir: "/etc/postgresql/certs"
-    vault_agent_post_command: "systemctl is-active patroni && systemctl restart patroni || true"
-    vault_agent_ip_sans: "{{ advertise_ip }},{{ postgres_vip }}"
-    vault_agent_role_id: >-
+    utils_vault_agent_owner: "{{ platform_postgres_user }}"
+    utils_vault_agent_group: "{{ platform_postgres_group }}"
+    utils_vault_agent_cert_base_dir: "/etc/postgresql/certs"
+    utils_vault_agent_post_command: "systemctl is-active patroni && systemctl restart patroni || true"
+    utils_vault_agent_ip_sans: "{{ advertise_ip }},{{ postgres_vip }}"
+    utils_vault_agent_vault_downstream_url: "{{ vault_endpoint }}"
+    utils_vault_agent_spire_cluster_name: "{{ spire_cluster_name }}"
+    utils_vault_agent_vault_downstream_issuer_cert_b64: "{{ vault_intermediate_ca_b64 }}"
+    utils_vault_agent_vault_listener_ca_cert_b64: "{{ vault_ca_cert_b64 }}"
+    utils_vault_agent_pki_mount: "{{ vault_pki_mount_path }}"
+    utils_vault_agent_auth_mount: >-
       {{
-        _platform_postgres_vault_identity.role_id
+        _platform_postgres_vault_identity.auth_path
         if _platform_postgres_vault_identity is defined
-        else vault_agent_role_id
+        else vault_auth_path
       }}
-    vault_agent_secret_id: >-
+    utils_vault_agent_auth_role_name: >-
       {{
-        _platform_postgres_vault_identity.secret_id
+        _platform_postgres_vault_identity.auth_role_name | default(vault_agent_auth_role_name)
         if _platform_postgres_vault_identity is defined
-        else vault_agent_secret_id
+        else vault_agent_auth_role_name
       }}
-    vault_role_name: >-
+    utils_vault_agent_pki_role_name: >-
       {{
         _platform_postgres_vault_identity.role_name
         if _platform_postgres_vault_identity is defined
         else vault_role_name
       }}
-    vault_agent_common_name: >-
+    utils_vault_agent_common_name: >-
       {{
         _platform_postgres_vault_identity.common_name
         if _platform_postgres_vault_identity is defined
         else vault_agent_common_name
-      }}
-    vault_auth_path: >-
-      {{
-        _platform_postgres_vault_identity.auth_path
-        if _platform_postgres_vault_identity is defined
-        else vault_auth_path
       }}
 
 - name: "Section D. Manage Patroni Service"
