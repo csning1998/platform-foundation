@@ -1020,3 +1020,61 @@ func TestCleanArtifact_RemovesOnlyTargetAndRejectsInvalidPaths(t *testing.T) {
 		t.Error("CleanArtifact(../etcd.qcow2) = nil, want error")
 	}
 }
+
+func TestMaterializeTemplates_PassesRolePrefixedExtraVars(t *testing.T) {
+	wantInFile := map[string][]string{
+		"build.pkr.hcl": {
+			"foundation_image_finalization_expected_hostname=${local.final_hostname}",
+			"foundation_image_finalization_public_key_file=${var.ssh_public_key_path}",
+			"foundation_image_finalization_ssh_user=${local.ssh_username}",
+			"base_kubernetes_microk8s_ssh_user=${local.ssh_username}",
+			"utilities_ssh_user=${local.ssh_username}",
+		},
+	}
+	absentInFile := map[string][]string{
+		"build.pkr.hcl": {
+			`"expected_hostname=`,
+			`"public_key_file=`,
+			`"ssh_user=`,
+		},
+	}
+	cases := []struct {
+		name string
+		spec ImageSpec
+	}{
+		{
+			name: "distro",
+			spec: ImageSpec{
+				Name:     "example-distro",
+				Stage:    StageDistro,
+				VNCPort:  5990,
+				Playbook: "ansible/playbooks/provision_base_image.yaml",
+				Common:   HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
+				OS:       OSSpec{Distro: "ubuntu", Version: "24", ISOURL: "https://example.invalid/ubuntu-24.iso", ISOChecksum: "sha256:abc"},
+			},
+		},
+		{
+			name: "services",
+			spec: ImageSpec{
+				Name:        "example-service",
+				Stage:       StageServices,
+				VNCPort:     5993,
+				SourceImage: "../output/example-distro/example-distro.qcow2",
+				Playbook:    "ansible/playbooks/provision_base_image.yaml",
+				Common:      HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
+				OS:          OSSpec{Distro: "ubuntu", Version: "24"},
+			},
+		},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := MaterializeTemplates(c.spec, dir); err != nil {
+				t.Fatalf("MaterializeTemplates(%s): %v", c.name, err)
+			}
+			assertFileSubstrings(t, dir, wantInFile, true)
+			assertFileSubstrings(t, dir, absentInFile, false)
+		})
+	}
+}
