@@ -52,6 +52,7 @@ selinux/*.pp
 
 # Locally built CI tool binaries
 fmt-commit-pusher
+/pr-exec
 claude-review
 
 # GitLab Runner configuration
