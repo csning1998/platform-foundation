@@ -53,15 +53,6 @@ module "workload_identity_federation" {
   }
 }
 
-# The removed block drops module.code_reviewer from the state and leaves the reviewer CI variables managed by ./governance of parent-group-governance in place.
-removed {
-  from = module.code_reviewer
-
-  lifecycle {
-    destroy = false
-  }
-}
-
 module "github_mirror" {
   source  = "gitlab.com/csning1998-lab/provisioner-github-mirror/gitlab"
   version = "0.3.1"
