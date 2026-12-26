@@ -3,8 +3,8 @@ cluster_name  = "{{ platform_vault_cluster_name }}"
 ui            = {{ platform_vault_vault_ui_enabled| lower }}      # Set to lower to prevent Parse Error
 disable_mlock = {{ platform_vault_vault_disable_mlock | lower }}  # Set to lower to prevent Parse Error
 
-api_addr     = "https://{{ advertise_ip }}:{{ platform_vault_port_api }}"
-cluster_addr = "https://{{ advertise_ip }}:{{ platform_vault_port_cluster }}"
+api_addr     = "https://{{ platform_vault_advertise_ip }}:{{ platform_vault_port_api }}"
+cluster_addr = "https://{{ platform_vault_advertise_ip }}:{{ platform_vault_port_cluster }}"
 
 telemetry {
   prometheus_retention_time = "30s"
@@ -13,11 +13,11 @@ telemetry {
 
 storage "raft" {
   path    = "{{ platform_vault_dir_data }}"
-  node_id = "{{ node_id }}"
+  node_id = "{{ platform_vault_node_id }}"
 
 {% if inventory_hostname not in groups['primary'] %}
   retry_join {
-    leader_api_addr         = "https://{{ hostvars[groups['primary'][0]]['advertise_ip'] }}:{{ platform_vault_port_api }}"
+    leader_api_addr         = "https://{{ hostvars[groups['primary'][0]]['platform_vault_advertise_ip'] }}:{{ platform_vault_port_api }}"
     leader_ca_cert_file     = "{{ platform_vault_dir_tls }}/vault-ca.crt"
     leader_client_cert_file = "{{ platform_vault_dir_tls }}/vault.crt"
     leader_client_key_file  = "{{ platform_vault_dir_tls }}/vault.key"

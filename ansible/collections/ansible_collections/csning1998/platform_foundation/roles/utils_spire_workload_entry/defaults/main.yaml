@@ -2,13 +2,22 @@
 # The SPIRE server on which the entry is registered. Kind child runs the commands in the pod of the Child server.
 utils_spire_workload_entry_server_kind: "parent"
 utils_spire_workload_entry_child_kubeconfig_kv_path: ""
+utils_spire_workload_entry_spire_parent_ssh_host: ""
+utils_spire_workload_entry_spire_child_join_token_kv_path: ""
+utils_spire_workload_entry_spire_parent_join_token_kv_path: ""
+utils_spire_workload_entry_vault_operator_auth_mount: ""
+utils_spire_workload_entry_vault_operator_role_name: ""
+utils_spire_workload_entry_vault_operator_wrapper: ""
+utils_spire_workload_entry_vault_operator_use_ambient_token: false
 
 # Role variables MUST declare this path explicitly because variable scopes do not
 # propagate default values across decoupled include_role invocations.
 utils_spire_workload_entry_join_token_vault_path: >-
-  {{ spire_child_join_token_kv_path if utils_spire_workload_entry_server_kind == 'child'
-    else spire_parent_join_token_kv_path }}/{{
-    spire_cluster_name }}/{{ inventory_hostname | regex_replace('^' ~ (spire_cluster_name | regex_escape) ~ '-', '') }}
+  {{ utils_spire_workload_entry_spire_child_join_token_kv_path
+    if utils_spire_workload_entry_server_kind == 'child'
+    else utils_spire_workload_entry_spire_parent_join_token_kv_path }}/{{
+    utils_spire_workload_entry_spire_cluster_name }}/{{
+    inventory_hostname | regex_replace('^' ~ (utils_spire_workload_entry_spire_cluster_name | regex_escape) ~ '-', '') }}
 
 # Workloads requiring prolonged execution windows MUST override this variable with an explicit TTL
 # which exceeds the default five-minute SPIRE token lifespan.

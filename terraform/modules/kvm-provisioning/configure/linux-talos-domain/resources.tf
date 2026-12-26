@@ -101,7 +101,17 @@ resource "libvirt_domain" "nodes" {
   autostart   = false
   running     = true
 
-  os  = { type = "hvm", arch = "x86_64" }
+  os = {
+    type     = "hvm"
+    arch     = "x86_64"
+    firmware = var.node_trust_config.enable_secure_boot ? "efi" : null
+    firmware_info = var.node_trust_config.enable_secure_boot ? {
+      features = [
+        { name = "secure-boot", enabled = "yes" },
+        { name = "enrolled-keys", enabled = "no" },
+      ]
+    } : null
+  }
   cpu = { mode = "host-passthrough" }
 
   # Per-cluster pinning cannot detect the cores of other clusters, hence the caller assigns host CPUs explicitly.
@@ -190,6 +200,23 @@ resource "libvirt_domain" "nodes" {
         heads   = 1
       }
     }]
+
+    tpms = var.node_trust_config.enable_vtpm ? [{
+      model = "tpm-crb"
+      backend = {
+        emulator = merge(
+          {
+            version          = "2.0"
+            persistent_state = "yes"
+          },
+          var.node_trust_config.swtpm_secret_uuid == null ? {} : {
+            encryption = {
+              secret = var.node_trust_config.swtpm_secret_uuid
+            }
+          }
+        )
+      }
+    }] : null
   }
 
   # Lifecycle management MUST ignore disk and interface attribute drift

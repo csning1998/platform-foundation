@@ -145,3 +145,36 @@ distro_versions:
 		t.Errorf("loadCatalog(unknown distro_versions key) = %v, want ErrInvalidImageSpec", err)
 	}
 }
+
+func TestEmbeddedSpecs_RockyAndUbuntuRemainIsolated(t *testing.T) {
+	for _, rocky := range []string{"rocky-9.9", "rocky-10.3"} {
+		distro, err := LoadEmbeddedSpec("distro/" + rocky)
+		if err != nil {
+			t.Fatalf("LoadEmbeddedSpec(distro/%s): %v", rocky, err)
+		}
+		if distro.OS.Distro != "rocky" || !distro.OS.DiskImage {
+			t.Errorf("%s os = %+v, want rocky with disk_image=true", rocky, distro.OS)
+		}
+		services, err := ResolveTargets("", "services/"+rocky)
+		if err != nil {
+			t.Fatalf("ResolveTargets(services/%s): %v", rocky, err)
+		}
+		want := "services/" + rocky + "/rke2-1.37.4-rke2r1"
+		if len(services) != 1 || services[0] != want {
+			t.Errorf("services/%s = %v, want [%s]", rocky, services, want)
+		}
+		spec, err := LoadEmbeddedSpec(want)
+		if err != nil {
+			t.Fatalf("LoadEmbeddedSpec(%s): %v", want, err)
+		}
+		if spec.AnsibleGroup != "kubernetes-rke2" || spec.ExtraVars["base_kubernetes_rke2_version"] != "1.37.4-rke2r1" {
+			t.Errorf("%s = (group=%q, extra=%v), want (kubernetes-rke2, base_kubernetes_rke2_version=1.37.4-rke2r1)", want, spec.AnsibleGroup, spec.ExtraVars)
+		}
+	}
+
+	for _, ubuntu := range []string{"ubuntu-24.04", "ubuntu-26.04"} {
+		if _, err := LoadEmbeddedSpec("services/" + ubuntu + "/rke2-1.37.4-rke2r1"); !errors.Is(err, ErrEmbeddedSpecNotFound) {
+			t.Errorf("unexpected rke2 service synthesized for %s: err=%v", ubuntu, err)
+		}
+	}
+}

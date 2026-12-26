@@ -133,7 +133,7 @@
             dest: "{{ microk8s_url_tmpdir.path }}/default.txt"
             mode: "0600"
           vars:
-            vault_endpoint: "https://vault.example.invalid:8200/"
+            platform_microk8s_vault_downstream_url: "https://vault.example.invalid:8200/"
 
         - name: Case 3 - Render B1f url with custom pki mount
           ansible.builtin.template:
@@ -141,8 +141,8 @@
             dest: "{{ microk8s_url_tmpdir.path }}/custom.txt"
             mode: "0600"
           vars:
-            vault_endpoint: "https://vault.example.invalid:8200/"
-            vault_pki_mount_path: "/pki-custom/"
+            platform_microk8s_vault_downstream_url: "https://vault.example.invalid:8200/"
+            platform_microk8s_vault_downstream_pki_mount: "/pki-custom/"
 
         - name: Case 3 - Read rendered B1f URLs
           ansible.builtin.slurp:
@@ -199,13 +199,13 @@
 
         - name: Case 4 - Fail if platform_postgres did not assert missing named inputs
           ansible.builtin.fail:
-            msg: "platform_postgres should fail assert when required named inputs are missing"
+            msg: "platform_postgres should fail validate_argument_spec when required named inputs are missing"
       rescue:
-        - name: Case 4 - Assert platform_postgres failure happened in ansible.builtin.assert
+        - name: Case 4 - Assert platform_postgres failure happened in validate_argument_spec
           ansible.builtin.assert:
             that:
-              - ansible_failed_task.action == 'ansible.builtin.assert'
-            fail_msg: "Expected ansible.builtin.assert failure, got {{ ansible_failed_task.action }}"
+              - ansible_failed_task.action == 'ansible.builtin.validate_argument_spec'
+            fail_msg: "Expected ansible.builtin.validate_argument_spec failure, got {{ ansible_failed_task.action }}"
 
     - name: Case 4 - Verify platform_etcd asserts required named inputs
       block:
@@ -215,13 +215,13 @@
 
         - name: Case 4 - Fail if platform_etcd did not assert missing named inputs
           ansible.builtin.fail:
-            msg: "platform_etcd should fail assert when required named inputs are missing"
+            msg: "platform_etcd should fail validate_argument_spec when required named inputs are missing"
       rescue:
-        - name: Case 4 - Assert platform_etcd failure happened in ansible.builtin.assert
+        - name: Case 4 - Assert platform_etcd failure happened in validate_argument_spec
           ansible.builtin.assert:
             that:
-              - ansible_failed_task.action == 'ansible.builtin.assert'
-            fail_msg: "Expected ansible.builtin.assert failure, got {{ ansible_failed_task.action }}"
+              - ansible_failed_task.action == 'ansible.builtin.validate_argument_spec'
+            fail_msg: "Expected ansible.builtin.validate_argument_spec failure, got {{ ansible_failed_task.action }}"
 
     - name: Case 4 - Render patroni.yml.j2 using named platform_postgres inputs
       block:
@@ -241,14 +241,14 @@
             platform_postgres_client_cidrs:
               - "10.64.20.0/24"
               - "10.64.21.0/24"
-            advertise_ip: "10.64.20.10"
+            platform_postgres_advertise_ip: "10.64.20.10"
             platform_postgres_patroni_restapi_port: 8008
             platform_postgres_port: 5432
             platform_postgres_version: "16"
             platform_postgres_password_encryption: "scram-sha-256"
-            platform_postgres_mtls_pod_subnet: "10.244.0.0/16"
-            pg_replication_password: "example-repl-password"
-            pg_superuser_password: "example-super-password"
+            platform_postgres_terraform_runner_cidr: "10.64.137.0/24"
+            platform_postgres_replication_password: "example-repl-password"
+            platform_postgres_superuser_password: "example-super-password"
 
         - name: Case 4 - Read rendered patroni.yml
           ansible.builtin.slurp:
@@ -378,6 +378,7 @@
             expect_assert_failure: true
             platform_etcd_cluster_name: "{{ neg_case.cluster_name }}"
             platform_etcd_client_cidrs: "{{ neg_case.client_cidrs }}"
+            platform_etcd_advertise_ip: "10.64.20.10"
 
         - name: Case 5 - Evaluate platform_postgres negative upfront assert matrix
           ansible.builtin.include_tasks:
@@ -392,6 +393,21 @@
             expect_assert_failure: true
             platform_postgres_cluster_name: "{{ neg_case.cluster_name }}"
             platform_postgres_client_cidrs: "{{ neg_case.client_cidrs }}"
+            platform_postgres_terraform_runner_cidr: "10.64.137.0/24"
+            platform_postgres_advertise_ip: "10.64.20.10"
+            platform_postgres_vip: "10.64.20.250"
+            platform_postgres_replication_password: "example-repl-password"
+            platform_postgres_superuser_password: "example-super-password"
+            platform_postgres_vault_downstream_url: "https://vault.example.invalid:8200"
+            platform_postgres_spire_cluster_name: "example-pg-cluster"
+            platform_postgres_vault_downstream_issuer_cert_b64: "ZXhhbXBsZQ=="
+            platform_postgres_vault_downstream_ca_cert_b64: "ZXhhbXBsZQ=="
+            platform_postgres_vault_downstream_pki_mount: "pki-intermediate"
+            platform_postgres_vault_downstream_auth_mount: "jwt-child"
+            platform_postgres_vault_agent_role_name: "example-pg-agent"
+            platform_postgres_vault_downstream_role_name: "example-pg-cluster"
+            platform_postgres_vault_agent_common_name: "pg.example.invalid"
+            platform_postgres_vault_downstream_kv_path: "example-owner/pg/creds"
 
         - name: Case 5 - Evaluate platform_etcd positive upfront assert matrix
           ansible.builtin.include_tasks:
@@ -406,6 +422,7 @@
             expect_assert_failure: false
             platform_etcd_cluster_name: "{{ pos_case.cluster_name }}"
             platform_etcd_client_cidrs: "{{ pos_case.client_cidrs }}"
+            platform_etcd_advertise_ip: "10.64.20.10"
 
         - name: Case 5 - Evaluate platform_postgres positive upfront assert matrix
           ansible.builtin.include_tasks:
@@ -420,6 +437,21 @@
             expect_assert_failure: false
             platform_postgres_cluster_name: "{{ pos_case.cluster_name }}"
             platform_postgres_client_cidrs: "{{ pos_case.client_cidrs }}"
+            platform_postgres_terraform_runner_cidr: "10.64.137.0/24"
+            platform_postgres_advertise_ip: "10.64.20.10"
+            platform_postgres_vip: "10.64.20.250"
+            platform_postgres_replication_password: "example-repl-password"
+            platform_postgres_superuser_password: "example-super-password"
+            platform_postgres_vault_downstream_url: "https://vault.example.invalid:8200"
+            platform_postgres_spire_cluster_name: "example-pg-cluster"
+            platform_postgres_vault_downstream_issuer_cert_b64: "ZXhhbXBsZQ=="
+            platform_postgres_vault_downstream_ca_cert_b64: "ZXhhbXBsZQ=="
+            platform_postgres_vault_downstream_pki_mount: "pki-intermediate"
+            platform_postgres_vault_downstream_auth_mount: "jwt-child"
+            platform_postgres_vault_agent_role_name: "example-pg-agent"
+            platform_postgres_vault_downstream_role_name: "example-pg-cluster"
+            platform_postgres_vault_agent_common_name: "pg.example.invalid"
+            platform_postgres_vault_downstream_kv_path: "example-owner/pg/creds"
       always:
         - name: Case 5 - Clean up assert temporary directory
           ansible.builtin.file:
@@ -454,7 +486,7 @@
                 | map(attribute='block')
                 | flatten
                 | selectattr('name', 'defined')
-                | selectattr('name', 'search', 'C1b')
+                | selectattr('name', 'search', '^C1b[.]')
                 | list
               }}
 

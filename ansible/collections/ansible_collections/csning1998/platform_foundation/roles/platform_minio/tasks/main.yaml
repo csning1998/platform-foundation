@@ -1,4 +1,60 @@
 ---
+- name: "Assert platform_minio required named inputs"
+  ansible.builtin.assert:
+    that:
+      - platform_minio_cluster_ips is defined
+      - platform_minio_cluster_ips is sequence
+      - platform_minio_cluster_ips is not string
+      - platform_minio_cluster_ips | length > 0
+      - platform_minio_advertise_ip is defined
+      - platform_minio_advertise_ip is string
+      - platform_minio_advertise_ip | trim | length > 0
+      - platform_minio_vip is defined
+      - platform_minio_vip is string
+      - platform_minio_vip | trim | length > 0
+      - platform_minio_root_user is defined
+      - platform_minio_root_password is defined
+      - platform_minio_vault_downstream_url is defined
+      - platform_minio_spire_cluster_name is defined
+      - platform_minio_vault_downstream_issuer_cert_b64 is defined
+      - platform_minio_vault_downstream_ca_cert_b64 is defined
+      - platform_minio_vault_downstream_auth_mount is defined
+      - platform_minio_vault_agent_role_name is defined
+      - platform_minio_vault_downstream_pki_mount is defined
+      - platform_minio_vault_downstream_role_name is defined
+      - platform_minio_vault_agent_common_name is defined
+      - platform_minio_client_cidrs is defined
+      - >-
+        platform_minio_client_cidrs is string
+        or (
+          platform_minio_client_cidrs is sequence
+          and platform_minio_client_cidrs is not mapping
+        )
+      - >-
+        (
+          platform_minio_client_cidrs.split()
+          if platform_minio_client_cidrs is string
+          else (
+            platform_minio_client_cidrs
+            | map('string')
+            | map('trim')
+            | reject('equalto', '')
+            | list
+          )
+        ) | length > 0
+      - >-
+        platform_minio_client_cidrs is string
+        or (
+          platform_minio_client_cidrs
+          | map('string')
+          | map('trim')
+          | select('equalto', '')
+          | list
+        ) | length == 0
+    fail_msg: >-
+      platform_minio requires all prefixed cluster, platform_minio_client_cidrs,
+      network, credential, and Vault Agent inputs to be supplied by the caller.
+
 - name: "Section A. Setup MinIO Environment"
   ansible.builtin.include_tasks: A-setup.yaml
 
@@ -6,11 +62,9 @@
   ansible.builtin.include_role:
     name: csning1998.platform_foundation.utils_asymmetric_routing
   vars:
-    routing_static_routes:
-      - to: "{{ minio_static_route_to }}"
-        via: "{{ minio_static_route_via }}"
-        metric: "{{ minio_static_route_metric }}"
-  when: minio_static_route_to is defined
+    utils_asymmetric_routing_static_routes: "{{ platform_minio_static_routes }}"
+    utils_asymmetric_routing_mss: "{{ platform_minio_routing_mss | default(omit) }}"
+  when: platform_minio_static_routes | default([]) | length > 0
 
 - name: "Section B. Configure MinIO Instance"
   ansible.builtin.include_tasks: B-configure.yaml
@@ -30,16 +84,16 @@
     utils_vault_agent_ca_name: "CAs/root_ca.crt"
     utils_vault_agent_wait_file: "/etc/minio/certs/public.crt"
     utils_vault_agent_post_command: "systemctl restart minio"
-    utils_vault_agent_ip_sans: "{{ advertise_ip }},{{ minio_vip }}"
-    utils_vault_agent_vault_downstream_url: "{{ vault_endpoint }}"
-    utils_vault_agent_spire_cluster_name: "{{ spire_cluster_name }}"
-    utils_vault_agent_vault_downstream_issuer_cert_b64: "{{ vault_intermediate_ca_b64 }}"
-    utils_vault_agent_vault_listener_ca_cert_b64: "{{ vault_ca_cert_b64 }}"
-    utils_vault_agent_auth_mount: "{{ vault_auth_path }}"
-    utils_vault_agent_auth_role_name: "{{ vault_agent_auth_role_name }}"
-    utils_vault_agent_pki_mount: "{{ vault_pki_mount_path }}"
-    utils_vault_agent_pki_role_name: "{{ vault_role_name }}"
-    utils_vault_agent_common_name: "{{ vault_agent_common_name }}"
+    utils_vault_agent_ip_sans: "{{ platform_minio_advertise_ip }},{{ platform_minio_vip }}"
+    utils_vault_agent_vault_downstream_url: "{{ platform_minio_vault_downstream_url }}"
+    utils_vault_agent_spire_cluster_name: "{{ platform_minio_spire_cluster_name }}"
+    utils_vault_agent_vault_downstream_issuer_cert_b64: "{{ platform_minio_vault_downstream_issuer_cert_b64 }}"
+    utils_vault_agent_vault_listener_ca_cert_b64: "{{ platform_minio_vault_downstream_ca_cert_b64 }}"
+    utils_vault_agent_auth_mount: "{{ platform_minio_vault_downstream_auth_mount }}"
+    utils_vault_agent_auth_role_name: "{{ platform_minio_vault_agent_role_name }}"
+    utils_vault_agent_pki_mount: "{{ platform_minio_vault_downstream_pki_mount }}"
+    utils_vault_agent_pki_role_name: "{{ platform_minio_vault_downstream_role_name }}"
+    utils_vault_agent_common_name: "{{ platform_minio_vault_agent_common_name }}"
 
 - name: "Section C. Manage MinIO Service"
   ansible.builtin.include_tasks: C-service.yaml

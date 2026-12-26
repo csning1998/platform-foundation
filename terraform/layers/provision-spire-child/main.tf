@@ -35,7 +35,7 @@ resource "kubernetes_config_map_v1" "upstream_bundle" {
   }
 
   data = {
-    (local.spire_child_chart.upstream_bundle_field) = local.state.platform_spire_parent.spire_upstream_ca_pem
+    (local.spire_child_chart.upstream_bundle_field) = local.state.platform_spire_parent.spire_upstream_authority_ca_cert_pem
   }
 }
 
@@ -43,7 +43,7 @@ resource "kubernetes_config_map_v1" "upstream_bundle" {
 resource "vault_pki_secret_backend_role" "oidc_discovery" {
   provider = vault.downstream
 
-  backend = local.state.security_vault_downstream_pki.downstream_pki_configuration.path
+  backend = local.state.security_vault_downstream_pki.vault_downstream_pki_configuration.path
   name    = local.spire_child_cluster_name
 
   allowed_domains    = local.state.platform_spire_child.foundation_pki.map["spire-child"].dns_san
@@ -232,7 +232,7 @@ locals {
         jwtIssuer   = local.spire_child_jwt_issuer
         caSubject = {
           country      = var.spire_child_ca_subject_country
-          organization = local.spire_child_project_code
+          organization = local.spire_child_owner_code
           commonName   = local.spire_child_cluster_name
         }
         recommendations = { enabled = true }

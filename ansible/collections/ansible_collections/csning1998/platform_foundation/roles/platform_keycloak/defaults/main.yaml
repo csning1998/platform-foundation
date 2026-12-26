@@ -7,5 +7,6 @@ platform_keycloak_keycloak_version: "26.6.1"
 platform_keycloak_postgres_image: "postgres"
 platform_keycloak_postgres_version: "18-alpine"
 
-# Operational Defaults
-platform_keycloak_keycloak_static_route_metric: 100
+# Optional routing and runtime defaults.
+platform_keycloak_static_routes: []
+platform_keycloak_docker_executable: "/usr/bin/docker"

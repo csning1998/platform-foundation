@@ -22,7 +22,7 @@ module "credential_keycloak_frontend" {
   }
 }
 
-module "credential_harbor_origin_frontend" {
+module "credential_harbor_upstream_frontend" {
   source  = "gitlab.com/csning1998-lab/provisioner-vault-credential/gitlab"
   version = "0.1.1"
 
@@ -31,12 +31,12 @@ module "credential_harbor_origin_frontend" {
   }
 
   vault_credential_context = {
-    kv_namespace = dirname(dirname(local.downstream_kv_paths["harbor-origin"]["frontend"].app))
-    domain       = basename(dirname(local.downstream_kv_paths["harbor-origin"]["frontend"].app))
-    component    = basename(local.downstream_kv_paths["harbor-origin"]["frontend"].app)
+    kv_namespace = dirname(dirname(local.downstream_kv_paths["harbor-upstream"]["frontend"].app))
+    domain       = basename(dirname(local.downstream_kv_paths["harbor-upstream"]["frontend"].app))
+    component    = basename(local.downstream_kv_paths["harbor-upstream"]["frontend"].app)
     generate = {
-      harbor_origin_admin_password = { length = 32 }
-      harbor_origin_pg_db_password = { length = 32 }
+      harbor_upstream_admin_password = { length = 32 }
+      harbor_upstream_pg_db_password = { length = 32 }
     }
   }
 }

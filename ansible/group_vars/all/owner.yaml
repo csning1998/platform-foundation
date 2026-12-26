@@ -1,0 +1,3 @@
+---
+# SSoT default for repository owner / tenant code in Ansible space
+owner_code: "platform-foundation"

@@ -20,9 +20,9 @@ output "foundation_storage" {
 }
 
 output "foundation_vault_path" {
-  description = "Vault KV coordinates of the service catalog: the project_code segment, the folder of each component, the leaf paths below each component folder, the SSH identity leaf keyed by cluster_name, and the project-wide guest VM secret."
+  description = "Vault KV coordinates of the service catalog: the owner_code segment, the folder of each component, the leaf paths below each component folder, and the SSH identity leaf keyed by cluster_name."
   value = {
-    project_code     = local.foundation_project_code
+    owner_code       = local.foundation_owner_code
     credential_paths = module.foundation_libvirt_resources.vault_path.credential_paths
     kv_paths         = local.foundation_kv_paths
     ssh_credential_paths = {

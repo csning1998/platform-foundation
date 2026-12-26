@@ -5,7 +5,7 @@
 network:
   version: 2
   ethernets:
-{% for seg in platform_haproxy_lb_keepalived_segments %}
+{% for seg in platform_haproxy_keepalived_segments %}
     {{ _platform_haproxy_netplan_ids[seg.interface_alias] }}:
       routing-policy:
         - from: {{ seg.vip }}

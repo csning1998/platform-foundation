@@ -1,0 +1,514 @@
+---
+- name: Verify data and Kubernetes role prefixed contracts, CIDRs, routing, and OS-family handling
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    collection_root: "{{ playbook_dir | dirname }}"
+    roles_dir: "{{ collection_root }}/roles"
+    target_roles:
+      - platform_postgres
+      - platform_etcd
+      - platform_redis
+      - platform_minio
+      - platform_kubeadm
+      - platform_microk8s
+    routing_caller_roles:
+      - platform_postgres
+      - platform_redis
+      - platform_minio
+      - platform_kubeadm
+      - platform_microk8s
+    role_required_contracts:
+      - role: platform_postgres
+        required_options:
+          - platform_postgres_cluster_name
+          - platform_postgres_client_cidrs
+          - platform_postgres_terraform_runner_cidr
+          - platform_postgres_advertise_ip
+          - platform_postgres_vip
+          - platform_postgres_replication_password
+          - platform_postgres_superuser_password
+          - platform_postgres_vault_downstream_url
+          - platform_postgres_spire_cluster_name
+          - platform_postgres_vault_downstream_issuer_cert_b64
+          - platform_postgres_vault_downstream_ca_cert_b64
+          - platform_postgres_vault_downstream_pki_mount
+          - platform_postgres_vault_downstream_auth_mount
+          - platform_postgres_vault_agent_role_name
+          - platform_postgres_vault_downstream_role_name
+          - platform_postgres_vault_agent_common_name
+          - platform_postgres_vault_downstream_kv_path
+      - role: platform_etcd
+        required_options:
+          - platform_etcd_cluster_name
+          - platform_etcd_client_cidrs
+          - platform_etcd_advertise_ip
+      - role: platform_redis
+        required_options:
+          - platform_redis_cluster_name
+          - platform_redis_client_cidrs
+          - platform_redis_advertise_ip
+          - platform_redis_vip
+          - platform_redis_initial_master_ip
+          - platform_redis_masterauth
+          - platform_redis_requirepass
+          - platform_redis_tls_port
+          - platform_redis_sentinel_quorum
+          - platform_redis_vault_downstream_url
+          - platform_redis_spire_cluster_name
+          - platform_redis_vault_downstream_issuer_cert_b64
+          - platform_redis_vault_downstream_ca_cert_b64
+          - platform_redis_vault_downstream_auth_mount
+          - platform_redis_vault_agent_role_name
+          - platform_redis_vault_downstream_pki_mount
+          - platform_redis_vault_downstream_role_name
+          - platform_redis_vault_agent_common_name
+          - platform_redis_vault_downstream_kv_path
+      - role: platform_minio
+        required_options:
+          - platform_minio_client_cidrs
+          - platform_minio_cluster_ips
+          - platform_minio_advertise_ip
+          - platform_minio_vip
+          - platform_minio_root_user
+          - platform_minio_root_password
+          - platform_minio_vault_downstream_url
+          - platform_minio_spire_cluster_name
+          - platform_minio_vault_downstream_issuer_cert_b64
+          - platform_minio_vault_downstream_ca_cert_b64
+          - platform_minio_vault_downstream_auth_mount
+          - platform_minio_vault_agent_role_name
+          - platform_minio_vault_downstream_pki_mount
+          - platform_minio_vault_downstream_role_name
+          - platform_minio_vault_agent_common_name
+      - role: platform_kubeadm
+        required_options:
+          - platform_kubeadm_cluster_name
+          - platform_kubeadm_pod_cidr
+          - platform_kubeadm_service_cidr
+          - platform_kubeadm_vip
+          - platform_kubeadm_registry_vip
+          - platform_kubeadm_vault_downstream_url
+          - platform_kubeadm_spire_cluster_name
+          - platform_kubeadm_vault_downstream_issuer_cert_b64
+          - platform_kubeadm_vault_downstream_ca_cert_b64
+          - platform_kubeadm_vault_downstream_auth_mount
+          - platform_kubeadm_vault_agent_role_name
+          - platform_kubeadm_vault_downstream_pki_mount
+          - platform_kubeadm_vault_downstream_role_name
+          - platform_kubeadm_vault_agent_common_name
+          - platform_kubeadm_vault_downstream_kv_path
+      - role: platform_microk8s
+        required_options:
+          - platform_microk8s_cluster_name
+          - platform_microk8s_pod_cidr
+          - platform_microk8s_service_cidr
+          - platform_microk8s_advertise_ip
+          - platform_microk8s_api_server_vip
+          - platform_microk8s_api_server_port
+          - platform_microk8s_vault_downstream_url
+          - platform_microk8s_spire_cluster_name
+          - platform_microk8s_vault_downstream_issuer_cert_b64
+          - platform_microk8s_vault_downstream_ca_cert_b64
+          - platform_microk8s_vault_downstream_auth_mount
+          - platform_microk8s_vault_agent_role_name
+          - platform_microk8s_vault_downstream_pki_mount
+          - platform_microk8s_vault_downstream_role_name
+          - platform_microk8s_vault_agent_common_name
+          - platform_microk8s_vault_downstream_kv_path
+    forbidden_option_keys:
+      - mtls_node_subnet
+      - mtls_pod_subnet
+      - tls_node_subnet
+      - platform_postgres_mtls_pod_subnet
+      - platform_kubeadm_pod_subnet
+      - terraform_runner_subnet
+      - harbor_docker_proxy
+      - harbor_k8s_proxy
+      - harbor_quay_proxy
+      - kubeadm_registry_vip
+      - routing_static_routes
+      - global_mss
+    firewall_source_files:
+      - role: platform_etcd
+        path: tasks/main.yaml
+        port_var: platform_etcd_client_port
+      - role: platform_postgres
+        path: tasks/D-service.yaml
+        port_var: platform_postgres_port
+      - role: platform_redis
+        path: tasks/C-service.yaml
+        port_var: platform_redis_tls_port
+      - role: platform_minio
+        path: tasks/C-service.yaml
+        port_var: platform_minio_api_port
+    os_family_files:
+      - platform_etcd/tasks/main.yaml
+      - platform_postgres/tasks/D-service.yaml
+      - platform_redis/tasks/C-service.yaml
+      - platform_minio/tasks/A-setup.yaml
+      - platform_minio/tasks/C-service.yaml
+      - platform_minio/tasks/D-verification.yaml
+      - platform_kubeadm/tasks/A-prerequisites.yaml
+      - platform_kubeadm/tasks/B-haproxy.yaml
+      - platform_microk8s/tasks/B-prerequisites.yaml
+
+  tasks:
+    - name: Register synthetic nodes for template rendering
+      ansible.builtin.add_host:
+        name: "{{ item.name }}"
+        groups: "{{ item.groups }}"
+        node_role: "{{ item.node_role }}"
+        platform_etcd_advertise_ip: "{{ item.ip }}"
+        platform_postgres_advertise_ip: "{{ item.ip }}"
+        platform_kubeadm_advertise_ip: "{{ item.ip }}"
+      loop:
+        - name: example-master-00
+          groups: ["master"]
+          node_role: "etcd"
+          ip: "10.64.10.200"
+        - name: example-node-01
+          groups: ["worker"]
+          node_role: "patroni"
+          ip: "10.64.20.11"
+
+    - name: Case 1 - Read meta/argument_specs.yml for all 6 roles
+      ansible.builtin.slurp:
+        src: "{{ roles_dir }}/{{ item.role }}/meta/argument_specs.yml"
+      loop: "{{ role_required_contracts }}"
+      loop_control:
+        label: "{{ item.role }}"
+      register: argspec_files
+
+    - name: Case 1 - Assert prefixed required options and absence of legacy option keys
+      ansible.builtin.assert:
+        that:
+          - (item.item.required_options | difference(declared_required)) | length == 0
+          - (forbidden_option_keys | intersect(argspec_options.keys() | list)) | length == 0
+          - (argspec_options.keys() | list | reject('match', '^' ~ item.item.role ~ '_') | list) | length == 0
+        fail_msg: >-
+          {{ item.item.role }}/meta/argument_specs.yml violated required or prefix contract.
+      loop: "{{ argspec_files.results }}"
+      loop_control:
+        label: "{{ item.item.role }}"
+      vars:
+        argspec_options: "{{ (item.content | b64decode | from_yaml).argument_specs.main.options }}"
+        declared_required: >-
+          {{
+            argspec_options
+            | dict2items
+            | selectattr('value.required', 'defined')
+            | selectattr('value.required', 'equalto', true)
+            | map(attribute='key')
+            | list
+          }}
+
+    - name: Case 2 - Verify platform_postgres fails validate_argument_spec when inputs omitted
+      block:
+        - name: Case 2 - Invoke platform_postgres without inputs
+          ansible.builtin.include_role:
+            name: csning1998.platform_foundation.platform_postgres
+        - name: Case 2 - Fail if platform_postgres accepted missing inputs
+          ansible.builtin.fail:
+            msg: "platform_postgres must reject omitted required inputs"
+      rescue:
+        - name: Case 2 - Assert platform_postgres failed in validate_argument_spec
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.validate_argument_spec'
+              - "'missing required arguments:' in ansible_failed_result.msg"
+
+    - name: Case 2 - Verify platform_etcd fails validate_argument_spec when inputs omitted
+      block:
+        - name: Case 2 - Invoke platform_etcd without inputs
+          ansible.builtin.include_role:
+            name: csning1998.platform_foundation.platform_etcd
+        - name: Case 2 - Fail if platform_etcd accepted missing inputs
+          ansible.builtin.fail:
+            msg: "platform_etcd must reject omitted required inputs"
+      rescue:
+        - name: Case 2 - Assert platform_etcd failed in validate_argument_spec
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.validate_argument_spec'
+              - "'missing required arguments:' in ansible_failed_result.msg"
+
+    - name: Case 2 - Verify platform_redis fails validate_argument_spec when inputs omitted
+      block:
+        - name: Case 2 - Invoke platform_redis without inputs
+          ansible.builtin.include_role:
+            name: csning1998.platform_foundation.platform_redis
+        - name: Case 2 - Fail if platform_redis accepted missing inputs
+          ansible.builtin.fail:
+            msg: "platform_redis must reject omitted required inputs"
+      rescue:
+        - name: Case 2 - Assert platform_redis failed in validate_argument_spec
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.validate_argument_spec'
+              - "'missing required arguments:' in ansible_failed_result.msg"
+
+    - name: Case 2 - Verify platform_minio fails validate_argument_spec when inputs omitted
+      block:
+        - name: Case 2 - Invoke platform_minio without inputs
+          ansible.builtin.include_role:
+            name: csning1998.platform_foundation.platform_minio
+        - name: Case 2 - Fail if platform_minio accepted missing inputs
+          ansible.builtin.fail:
+            msg: "platform_minio must reject omitted required inputs"
+      rescue:
+        - name: Case 2 - Assert platform_minio failed in validate_argument_spec
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.validate_argument_spec'
+              - "'missing required arguments:' in ansible_failed_result.msg"
+
+    - name: Case 2 - Verify platform_kubeadm fails validate_argument_spec when inputs omitted
+      block:
+        - name: Case 2 - Invoke platform_kubeadm without inputs
+          ansible.builtin.include_role:
+            name: csning1998.platform_foundation.platform_kubeadm
+        - name: Case 2 - Fail if platform_kubeadm accepted missing inputs
+          ansible.builtin.fail:
+            msg: "platform_kubeadm must reject omitted required inputs"
+      rescue:
+        - name: Case 2 - Assert platform_kubeadm failed in validate_argument_spec
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.validate_argument_spec'
+              - "'missing required arguments:' in ansible_failed_result.msg"
+
+    - name: Case 2 - Verify platform_microk8s fails validate_argument_spec when inputs omitted
+      block:
+        - name: Case 2 - Invoke platform_microk8s without inputs
+          ansible.builtin.include_role:
+            name: csning1998.platform_foundation.platform_microk8s
+        - name: Case 2 - Fail if platform_microk8s accepted missing inputs
+          ansible.builtin.fail:
+            msg: "platform_microk8s must reject omitted required inputs"
+      rescue:
+        - name: Case 2 - Assert platform_microk8s failed in validate_argument_spec
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.validate_argument_spec'
+              - "'missing required arguments:' in ansible_failed_result.msg"
+
+    - name: Case 3 - Read tasks/main.yaml for all 6 roles
+      ansible.builtin.slurp:
+        src: "{{ roles_dir }}/{{ item }}/tasks/main.yaml"
+      loop: "{{ target_roles }}"
+      register: main_task_files
+
+    - name: Case 3 - Assert each role begins with ansible.builtin.assert and routes use prefixed vars
+      ansible.builtin.assert:
+        that:
+          - "'ansible.builtin.assert' in parsed_tasks[0]"
+          - item.item not in routing_caller_roles or (routing_calls | length == 1)
+          - item.item not in routing_caller_roles or ('utils_asymmetric_routing_static_routes' in routing_calls[0].vars)
+          - item.item not in routing_caller_roles or ('utils_asymmetric_routing_mss' in routing_calls[0].vars)
+          - "not (raw_text is regex('(?<!utils_asymmetric_)routing_static_routes'))"
+          - "not (raw_text is regex('(?<![A-Za-z0-9_])global_mss'))"
+        fail_msg: >-
+          {{ item.item }}/tasks/main.yaml must start with ansible.builtin.assert and pass
+          utils_asymmetric_routing_static_routes and utils_asymmetric_routing_mss.
+      loop: "{{ main_task_files.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      vars:
+        raw_text: "{{ item.content | b64decode }}"
+        parsed_tasks: "{{ raw_text | from_yaml }}"
+        routing_calls: >-
+          {%- set matches = [] -%}
+          {%- for t in parsed_tasks -%}
+            {%- if 'ansible.builtin.include_role' in t
+              and t['ansible.builtin.include_role'].name == 'csning1998.platform_foundation.utils_asymmetric_routing' -%}
+              {%- set _ = matches.append(t) -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {{ matches }}
+
+    - name: Case 4 - Render platform_postgres patroni.yml.j2 with explicit runner and client CIDRs
+      vars:
+        platform_postgres_cluster_name: "example-platform-pg"
+        platform_postgres_client_cidrs:
+          - "10.64.20.0/24"
+          - "10.200.0.0/17"
+        platform_postgres_terraform_runner_cidr: "10.200.250.0/24"
+        platform_postgres_advertise_ip: "10.64.20.10"
+        platform_postgres_patroni_restapi_port: 8008
+        platform_postgres_port: 5432
+        platform_postgres_version: 18
+        platform_postgres_password_encryption: "scram-sha-256"
+        platform_postgres_replication_password: "example-repl-value"
+        platform_postgres_superuser_password: "example-super-value"
+        platform_postgres_praefect_db_password: ""
+      ansible.builtin.set_fact:
+        rendered_patroni: >-
+          {{ lookup('ansible.builtin.template', roles_dir ~ '/platform_postgres/templates/patroni.yml.j2') }}
+
+    - name: Case 4 - Assert patroni.yml.j2 has no legacy hardcoded CIDRs
+      ansible.builtin.assert:
+        that:
+          - "'10.200.250.0/24' in rendered_patroni"
+          - "'10.64.20.0/24' in rendered_patroni"
+          - "'10.200.0.0/17' in rendered_patroni"
+          - "'172.16.137.0/24' not in rendered_patroni"
+          - "'10.1.0.0/16' not in rendered_patroni"
+
+    - name: Case 5 - Render platform_kubeadm templates with prefixed CIDRs and registry proxies
+      vars:
+        platform_kubeadm_cri_socket: "unix:///var/run/containerd/containerd.sock"
+        platform_kubeadm_cgroup_driver: "systemd"
+        platform_kubeadm_advertise_ip: "10.64.10.200"
+        platform_kubeadm_version: "v1.32.0"
+        platform_kubeadm_registry_vip: "10.64.143.250"
+        platform_kubeadm_registry_host: "registry.example.invalid"
+        platform_kubeadm_vip: "10.64.10.250"
+        platform_kubeadm_extra_sans: ["kubernetes"]
+        platform_kubeadm_master_ips: ["10.64.10.200"]
+        platform_kubeadm_pod_cidr: "10.200.0.0/17"
+        platform_kubeadm_service_cidr: "10.210.0.0/20"
+        platform_kubeadm_docker_registry_proxy: "docker-proxy"
+        platform_kubeadm_kubernetes_registry_proxy: "k8s-proxy-mirror"
+        platform_kubeadm_quay_registry_proxy: "quay-proxy"
+      ansible.builtin.set_fact:
+        rendered_kubeadm_cfg: >-
+          {{ lookup('ansible.builtin.template', roles_dir ~ '/platform_kubeadm/templates/kubeadm-config.yaml.j2') }}
+        rendered_kubeadm_reg: >-
+          {{ lookup('ansible.builtin.template', roles_dir ~ '/platform_kubeadm/templates/containerd_registry_configs.j2') | from_yaml }}
+
+    - name: Case 5 - Assert kubeadm podSubnet, serviceSubnet, and registry proxies
+      ansible.builtin.assert:
+        that:
+          - "'podSubnet: \"10.200.0.0/17\"' in rendered_kubeadm_cfg"
+          - "'serviceSubnet: \"10.210.0.0/20\"' in rendered_kubeadm_cfg"
+          - "'10.244.0.0/16' not in rendered_kubeadm_cfg"
+          - "'10.64.143.250/kubernetes-registry-proxy' in rendered_kubeadm_cfg"
+          - "(rendered_kubeadm_reg | selectattr('proxy', 'defined') | map(attribute='proxy') | list) == ['docker-proxy', 'k8s-proxy-mirror', 'quay-proxy']"
+
+    - name: Case 6 - Render platform_microk8s launch config and registry config
+      vars:
+        platform_microk8s_pod_cidr: "10.200.128.0/17"
+        platform_microk8s_service_cidr: "10.210.128.0/20"
+        platform_microk8s_registry_host: "registry.example.invalid"
+        platform_microk8s_registry_vip: "10.64.143.250"
+        platform_microk8s_docker_registry_proxy: "docker-proxy"
+        platform_microk8s_kubernetes_registry_proxy: "kubernetes-registry-proxy"
+        platform_microk8s_quay_registry_proxy: "quay-proxy"
+      ansible.builtin.set_fact:
+        rendered_microk8s_lc: >-
+          {{ lookup('ansible.builtin.template', roles_dir ~ '/platform_microk8s/templates/microk8s-config.yaml.j2') | from_yaml }}
+        rendered_microk8s_reg: >-
+          {{ lookup('ansible.builtin.template', roles_dir ~ '/platform_microk8s/templates/containerd_registry_configs.j2') | from_yaml }}
+
+    - name: Case 6 - Render platform_microk8s launch config with unaligned service CIDR
+      vars:
+        platform_microk8s_pod_cidr: "10.201.0.0/17"
+        platform_microk8s_service_cidr: "10.211.0.5/20"
+      ansible.builtin.set_fact:
+        rendered_microk8s_lc_unaligned: >-
+          {{ lookup('ansible.builtin.template', roles_dir ~ '/platform_microk8s/templates/microk8s-config.yaml.j2') | from_yaml }}
+
+    - name: Case 6 - Read platform_microk8s C-nodes.yaml
+      ansible.builtin.slurp:
+        src: "{{ roles_dir }}/platform_microk8s/tasks/C-nodes.yaml"
+      register: microk8s_cnodes_raw
+
+    - name: Case 6 - Assert MicroK8s launch config, first service IP SAN, proxies, and Calico natOutgoing
+      ansible.builtin.assert:
+        that:
+          - rendered_microk8s_lc.extraCNIEnv.IPv4_CLUSTER_CIDR == "10.200.128.0/17"
+          - rendered_microk8s_lc.extraCNIEnv.IPv4_SERVICE_CIDR == "10.210.128.0/20"
+          - "'10.210.128.1' in rendered_microk8s_lc.extraSANs"
+          - "'10.211.0.1' in rendered_microk8s_lc_unaligned.extraSANs"
+          - >-
+            (rendered_microk8s_reg | selectattr('proxy', 'defined') | map(attribute='proxy') | list)
+            == ['docker-proxy', 'kubernetes-registry-proxy', 'quay-proxy']
+          - "'default-ipv4-ippool' in (microk8s_cnodes_raw.content | b64decode)"
+          - "'natOutgoing' in (microk8s_cnodes_raw.content | b64decode)"
+
+    - name: Case 7 - Render etcd, redis, and minio templates with prefixed inputs
+      vars:
+        platform_etcd_advertise_ip: "10.64.20.10"
+        platform_etcd_client_port: 2379
+        platform_etcd_peer_port: 2380
+        platform_etcd_initial_cluster_token: "etcd-example"
+        platform_etcd_initial_cluster_state: "new"
+        platform_redis_advertise_ip: "10.64.30.10"
+        platform_redis_tls_port: 6380
+        platform_redis_requirepass: "example-req"
+        platform_redis_masterauth: "example-master"
+        platform_redis_initial_master_ip: "10.64.30.10"
+        platform_redis_sentinel_tls_port: 26379
+        platform_redis_sentinel_master_name: "example-redis-sentinel_master"
+        platform_redis_sentinel_quorum: 2
+        platform_redis_sentinel_down_after_milliseconds: 5000
+        platform_redis_sentinel_failover_timeout: 180000
+        platform_redis_cluster_name: "core-example-redis"
+        platform_redis_vault_downstream_url: "https://vault.example.invalid:8200"
+        platform_redis_vault_downstream_auth_mount: "jwt-example"
+        platform_redis_vault_downstream_kv_path: "example-platform"
+        platform_minio_cluster_ips: ["10.64.40.10", "10.64.40.11"]
+        platform_minio_data_drives:
+          - { device: "/dev/vdb", mount_point: "/data1" }
+          - { device: "/dev/vdc", mount_point: "/data2" }
+        platform_minio_api_port: 9000
+        platform_minio_console_port: 9001
+        platform_minio_root_user: "example-user"
+        platform_minio_root_password: "example-password"
+        platform_minio_vip: "10.64.40.250"
+      ansible.builtin.set_fact:
+        rendered_etcd: "{{ lookup('ansible.builtin.template', roles_dir ~ '/platform_etcd/templates/etcd.conf.j2') }}"
+        rendered_redis: "{{ lookup('ansible.builtin.template', roles_dir ~ '/platform_redis/templates/redis.conf.j2') }}"
+        rendered_sentinel: "{{ lookup('ansible.builtin.template', roles_dir ~ '/platform_redis/templates/sentinel.conf.j2') }}"
+        rendered_redis_exp: "{{ lookup('ansible.builtin.template', roles_dir ~ '/platform_redis/templates/vault-agent-redis-exporter.hcl.j2') }}"
+        rendered_minio: "{{ lookup('ansible.builtin.template', roles_dir ~ '/platform_minio/templates/minio-default.j2') }}"
+
+    - name: Case 7 - Assert etcd, redis, and minio rendered output matches prefixed vars
+      ansible.builtin.assert:
+        that:
+          - "'10.64.20.10:2379' in rendered_etcd"
+          - "'tls-port 6380' in rendered_redis"
+          - "'sentinel monitor example-redis-sentinel_master 10.64.30.10 6380 2' in rendered_sentinel"
+          - "'secret/example-platform/example/redis' in rendered_redis_exp"
+          - "'https://10.64.40.10:9000/data{1...2}' in rendered_minio"
+          - "'MINIO_SERVER_URL=\"https://10.64.40.250:9000\"' in rendered_minio"
+
+    - name: Case 8 - Read data service firewall task files
+      ansible.builtin.slurp:
+        src: "{{ roles_dir }}/{{ item.role }}/{{ item.path }}"
+      loop: "{{ firewall_source_files }}"
+      loop_control:
+        label: "{{ item.role }}"
+      register: firewall_files
+
+    - name: Case 8 - Assert UFW and firewalld source restrictions use client_cidrs
+      ansible.builtin.assert:
+        that:
+          - "'community.general.ufw' in fw_text"
+          - "'ansible.posix.firewalld' in fw_text"
+          - "(item.item.role ~ '_client_cidrs') in fw_text"
+          - "item.item.port_var in fw_text"
+      loop: "{{ firewall_files.results }}"
+      loop_control:
+        label: "{{ item.item.role }}"
+      vars:
+        fw_text: "{{ item.content | b64decode }}"
+
+    - name: Case 9 - Read OS-family task files
+      ansible.builtin.slurp:
+        src: "{{ roles_dir }}/{{ item }}"
+      loop: "{{ os_family_files }}"
+      register: os_family_slurps
+
+    - name: Case 9 - Assert Debian and RedHat branches use ansible_os_family
+      ansible.builtin.assert:
+        that:
+          - "\"ansible_os_family == 'Debian'\" in os_text"
+          - "\"ansible_os_family == 'RedHat'\" in os_text"
+      loop: "{{ os_family_slurps.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      vars:
+        os_text: "{{ item.content | b64decode }}"

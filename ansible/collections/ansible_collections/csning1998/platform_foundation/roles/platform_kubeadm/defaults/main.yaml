@@ -1,7 +1,14 @@
 ---
-# 34-kubeadm-prerequisites Defaults
-# platform_kubeadm_registry_host is injected from inventory template
+# Registry Mirror Configuration
 platform_kubeadm_registry_host: ""
+platform_kubeadm_node_extra_hosts: []
+platform_kubeadm_docker_registry_proxy: ""
+platform_kubeadm_kubernetes_registry_proxy: ""
+platform_kubeadm_quay_registry_proxy: ""
+platform_kubeadm_image_repository: ""
+platform_kubeadm_dns_image_repository: ""
+platform_kubeadm_nat_ip_prefix: "10.0.2"
+platform_kubeadm_static_routes: []
 
 # 35-kubeadm-ha-haproxy Defaults
 # HAProxy Tuning
@@ -24,10 +31,8 @@ platform_kubeadm_cri_socket: "unix:///var/run/containerd/containerd.sock"
 platform_kubeadm_cgroup_driver: "systemd"
 platform_kubeadm_k8s_cgroup_driver: "systemd"
 
-# Networking Defaults
-platform_kubeadm_pod_subnet: "{{ platform_kubeadm_pod_subnet | default('10.244.0.0/16') }}"
-platform_kubeadm_ha_vip: "{{ platform_kubeadm_ha_vip | default('') }}"
-platform_kubeadm_master_ips: "{{ platform_kubeadm_master_ips | default([]) }}"
+# Networking Defaults (pod and service CIDRs are required inputs with no defaults per ADR-156)
+platform_kubeadm_master_ips: []
 
 # API Server Cert SANs
 platform_kubeadm_extra_sans:
@@ -38,7 +43,17 @@ platform_kubeadm_extra_sans:
 
 # Local path to save the fetched kubeconfig
 platform_kubeadm_fetched_kubeconfig_path: >-
-  {{ inventory_dir }}/fetched/{{ service_identifier | default('default') }}/kubeconfig
+  {{ inventory_dir | default('.') }}/fetched/{{ platform_kubeadm_cluster_name | default('unset') }}/kubeconfig
+
+# Operator Vault defaults (overridden when uploading kubeconfig in Section G)
+platform_kubeadm_vault_operator_url: ""
+platform_kubeadm_vault_operator_ca_cert_path: ""
+platform_kubeadm_vault_operator_client_cert_path: ""
+platform_kubeadm_vault_operator_client_key_path: ""
+platform_kubeadm_vault_operator_auth_mount: ""
+platform_kubeadm_vault_operator_role_name: ""
+platform_kubeadm_vault_operator_wrapper: ""
+platform_kubeadm_vault_operator_use_ambient_token: false
 
 # Join Configuration
 platform_kubeadm_k8s_join_skip_ca_verification: false

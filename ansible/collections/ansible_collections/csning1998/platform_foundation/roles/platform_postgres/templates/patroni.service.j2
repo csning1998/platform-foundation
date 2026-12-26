@@ -7,7 +7,11 @@ Type=simple
 User=postgres
 Group=postgres
 # Patroni needs the pg_ctl binary in its PATH
+{% if ansible_os_family | default('Debian') == 'RedHat' %}
+Environment="PATH=/usr/pgsql-{{ platform_postgres_version | default('18') }}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin"
+{% else %}
 Environment="PATH=/usr/lib/postgresql/{{ platform_postgres_version | default('18') }}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin"
+{% endif %}
 # ExecStart must point to the patroni executable inside the virtual environment
 ExecStart=/opt/patroni-venv/bin/patroni /etc/patroni.yml
 KillMode=process

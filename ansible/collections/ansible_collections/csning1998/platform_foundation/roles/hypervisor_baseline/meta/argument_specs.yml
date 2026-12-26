@@ -1,0 +1,71 @@
+---
+argument_specs:
+  main:
+    short_description: Configure hypervisor host baseline, sysctl, MSS clamping, libvirt sockets, SELinux policy, and exporters.
+    description: >-
+      Prepares a Linux hypervisor host for libvirt-based guests including modular socket delegation,
+      routing sysctls, firewalld TCP MSS clamping, node_exporter, prometheus-libvirt-exporter, and
+      SELinux virtproxyd policy.
+    options:
+      hypervisor_baseline_mss_clamp_cidr:
+        type: str
+        required: true
+        description: Guest subnet CIDR matched by firewalld TCPMSS clamping direct rules.
+      hypervisor_baseline_mss_clamp_value:
+        type: str
+        required: false
+        default: "1360"
+        description: TCP MSS clamp value applied to SYN packets traversing the guest subnet.
+      hypervisor_baseline_mss_clamp_check_verb:
+        type: list
+        elements: str
+        required: false
+        default:
+          - firewall-cmd
+          - --permanent
+          - --direct
+          - --query-rule
+        description: Command prefix used to query persisted firewalld direct rules.
+      hypervisor_baseline_mss_clamp_add_verb:
+        type: list
+        elements: str
+        required: false
+        default:
+          - firewall-cmd
+          - --permanent
+          - --direct
+          - --add-rule
+        description: Command prefix used to add missing persisted firewalld direct rules.
+      hypervisor_baseline_operator_user:
+        type: str
+        required: false
+        description: Operator account added to hypervisor management groups.
+      hypervisor_baseline_libvirtd_socket_dropin_dir:
+        type: str
+        required: false
+        default: /etc/systemd/system/libvirtd.socket.d
+        description: Systemd drop-in directory for libvirtd socket configuration.
+      hypervisor_baseline_libvirt_modular_sockets:
+        type: list
+        elements: str
+        required: false
+        description: Modular libvirt daemon socket names configured by this role.
+      hypervisor_baseline_libvirt_exporter_version:
+        type: str
+        required: false
+        default: "2.5.0"
+        description: Version of prometheus-libvirt-exporter installed on the hypervisor.
+      hypervisor_baseline_libvirt_exporter_sha256:
+        type: str
+        required: false
+        description: SHA-256 checksum for the prometheus-libvirt-exporter RPM package.
+      hypervisor_baseline_selinux_local_dir:
+        type: str
+        required: false
+        default: /etc/selinux/local
+        description: Directory storing locally compiled SELinux policy modules.
+      hypervisor_baseline_virtproxyd_policy_module:
+        type: str
+        required: false
+        default: virtproxyd_libvirt_exporter
+        description: SELinux module name granting virtproxyd access to libvirt-exporter proc entries.

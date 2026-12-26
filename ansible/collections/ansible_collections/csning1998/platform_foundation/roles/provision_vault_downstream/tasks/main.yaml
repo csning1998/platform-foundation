@@ -5,20 +5,46 @@
 - name: "Section 0. Assert the caller supplied the coordinates"
   ansible.builtin.assert:
     that:
-      - operator_vault_url | default('') | length > 0
-      - operator_vault_ca_cert_path | default('') | length > 0
-      - provision_vault_downstream_kubeconfig_kv_path | default('') | length > 0
-      - provision_vault_downstream_init_kv_path | default('') | length > 0
-      - provision_vault_downstream_namespace | default('') | length > 0
-      - provision_vault_downstream_pods | default('') | length > 0
-      - provision_vault_downstream_container | default('') | length > 0
-      - provision_vault_downstream_health_url | default('') | length > 0
-      - provision_vault_downstream_ca_cert_path | default('') | length > 0
+      - provision_vault_downstream_vault_operator_url is defined
+      - provision_vault_downstream_vault_operator_url is string
+      - (provision_vault_downstream_vault_operator_url | trim | length) > 0
+      - provision_vault_downstream_vault_operator_ca_cert_path is defined
+      - provision_vault_downstream_vault_operator_ca_cert_path is string
+      - (provision_vault_downstream_vault_operator_ca_cert_path | trim | length) > 0
+      - provision_vault_downstream_owner_code is defined
+      - provision_vault_downstream_owner_code is string
+      - (provision_vault_downstream_owner_code | trim | length) > 0
+      - provision_vault_downstream_kubeconfig_kv_path is defined
+      - provision_vault_downstream_kubeconfig_kv_path is string
+      - (provision_vault_downstream_kubeconfig_kv_path | trim | length) > 0
+      - provision_vault_downstream_init_kv_path is defined
+      - provision_vault_downstream_init_kv_path is string
+      - (provision_vault_downstream_init_kv_path | trim | length) > 0
+      - provision_vault_downstream_namespace is defined
+      - provision_vault_downstream_namespace is string
+      - (provision_vault_downstream_namespace | trim | length) > 0
+      - provision_vault_downstream_pods is defined
+      - >-
+        (provision_vault_downstream_pods is string
+         and (provision_vault_downstream_pods | trim | length) > 0)
+        or (provision_vault_downstream_pods is sequence
+            and provision_vault_downstream_pods is not mapping
+            and provision_vault_downstream_pods | length > 0)
+      - provision_vault_downstream_container is defined
+      - provision_vault_downstream_container is string
+      - (provision_vault_downstream_container | trim | length) > 0
+      - provision_vault_downstream_health_url is defined
+      - provision_vault_downstream_health_url is string
+      - (provision_vault_downstream_health_url | trim | length) > 0
+      - provision_vault_downstream_ca_cert_path is defined
+      - provision_vault_downstream_ca_cert_path is string
+      - (provision_vault_downstream_ca_cert_path | trim | length) > 0
       - provision_vault_downstream_seal in ['transit', 'shamir']
     fail_msg: >-
-      provision-vault-downstream-frontend MUST run in the {{ project_code }} Vault Proxy environment,
-      which supplies the Bastion Vault coordinates, and MUST supply the KV paths, the server coordinates,
-      and the health check endpoint.
+      provision_vault_downstream MUST run in the {{ provision_vault_downstream_owner_code | default('owner') }}
+      Vault Proxy environment, supply provision_vault_downstream_vault_operator_url,
+      provision_vault_downstream_vault_operator_ca_cert_path, provision_vault_downstream_owner_code,
+      and MUST supply the KV paths, the server coordinates, and the health check endpoint.
 
 - name: "Section 0. Decode the server list"
   ansible.builtin.set_fact:
@@ -35,8 +61,8 @@
         name: csning1998.platform_foundation.utils_vault_kv2_read
       vars:
         utils_vault_kv2_read_access:
-          endpoint: "{{ operator_vault_url }}"
-          ca_cert_path: "{{ operator_vault_ca_cert_path }}"
+          endpoint: "{{ provision_vault_downstream_vault_operator_url }}"
+          ca_cert_path: "{{ provision_vault_downstream_vault_operator_ca_cert_path }}"
         utils_vault_kv2_read_use_ambient: true
         utils_vault_kv2_read_secrets:
           - path: "{{ provision_vault_downstream_kubeconfig_kv_path }}"
@@ -117,7 +143,7 @@
     - name: "A8. Persist the root token and the unseal keys"
       when: _provision_vault_downstream_init is not skipped
       block:
-        - name: "A8a. Take the Vault Proxy route of identity {{ project_code }}"
+        - name: "A8a. Take the Vault Proxy route of identity {{ provision_vault_downstream_owner_code }}"
           ansible.builtin.include_role:
             name: csning1998.platform_foundation.utils_vault_operator_login
           vars:
@@ -129,10 +155,10 @@
             name: csning1998.platform_foundation.utils_vault_api
           vars:
             _init: "{{ _provision_vault_downstream_init.stdout | from_json }}"
-            utils_vault_api_endpoint: "{{ operator_vault_url }}"
-            utils_vault_api_ca_cert_path: "{{ operator_vault_ca_cert_path }}"
-            utils_vault_api_client_cert: "{{ operator_vault_client_cert | default('', true) }}"
-            utils_vault_api_client_key: "{{ operator_vault_client_key | default('', true) }}"
+            utils_vault_api_endpoint: "{{ provision_vault_downstream_vault_operator_url }}"
+            utils_vault_api_ca_cert_path: "{{ provision_vault_downstream_vault_operator_ca_cert_path }}"
+            utils_vault_api_client_cert: "{{ provision_vault_downstream_vault_operator_client_cert_path | default('', true) }}"
+            utils_vault_api_client_key: "{{ provision_vault_downstream_vault_operator_client_key_path | default('', true) }}"
             utils_vault_api_token: "{{ utils_vault_operator_login_token }}"
             utils_vault_api_method: "POST"
             utils_vault_api_path: "secret/data/{{ provision_vault_downstream_init_kv_path }}"
@@ -173,8 +199,8 @@
         name: csning1998.platform_foundation.utils_vault_kv2_read
       vars:
         utils_vault_kv2_read_access:
-          endpoint: "{{ operator_vault_url }}"
-          ca_cert_path: "{{ operator_vault_ca_cert_path }}"
+          endpoint: "{{ provision_vault_downstream_vault_operator_url }}"
+          ca_cert_path: "{{ provision_vault_downstream_vault_operator_ca_cert_path }}"
         utils_vault_kv2_read_use_ambient: true
         utils_vault_kv2_read_secrets:
           - path: "{{ provision_vault_downstream_init_kv_path }}"

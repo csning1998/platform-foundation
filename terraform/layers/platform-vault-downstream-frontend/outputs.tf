@@ -8,13 +8,13 @@ output "runtime" {
   }
 }
 
-output "vault_endpoint" {
+output "vault_downstream_endpoint" {
   description = "Connection facts of the Downstream Vault, which both runtimes publish on the VIP: the API URL, the VIP, the API port, and the path of the CA chain of the listener, the Bastion root and the pki-leaf-platform intermediate."
   value = {
     address      = "https://${module.terraform_layer_context.primary_network_config.lb_config.vip}:${module.terraform_layer_context.primary_network_config.lb_config.ports["api"].frontend_port}"
     service_vip  = module.terraform_layer_context.primary_network_config.lb_config.vip
     api_port     = module.terraform_layer_context.primary_network_config.lb_config.ports["api"].frontend_port
-    ca_cert_path = abspath(local_file.listener_ca_chain.filename)
+    ca_cert_path = abspath(local_file.listener_issuer_chain.filename)
   }
 }
 

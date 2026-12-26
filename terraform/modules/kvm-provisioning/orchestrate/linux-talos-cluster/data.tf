@@ -32,7 +32,7 @@ data "talos_machine_configuration" "this" {
           # Explicitly set installer image URI to align installed image release with running ISO media version.
           install = {
             disk  = "/dev/vda"
-            image = "ghcr.io/siderolabs/installer:${var.talos_config.talos_version}"
+            image = "ghcr.io/siderolabs/${var.talos_config.secureboot ? "installer-secureboot" : "installer"}:${var.talos_config.talos_version}"
           }
           # A node with network documents runs DHCP on declared interfaces alone, and the apply reaches the node on the
           # NAT lease. The hostonly interface is declared in the documents below, and service segments use static addresses.
@@ -47,6 +47,8 @@ data "talos_machine_configuration" "this" {
                   deviceSelector = { hardwareAddr = iface.mac }
                   dhcp           = false
                   addresses      = iface.addresses
+                  # Bridge drops oversized frames without ICMP fragmentation-needed reply.
+                  mtu = local.network_infrastructure.hostonly.mtu
                 }
               ],
             )
@@ -94,6 +96,7 @@ data "talos_machine_configuration" "this" {
         kind       = "LinkConfig"
         name       = local.network_hostonly_link.alias
         up         = true
+        mtu        = local.network_infrastructure.hostonly.mtu
         addresses  = [for address in each.value.interfaces[1].addresses : { address = address }]
         routes = concat(
           [for cidr in var.platform_route_cidrs : { destination = cidr, gateway = local.network_infrastructure.hostonly.gateway, metric = 100 }],

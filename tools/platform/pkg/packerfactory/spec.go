@@ -26,11 +26,12 @@ type HardwareSpec struct {
 	DiskSize int `yaml:"disk_size" json:"disk_size"`
 }
 
-// OSSpec defines operating system metadata and optional ISO installation coordinates.
+// OSSpec defines operating system metadata and optional ISO or cloud disk image coordinates.
 type OSSpec struct {
 	Distro         string   `yaml:"distro" json:"distro"`
 	Version        string   `yaml:"version" json:"version"`
 	PackageManager string   `yaml:"package_manager,omitempty" json:"package_manager,omitempty"`
+	DiskImage      bool     `yaml:"disk_image,omitempty" json:"disk_image,omitempty"`
 	BootCommand    []string `yaml:"boot_command,omitempty" json:"boot_command,omitempty"`
 	ISOURL         string   `yaml:"iso_url,omitempty" json:"iso_url,omitempty"`
 	ISOChecksum    string   `yaml:"iso_checksum,omitempty" json:"iso_checksum,omitempty"`

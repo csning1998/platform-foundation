@@ -15,7 +15,7 @@ locals {
   cilium_hubble_cluster_issuer   = local.state.platform_cilium_hubble.talos_cluster.cluster_issuer
   cilium_hubble_external_secrets = local.state.platform_cilium_hubble.talos_cluster.external_secrets
   foundation_infrastructure_map  = local.state.foundation_libvirt_resources.foundation_topology.infrastructure
-  foundation_project_code        = local.state.foundation_libvirt_resources.foundation_vault_path.project_code
+  foundation_owner_code          = local.state.foundation_libvirt_resources.foundation_vault_path.owner_code
 }
 
 locals {
@@ -54,13 +54,13 @@ locals {
 
   # Selector label binding generated Services to Cilium IPAM pools and L2 announcement
   # policies, isolating address allocations from unmanaged cluster workloads.
-  lb_managed_label = {
-    "platform.io/lb-managed" = "cilium-hubble"
+  l2_announcement_label = {
+    "platform.io/l2-announcement" = "cilium-hubble"
   }
 }
 
 # The operator of this component logs in to the Downstream Vault with the JWT-SVID of the SPIRE Parent.
 locals {
   terraform_operator_subject = { service = "cilium", component = "hubble" }
-  terraform_operator         = local.state.security_vault_downstream_tenants.downstream_vault_operators[local.terraform_operator_subject.service][local.terraform_operator_subject.component]
+  terraform_operator         = local.state.security_vault_downstream_tenants.vault_downstream_operators[local.terraform_operator_subject.service][local.terraform_operator_subject.component]
 }

@@ -1,9 +1,16 @@
 ---
-- name: "A1. Install XFS progs"
+- name: "A1a. Install XFS progs (Debian)"
   ansible.builtin.apt:
     name: xfsprogs
     state: present
     update_cache: true
+  when: ansible_os_family == 'Debian'
+
+- name: "A1b. Install XFS progs (RedHat)"
+  ansible.builtin.dnf:
+    name: xfsprogs
+    state: present
+  when: ansible_os_family == 'RedHat'
 
 - name: "A2. Create XFS filesystem on data drives"
   community.general.filesystem:

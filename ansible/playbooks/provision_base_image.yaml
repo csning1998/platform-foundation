@@ -37,6 +37,12 @@
     - csning1998.platform_foundation.base_kubernetes_microk8s
     - csning1998.platform_foundation.base_baremetal_vault
 
+- name: "Play: Provision RKE2 Base Image (RedHat/Rocky)"
+  hosts: "kubernetes-rke2"
+  become: true
+  roles:
+    - csning1998.platform_foundation.base_kubernetes_rke2
+
 - name: "Play: Provision Postgres (Singular) Base Image"
   hosts: "baremetal-postgres"
   become: true

@@ -13,15 +13,15 @@ locals {
 }
 
 locals {
-  foundation_project_code = local.state.foundation_libvirt_resources.foundation_vault_path.project_code
-  foundation_kv_paths     = local.state.foundation_libvirt_resources.foundation_vault_path.kv_paths
-  spiffe_trust_domain     = local.state.platform_spire_parent.spire_agent_bootstrap.trust_domain
+  foundation_owner_code = local.state.foundation_libvirt_resources.foundation_vault_path.owner_code
+  foundation_kv_paths   = local.state.foundation_libvirt_resources.foundation_vault_path.kv_paths
+  spiffe_trust_domain   = local.state.platform_spire_parent.spire_agent_bootstrap.trust_domain
 
   downstream_vault_config = {
     # provision-vault-downstream-frontend writes the root token of the initialization to this KV path of the Bastion Vault.
     init_kv_path   = local.state.foundation_libvirt_resources.foundation_vault_path.kv_paths["vault-downstream"]["frontend"].init
-    endpoint       = local.state.platform_vault_downstream_frontend.vault_endpoint.address
-    ca_cert_path   = local.state.platform_vault_downstream_frontend.vault_endpoint.ca_cert_path
+    endpoint       = local.state.platform_vault_downstream_frontend.vault_downstream_endpoint.address
+    ca_cert_path   = local.state.platform_vault_downstream_frontend.vault_downstream_endpoint.ca_cert_path
     pki_mount_path = local.state.platform_vault_downstream_frontend.pki_identity.intermediate_mount_path
   }
 
@@ -33,12 +33,12 @@ locals {
     }
   }
 
-  # Operators of the components deployed after the SPIRE Child, keyed as in output downstream_vault_operators.
+  # Operators of the components deployed after the SPIRE Child, keyed as in output vault_downstream_operators.
   # provision-spire-child registers these operators on the Child and creates their roles on the Child mount.
   _spire_child_operator_targets = {
-    "cilium"        = { owner = local.foundation_project_code, service = "cilium", component = "hubble" }
-    "harbor-origin" = { owner = local.foundation_project_code, service = "harbor-origin", component = "frontend" }
-    "keycloak"      = { owner = local.foundation_project_code, service = "keycloak", component = "frontend" }
+    "cilium"          = { owner = local.foundation_owner_code, service = "cilium", component = "hubble" }
+    "harbor-upstream" = { owner = local.foundation_owner_code, service = "harbor-upstream", component = "frontend" }
+    "keycloak"        = { owner = local.foundation_owner_code, service = "keycloak", component = "frontend" }
   }
 
   # Each operator binds its exact SPIFFE ID. A glob over terraform-operator/* would let every component assume the administrator.
@@ -54,18 +54,18 @@ locals {
   component_operators      = { for key, operator in local.terraform_operators : key => operator if key != "vault-downstream" }
 }
 
-# Tenant names, SPIFFE IDs, KV paths, and PKI roles derive from the project code. No input repeats the project code.
+# Tenant names, SPIFFE IDs, KV paths, and PKI roles derive from owner_code. No input repeats owner_code.
 locals {
   tenants = {
-    for key, t in var.tenants : "${local.foundation_project_code}-${key}" => {
+    for key, t in var.tenants : "${local.foundation_owner_code}-${key}" => {
       issuer = t.issuer
       spiffe_id = (t.workload != null
-        ? "spiffe://${local.spiffe_trust_domain}/${local.foundation_project_code}/${t.workload.service}/${t.workload.component}"
+        ? "spiffe://${local.spiffe_trust_domain}/${local.foundation_owner_code}/${t.workload.service}/${t.workload.component}"
         : "spiffe://${local.spiffe_trust_domain}/ns/${t.kubernetes.namespace}/sa/${t.kubernetes.service_account}"
       )
-      kv_paths      = [for p in t.kv_paths : "${local.foundation_project_code}/${p}"]
-      kv_read_paths = [for p in t.kv_read_paths : "${local.foundation_project_code}/${p}"]
-      pki_roles     = [for r in t.pki_roles : "${local.foundation_project_code}-${r}"]
+      kv_paths      = [for p in t.kv_paths : "${local.foundation_owner_code}/${p}"]
+      kv_read_paths = [for p in t.kv_read_paths : "${local.foundation_owner_code}/${p}"]
+      pki_roles     = [for r in t.pki_roles : "${local.foundation_owner_code}-${r}"]
     }
   }
 }

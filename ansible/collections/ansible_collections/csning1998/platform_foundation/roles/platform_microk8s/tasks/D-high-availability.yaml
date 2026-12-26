@@ -54,7 +54,7 @@
       changed_when: true
       when:
         - platform_microk8s_status_check.rc == 0
-        - hostvars[platform_microk8s_primary_node]['advertise_ip'] not in platform_microk8s_status_check.stdout
+        - hostvars[platform_microk8s_primary_node]['platform_microk8s_advertise_ip'] not in platform_microk8s_status_check.stdout
       failed_when:
         - "'already known to dqlite' not in platform_microk8s_join_command_output.stderr"
         - "'already known to dqlite' not in platform_microk8s_join_command_output.stdout"

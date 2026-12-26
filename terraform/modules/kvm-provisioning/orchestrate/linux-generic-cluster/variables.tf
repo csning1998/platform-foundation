@@ -88,7 +88,7 @@ variable "network_infrastructure_map" {
         mtu         = number
       })
     })
-    lb_config = optional(any)
+    service_vip_config = optional(any)
   }))
 
   validation {
@@ -125,17 +125,17 @@ variable "credentials_system" {
   })
 }
 
-variable "security_vault_agent_identity" {
+variable "vault_agent_identity" {
   description = "Identity configurations for Vault Agent"
   type = object({
-    vault_endpoint = string
-    auth_role_name = string
-    role_name      = string
-    ca_cert_b64    = string
-    issuer_ca_b64  = string
-    common_name    = string
-    auth_path      = string
-    pki_mount_path = string
+    vault_endpoint  = string
+    auth_role_name  = string
+    role_name       = string
+    ca_cert_b64     = string
+    issuer_cert_b64 = string
+    common_name     = string
+    auth_mount      = string
+    pki_mount       = string
   })
   sensitive = true
   default   = null

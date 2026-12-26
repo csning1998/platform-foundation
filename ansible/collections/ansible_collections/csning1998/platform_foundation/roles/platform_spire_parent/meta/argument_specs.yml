@@ -1,0 +1,193 @@
+---
+argument_specs:
+  main:
+    short_description: Deploy and validate SPIRE Parent server and OIDC discovery provider.
+    description: >-
+      Mounts the SPIRE data volume, configures SPIRE Server with Vault UpstreamAuthority and
+      optional k8s_psat attestation, enforces telemetry firewall rules, issues the OIDC discovery
+      TLS certificate from the operator Vault PKI mount, and validates both services.
+    options:
+      platform_spire_parent_spire_trust_domain:
+        type: str
+        required: true
+        description: SPIFFE trust domain served by SPIRE Parent.
+      platform_spire_parent_spire_parent_ip:
+        type: str
+        required: true
+        description: Bind IP address for SPIRE Server, OIDC discovery, and telemetry.
+      platform_spire_parent_spire_parent_server_port:
+        type: int
+        required: true
+        description: TCP port bound by SPIRE Server.
+      platform_spire_parent_oidc_discovery_port:
+        type: int
+        required: true
+        description: HTTPS port bound by the SPIRE OIDC discovery provider.
+      platform_spire_parent_oidc_fqdn:
+        type: str
+        required: true
+        description: Domain name configured in oidc-discovery-provider.conf.
+      platform_spire_parent_oidc_issuer_chain_b64:
+        type: str
+        required: true
+        description: Base64-encoded CA chain verifying the OIDC discovery listener certificate.
+      platform_spire_parent_oidc_common_name:
+        type: str
+        required: true
+        description: Common Name requested when issuing the OIDC discovery certificate.
+      platform_spire_parent_oidc_pki_mount:
+        type: str
+        required: true
+        description: Operator Vault PKI mount issuing the OIDC discovery certificate.
+      platform_spire_parent_oidc_pki_role_name:
+        type: str
+        required: true
+        description: Operator Vault PKI role issuing the OIDC discovery certificate.
+      platform_spire_parent_upstream_authority_url:
+        type: str
+        required: true
+        description: Upstream Vault API URL configured in UpstreamAuthority.
+      platform_spire_parent_upstream_authority_auth_mount:
+        type: str
+        required: true
+        description: Upstream Vault AppRole auth mount for SPIRE Server.
+      platform_spire_parent_upstream_authority_ca_cert_b64:
+        type: str
+        required: true
+        description: Base64-encoded CA certificate trusting the upstream Vault listener.
+      platform_spire_parent_upstream_authority_pki_mount:
+        type: str
+        required: true
+        description: Upstream Vault PKI mount signing SPIRE Server intermediate CAs.
+      platform_spire_parent_upstream_authority_role_id:
+        type: str
+        required: true
+        description: Upstream Vault AppRole role_id configured in server.conf.
+      platform_spire_parent_upstream_authority_role_name:
+        type: str
+        required: true
+        description: Upstream Vault AppRole role name used to look up and mint secret IDs.
+      platform_spire_parent_vault_operator_url:
+        type: str
+        required: true
+        description: Operator Vault API base URL for AppRole secret ID and OIDC certificate calls.
+      platform_spire_parent_vault_operator_ca_cert_path:
+        type: str
+        required: true
+        description: Local CA certificate path used when connecting to the operator Vault.
+      platform_spire_parent_owner_code:
+        type: str
+        required: true
+        description: Owner identifier used for Bastion Vault Proxy logging.
+      platform_spire_parent_vault_operator_client_cert_path:
+        type: str
+        required: false
+        default: ""
+        description: Optional mTLS client certificate path for the operator Vault Proxy.
+      platform_spire_parent_vault_operator_client_key_path:
+        type: str
+        required: false
+        default: ""
+        description: Optional mTLS client private key path for the operator Vault Proxy.
+      platform_spire_parent_oidc_ip_sans:
+        type: str
+        required: false
+        default: ""
+        description: Optional comma-separated IP SANs for the OIDC discovery certificate.
+      platform_spire_parent_k8s_psat_clusters:
+        type: raw
+        required: false
+        default: []
+        description: List or JSON string of k8s_psat cluster definitions ({name, service_account_allow_list}).
+      platform_spire_parent_trust_domain_reinitialization:
+        type: bool
+        required: false
+        default: false
+        description: Purges SPIRE datastore and CA keys when true for deliberate greenfield reset.
+      platform_spire_parent_log_level:
+        type: str
+        required: false
+        default: "INFO"
+        description: Log level for SPIRE Server.
+      platform_spire_parent_ca_ttl:
+        type: str
+        required: false
+        default: "8760h"
+        description: CA TTL configured for SPIRE Server.
+      platform_spire_parent_default_svid_ttl:
+        type: str
+        required: false
+        default: "1h"
+        description: Default X.509 SVID TTL configured for SPIRE Server.
+      platform_spire_parent_upstream_ca_cert_path:
+        type: str
+        required: false
+        description: Host path where the upstream Vault CA certificate is written.
+      platform_spire_parent_upstream_env_path:
+        type: str
+        required: false
+        description: Root-only systemd EnvironmentFile path storing VAULT_APPROLE_SECRET_ID.
+      platform_spire_parent_k8s_psat_dir:
+        type: str
+        required: false
+        description: Directory storing k8s_psat kubeconfig files.
+      platform_spire_parent_oidc_dir_config:
+        type: str
+        required: false
+        default: "/etc/spire/oidc-discovery-provider"
+        description: Configuration directory for the OIDC discovery provider.
+      platform_spire_parent_oidc_cert_path:
+        type: str
+        required: false
+        description: Server certificate path for the OIDC discovery provider.
+      platform_spire_parent_oidc_key_path:
+        type: str
+        required: false
+        description: Server private key path for the OIDC discovery provider.
+      platform_spire_parent_oidc_ca_path:
+        type: str
+        required: false
+        description: CA chain path verifying the OIDC discovery listener certificate.
+      platform_spire_parent_oidc_bind_port:
+        type: int
+        required: false
+        description: Override bind port defaulting to platform_spire_parent_oidc_discovery_port.
+      platform_spire_parent_oidc_health_port:
+        type: str
+        required: false
+        default: "8008"
+        description: Local health check port for the OIDC discovery provider.
+      platform_spire_parent_oidc_log_level:
+        type: str
+        required: false
+        default: "INFO"
+        description: Log level for the OIDC discovery provider.
+      platform_spire_parent_oidc_cert_ttl:
+        type: str
+        required: false
+        default: "2160h"
+        description: TTL requested when issuing the OIDC discovery certificate.
+      platform_spire_parent_oidc_renew_before_seconds:
+        type: int
+        required: false
+        default: 2592000
+        description: Renewal threshold in seconds before OIDC certificate expiry.
+      platform_spire_parent_telemetry_enabled:
+        type: bool
+        required: false
+        default: true
+        description: Enables Prometheus telemetry when scraper CIDRs are supplied.
+      platform_spire_parent_telemetry_host:
+        type: str
+        required: false
+        description: Bind host for Prometheus telemetry defaulting to platform_spire_parent_spire_parent_ip.
+      platform_spire_parent_telemetry_port:
+        type: int
+        required: false
+        default: 9988
+        description: TCP port exposing SPIRE Parent Prometheus telemetry.
+      platform_spire_parent_telemetry_source_cidrs:
+        type: raw
+        required: false
+        default: []
+        description: List or JSON string of scraper CIDRs allowed to reach the telemetry port.

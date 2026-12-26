@@ -1,5 +1,5 @@
 
-output "downstream_tenants" {
+output "vault_downstream_tenants" {
   description = "Downstream Vault connection parameters, the SPIRE Parent JWT auth backend, and the login coordinates of every tenant workload on the Parent or the Child mount."
   value = {
     endpoint     = local.downstream_vault_config.endpoint
@@ -23,12 +23,12 @@ output "downstream_tenants" {
   }
 }
 
-output "downstream_vault_service_vip" {
+output "vault_downstream_service_vip" {
   description = "Service VIP of downstream Vault cluster retrieved from platform state."
-  value       = local.state.platform_vault_downstream_frontend.vault_endpoint.service_vip
+  value       = local.state.platform_vault_downstream_frontend.vault_downstream_endpoint.service_vip
 }
 
-output "downstream_vault_endpoint" {
+output "vault_downstream_url" {
   description = "Downstream Vault API endpoint URL."
   value       = local.downstream_vault_config.endpoint
 }
@@ -43,12 +43,12 @@ output "foundation_vault_path" {
   value       = local.state.foundation_libvirt_resources.foundation_vault_path
 }
 
-output "downstream_vault_ca_cert_path" {
+output "vault_downstream_ca_cert_path" {
   description = "Filesystem path to the CA certificate bundle validating downstream Vault listener TLS."
   value       = local.downstream_vault_config.ca_cert_path
 }
 
-output "downstream_vault_operators" {
+output "vault_downstream_operators" {
   description = "Login coordinates of every local Terraform operator, keyed by catalog service and component as each layer declares terraform_operator_subject: the auth mount, the role, the audience, the JWT-SVID wrapper, the cluster name, the workload policies which the operator assigns on its Kubernetes auth mount, and the Vault instance, KV mount, and KV path of the cluster-config leaf. The vault-downstream operator administers the Downstream Vault and has null workload policies."
   value = {
     for service in distinct([for operator in local.terraform_operators : operator.service]) : service => {
@@ -72,7 +72,7 @@ output "downstream_vault_operators" {
   }
 }
 
-output "downstream_vault_owners" {
+output "vault_downstream_owners" {
   description = "Login coordinates of every external owner, keyed by owner code: the Downstream endpoint and CA, the SPIRE Child JWT mount and audience, the operator and workload roles with their policies and SPIFFE ID prefixes, the KV mount, the owner PKI and node attestation PKI mounts with the role named by the owner code, and the services and networks of the owner."
   value = {
     for owner, o in local.external_owners : owner => {
@@ -92,7 +92,7 @@ output "downstream_vault_owners" {
       }
       kv_mount    = vault_mount.kv.path
       pki         = { mount_path = o.pki_mount_path, role_name = owner }
-      node_pki    = { mount_path = local.node_pki_mount_path, role_name = owner }
+      node_pki    = { mount_path = local.node_pki_mount, role_name = owner }
       services    = o.services
       cidr_blocks = o.cidr_blocks
     }
@@ -101,7 +101,7 @@ output "downstream_vault_owners" {
 
 output "spire_node_pki" {
   description = "Mount path of the node attestation PKI, which security-vault-downstream-pki creates and with which every VM agent of the SPIRE Child attests."
-  value       = { mount_path = local.node_pki_mount_path }
+  value       = { mount_path = local.node_pki_mount }
 }
 
 output "spire_child_jwt_auth" {

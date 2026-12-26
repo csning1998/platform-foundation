@@ -28,7 +28,7 @@ provider "libvirt" {
 # Authenticated as the local Terraform operator of this component through the SPIRE Parent JWT-SVID.
 provider "vault" {
   alias        = "downstream"
-  address      = local.downstream_vault_endpoint
+  address      = local.vault_downstream_url
   ca_cert_file = local.vault_pki_cert_path
 
   # The JWT-SVID arrives through TERRAFORM_VAULT_AUTH_JWT from platform terraform and is excluded from the state.
@@ -44,8 +44,8 @@ provider "helm" {
   registries = [
     {
       url      = "oci://${local.harbor_registry_mirror.host}"
-      username = ephemeral.vault_kv_secret_v2.harbor_origin_robot.data["username_puller"]
-      password = ephemeral.vault_kv_secret_v2.harbor_origin_robot.data["password_puller"]
+      username = ephemeral.vault_kv_secret_v2.harbor_upstream_robot.data["username_puller"]
+      password = ephemeral.vault_kv_secret_v2.harbor_upstream_robot.data["password_puller"]
     }
   ]
 }

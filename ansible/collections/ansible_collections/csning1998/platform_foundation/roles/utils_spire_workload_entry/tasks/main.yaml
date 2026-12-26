@@ -5,11 +5,15 @@
     - name: "Step A0. Assert that the caller supplies the operator Vault coordinates"
       ansible.builtin.assert:
         that:
-          - operator_vault_url | default('') | length > 0
-          - operator_vault_ca_cert_path | default('') | length > 0
+          - utils_spire_workload_entry_spiffe_id | default('') | length > 0
+          - utils_spire_workload_entry_selector | default('') | length > 0
+          - utils_spire_workload_entry_vault_operator_url | default('') | length > 0
+          - utils_spire_workload_entry_vault_operator_ca_cert_path | default('') | length > 0
+          - utils_spire_workload_entry_spire_trust_domain | default('') | length > 0
+          - utils_spire_workload_entry_spire_cluster_name | default('') | length > 0
         fail_msg: >-
-          operator_vault_url and operator_vault_ca_cert_path MUST name the operator Vault and the CA file of its listener.
-          vault-proxy-env exports both values, and a layer which targets another Vault passes both values.
+          utils_spire_workload_entry requires spiffe_id, selector, vault_operator_url,
+          vault_operator_ca_cert_path, spire_trust_domain, and spire_cluster_name.
 
     # Documentation: documentation/architecture/platform-spire-parent-frontend.md Section 8 Item A.
     - name: "Step A1. Read inventory_hostname's join_token from the operator Vault"
@@ -17,12 +21,12 @@
         name: csning1998.platform_foundation.utils_vault_kv2_read
       vars:
         utils_vault_kv2_read_access:
-          endpoint: "{{ operator_vault_url }}"
-          ca_cert_path: "{{ operator_vault_ca_cert_path }}"
-          auth_mount: "{{ operator_vault_auth_mount | default('') }}"
-          role: "{{ operator_vault_role | default('') }}"
-          wrapper: "{{ operator_vault_wrapper | default('') }}"
-        utils_vault_kv2_read_use_ambient: "{{ operator_vault_use_ambient_token | default(false) | bool }}"
+          endpoint: "{{ utils_spire_workload_entry_vault_operator_url }}"
+          ca_cert_path: "{{ utils_spire_workload_entry_vault_operator_ca_cert_path }}"
+          auth_mount: "{{ utils_spire_workload_entry_vault_operator_auth_mount }}"
+          role: "{{ utils_spire_workload_entry_vault_operator_role_name }}"
+          wrapper: "{{ utils_spire_workload_entry_vault_operator_wrapper }}"
+        utils_vault_kv2_read_use_ambient: "{{ utils_spire_workload_entry_vault_operator_use_ambient_token | bool }}"
         utils_vault_kv2_read_secrets:
           - path: "{{ utils_spire_workload_entry_join_token_vault_path }}"
             as: join_token
@@ -32,7 +36,7 @@
       ansible.builtin.set_fact:
         _utils_spire_workload_entry_parent_id: >-
           {{
-            "spiffe://" ~ spire_trust_domain ~ "/spire/agent/join_token/"
+            "spiffe://" ~ utils_spire_workload_entry_spire_trust_domain ~ "/spire/agent/join_token/"
             ~ utils_vault_kv2_read_result.join_token.join_token
           }}
       no_log: true
@@ -57,14 +61,14 @@
         # The anchor contains the coordinates shared by every call, and each call adds its own arguments.
         <<: &server_command_vars
           utils_spire_server_command_kind: "{{ utils_spire_workload_entry_server_kind }}"
-          utils_spire_server_command_parent_ssh_host: "{{ spire_parent_ssh_host | default('') }}"
+          utils_spire_server_command_parent_ssh_host: "{{ utils_spire_workload_entry_spire_parent_ssh_host }}"
           utils_spire_server_command_parent_socket_path: "{{ _utils_spire_workload_entry_parent_socket_path }}"
           utils_spire_server_command_child_kubeconfig_kv_path: "{{ utils_spire_workload_entry_child_kubeconfig_kv_path }}"
-          utils_spire_server_command_terraform_operator_jwt_command: "{{ operator_vault_wrapper | default('') }}"
-          utils_spire_server_command_terraform_operator_vault_role: "{{ operator_vault_role | default('') }}"
-          utils_spire_server_command_terraform_operator_vault_auth_mount: "{{ operator_vault_auth_mount | default('') }}"
-          utils_spire_server_command_operator_vault_endpoint: "{{ operator_vault_url | default('') }}"
-          utils_spire_server_command_operator_vault_ca_cert_path: "{{ operator_vault_ca_cert_path | default('') }}"
+          utils_spire_server_command_vault_operator_wrapper: "{{ utils_spire_workload_entry_vault_operator_wrapper }}"
+          utils_spire_server_command_vault_operator_role_name: "{{ utils_spire_workload_entry_vault_operator_role_name }}"
+          utils_spire_server_command_vault_operator_auth_mount: "{{ utils_spire_workload_entry_vault_operator_auth_mount }}"
+          utils_spire_server_command_vault_operator_url: "{{ utils_spire_workload_entry_vault_operator_url }}"
+          utils_spire_server_command_vault_operator_ca_cert_path: "{{ utils_spire_workload_entry_vault_operator_ca_cert_path }}"
         utils_spire_server_command_arguments: >-
           entry show -spiffeID {{ utils_spire_workload_entry_spiffe_id }} -output json
 

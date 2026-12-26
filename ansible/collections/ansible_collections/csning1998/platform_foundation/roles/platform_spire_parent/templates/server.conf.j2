@@ -1,9 +1,9 @@
 server {
-  bind_address = "{{ spire_parent_node_ip }}"
-  bind_port    = "{{ spire_server_port }}"
-  trust_domain = "{{ spire_trust_domain }}"
+  bind_address = "{{ platform_spire_parent_spire_parent_ip }}"
+  bind_port    = "{{ platform_spire_parent_spire_parent_server_port }}"
+  trust_domain = "{{ platform_spire_parent_spire_trust_domain }}"
   # The issuer equals the discovery URL, which the JWT backend of the Downstream Vault binds as bound_issuer.
-  jwt_issuer   = "https://{{ spire_parent_node_ip }}:{{ spire_oidc_discovery_port }}"
+  jwt_issuer   = "https://{{ platform_spire_parent_spire_parent_ip }}:{{ platform_spire_parent_oidc_discovery_port }}"
   data_dir     = "{{ utils_common_defaults_spire_dir_data }}"
   log_level    = "{{ platform_spire_parent_log_level }}"
 
@@ -52,13 +52,13 @@ plugins {
 
   UpstreamAuthority "vault" {
     plugin_data {
-      vault_addr       = "{{ spire_vault_upstream_addr }}"
-      pki_mount_point  = "{{ spire_vault_upstream_pki_mount_path }}"
+      vault_addr       = "{{ platform_spire_parent_upstream_authority_url }}"
+      pki_mount_point  = "{{ platform_spire_parent_upstream_authority_pki_mount }}"
       ca_cert_path     = "{{ platform_spire_parent_upstream_ca_cert_path }}"
       # The plugin reads the secret ID from VAULT_APPROLE_SECRET_ID, which the unit loads from a root-only file.
       approle_auth {
-        approle_auth_mount_point = "{{ platform_spire_parent_upstream_approle_auth_mount_point }}"
-        approle_id               = "{{ spire_vault_upstream_role_id }}"
+        approle_auth_mount_point = "{{ platform_spire_parent_upstream_authority_auth_mount }}"
+        approle_id               = "{{ platform_spire_parent_upstream_authority_role_id }}"
       }
     }
   }

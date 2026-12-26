@@ -4,24 +4,25 @@
 # Shamir keys of the init leaf. Neither the private key nor the init secrets enter a Terraform state.
 locals {
   vm_ansible_template_config = {
-    global_mss                  = module.terraform_layer_context.global_mss
-    vault_vip                   = module.terraform_layer_context.primary_network_config.lb_config.vip
-    platform_vault_cluster_name = local.vault_downstream_cluster_name
+    utils_asymmetric_routing_mss = module.terraform_layer_context.global_mss
+    platform_vault_vip           = module.terraform_layer_context.primary_network_config.lb_config.vip
+    platform_vault_cluster_name  = local.vault_downstream_cluster_name
+    platform_vault_owner_code    = local.foundation_owner_code
   }
 
   # Variables which the unseal tasks of platform_vault read, also exported for the post-reboot unseal of the platform CLI.
   vm_ansible_unseal_vars = {
-    platform_vault_init_kv_path    = local.foundation_kv_paths.init
-    platform_vault_ca_chain_b64    = base64encode(local.listener_ca_chain_pem)
-    platform_vault_tls_server_name = module.terraform_layer_context.cluster_fqdn
+    platform_vault_init_kv_path     = local.foundation_kv_paths.init
+    platform_vault_issuer_chain_b64 = base64encode(local.listener_issuer_chain_pem)
+    platform_vault_tls_server_name  = module.terraform_layer_context.cluster_fqdn
   }
 
   vm_ansible_extra_config = merge(local.vm_ansible_unseal_vars, {
-    ansible_user                  = module.terraform_layer_context.guest_vm_credentials.username
-    platform_vault_common_name    = module.terraform_layer_context.cluster_fqdn
-    platform_vault_pki_mount_path = local.bastion_pki_platform.mount_path
-    platform_vault_pki_role_name  = one(vault_pki_secret_backend_role.vm_listener[*].name)
-    platform_vault_alt_names      = join(",", local.vault_listener_dns_names)
+    ansible_user                 = module.terraform_layer_context.guest_vm_credentials.username
+    platform_vault_common_name   = module.terraform_layer_context.cluster_fqdn
+    platform_vault_pki_mount     = local.bastion_pki_platform.mount_path
+    platform_vault_pki_role_name = one(vault_pki_secret_backend_role.vm_listener[*].name)
+    platform_vault_alt_names     = join(",", local.vault_listener_dns_names)
   })
 }
 

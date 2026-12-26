@@ -1,10 +1,46 @@
 ---
+- name: "Assert platform_microk8s required named inputs"
+  ansible.builtin.assert:
+    that:
+      - platform_microk8s_cluster_name is defined
+      - platform_microk8s_cluster_name | trim | length > 0
+      - platform_microk8s_pod_cidr is defined
+      - platform_microk8s_pod_cidr is string
+      - platform_microk8s_pod_cidr | trim | length > 0
+      - platform_microk8s_service_cidr is defined
+      - platform_microk8s_service_cidr is string
+      - platform_microk8s_service_cidr | trim | length > 0
+      - platform_microk8s_advertise_ip is defined
+      - platform_microk8s_advertise_ip is string
+      - platform_microk8s_advertise_ip | trim | length > 0
+      - platform_microk8s_api_server_vip is defined
+      - platform_microk8s_api_server_vip is string
+      - platform_microk8s_api_server_vip | trim | length > 0
+      - platform_microk8s_api_server_port is defined
+      - platform_microk8s_vault_downstream_url is defined
+      - platform_microk8s_spire_cluster_name is defined
+      - platform_microk8s_vault_downstream_issuer_cert_b64 is defined
+      - platform_microk8s_vault_downstream_ca_cert_b64 is defined
+      - platform_microk8s_vault_downstream_auth_mount is defined
+      - platform_microk8s_vault_agent_role_name is defined
+      - platform_microk8s_vault_downstream_pki_mount is defined
+      - platform_microk8s_vault_downstream_role_name is defined
+      - platform_microk8s_vault_agent_common_name is defined
+      - platform_microk8s_vault_downstream_kv_path is defined
+    fail_msg: >-
+      platform_microk8s requires platform_microk8s_cluster_name,
+      platform_microk8s_pod_cidr, platform_microk8s_service_cidr,
+      platform_microk8s_advertise_ip, platform_microk8s_api_server_vip,
+      platform_microk8s_api_server_port, and all prefixed Vault Agent inputs
+      to be supplied by the caller.
+
 - name: "Role 81: Configure Network Routing"
   ansible.builtin.include_role:
     name: csning1998.platform_foundation.utils_asymmetric_routing
   vars:
-    routing_static_routes: "{{ microk8s_static_routes }}"
-  when: microk8s_static_routes is defined
+    utils_asymmetric_routing_static_routes: "{{ platform_microk8s_static_routes }}"
+    utils_asymmetric_routing_mss: "{{ platform_microk8s_routing_mss | default(omit) }}"
+  when: platform_microk8s_static_routes | default([]) | length > 0
 
 - name: "Section A. Setup MicroK8s Prerequisites"
   ansible.builtin.include_tasks: B-prerequisites.yaml
@@ -19,16 +55,17 @@
     utils_vault_agent_cert_dirs:
       - "/etc/ssl/certs"
     utils_vault_agent_wait_file: "/etc/ssl/certs/ca-certificates.crt"
-    utils_vault_agent_post_command: "update-ca-certificates"
-    utils_vault_agent_vault_downstream_url: "{{ vault_endpoint }}"
-    utils_vault_agent_spire_cluster_name: "{{ spire_cluster_name }}"
-    utils_vault_agent_vault_downstream_issuer_cert_b64: "{{ vault_intermediate_ca_b64 }}"
-    utils_vault_agent_vault_listener_ca_cert_b64: "{{ vault_ca_cert_b64 }}"
-    utils_vault_agent_auth_mount: "{{ vault_auth_path }}"
-    utils_vault_agent_auth_role_name: "{{ vault_agent_auth_role_name }}"
-    utils_vault_agent_pki_mount: "{{ vault_pki_mount_path }}"
-    utils_vault_agent_pki_role_name: "{{ vault_role_name }}"
-    utils_vault_agent_common_name: "{{ vault_agent_common_name }}"
+    utils_vault_agent_post_command: >-
+      {{ 'update-ca-trust extract' if ansible_os_family == 'RedHat' else 'update-ca-certificates' }}
+    utils_vault_agent_vault_downstream_url: "{{ platform_microk8s_vault_downstream_url }}"
+    utils_vault_agent_spire_cluster_name: "{{ platform_microk8s_spire_cluster_name }}"
+    utils_vault_agent_vault_downstream_issuer_cert_b64: "{{ platform_microk8s_vault_downstream_issuer_cert_b64 }}"
+    utils_vault_agent_vault_listener_ca_cert_b64: "{{ platform_microk8s_vault_downstream_ca_cert_b64 }}"
+    utils_vault_agent_auth_mount: "{{ platform_microk8s_vault_downstream_auth_mount }}"
+    utils_vault_agent_auth_role_name: "{{ platform_microk8s_vault_agent_role_name }}"
+    utils_vault_agent_pki_mount: "{{ platform_microk8s_vault_downstream_pki_mount }}"
+    utils_vault_agent_pki_role_name: "{{ platform_microk8s_vault_downstream_role_name }}"
+    utils_vault_agent_common_name: "{{ platform_microk8s_vault_agent_common_name }}"
 
 - name: "Section B. Cleanup and Prepare Nodes"
   ansible.builtin.include_tasks: C-nodes.yaml

@@ -99,11 +99,11 @@ func newClusterEnvironment(t *testing.T) string {
 	caFile := filepath.Join(root, "ca.crt")
 	outputFile := filepath.Join(root, "output.json")
 	output, err := json.Marshal(map[string]any{
-		"downstream_vault_endpoint":     map[string]any{"value": server.URL},
-		"downstream_vault_ca_cert_path": map[string]any{"value": caFile},
-		"downstream_vault_operators": map[string]any{"value": map[string]any{
+		"vault_downstream_url":          map[string]any{"value": server.URL},
+		"vault_downstream_ca_cert_path": map[string]any{"value": caFile},
+		"vault_downstream_operators": map[string]any{"value": map[string]any{
 			"vault-downstream": map[string]any{"frontend": bastionOperator("vault-downstream", "frontend")},
-			"harbor-origin":    map[string]any{"frontend": bastionOperator("harbor-origin", "frontend")},
+			"harbor-upstream":  map[string]any{"frontend": bastionOperator("harbor-upstream", "frontend")},
 		}},
 	})
 	if err != nil {
@@ -148,7 +148,7 @@ func TestReportClusterStatus_PrintsStatusAcrossClusters(t *testing.T) {
 		want []string
 	}{
 		{"all", []string{
-			"Cluster harbor-origin/frontend", "No cluster-config, the component runs on the VM runtime.",
+			"Cluster harbor-upstream/frontend", "No cluster-config, the component runs on the VM runtime.",
 			"Cluster vault-downstream/frontend", "nodes: 172.16.127.10",
 		}},
 		{"vault-downstream/frontend", []string{"Cluster vault-downstream/frontend", "nodes: 172.16.127.10"}},
@@ -177,7 +177,7 @@ func TestReportClusterStatus_RejectsInvalidTarget(t *testing.T) {
 		want error
 	}{
 		{"vault-downstream", clusterops.ErrInvalidTarget},
-		{"harbor-origin/frontend", clusterops.ErrClusterConfigMissing},
+		{"harbor-upstream/frontend", clusterops.ErrClusterConfigMissing},
 	}
 	for _, c := range cases {
 		t.Run(c.arg, func(t *testing.T) {

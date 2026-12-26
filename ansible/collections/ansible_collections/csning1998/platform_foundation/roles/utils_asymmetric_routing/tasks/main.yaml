@@ -4,9 +4,20 @@
 # resolved dynamically based on subnet membership, ensuring robustness across interface naming,
 # CNI/Docker configurations, and different cluster runtimes (Kubeadm, MicroK8s, Baremetal).
 
+- name: "Step 0. Assert required routing inputs are supplied"
+  ansible.builtin.assert:
+    that:
+      - utils_asymmetric_routing_static_routes is defined
+      - utils_asymmetric_routing_static_routes | length > 0
+      - utils_asymmetric_routing_mss is defined
+      - (utils_asymmetric_routing_mss | int) > 0
+    fail_msg: >-
+      utils_asymmetric_routing requires non-empty utils_asymmetric_routing_static_routes
+      and a positive utils_asymmetric_routing_mss.
+
 - name: "Step 1. Store the next-hop gateway address"
   ansible.builtin.set_fact:
-    utils_asymmetric_routing_next_hop_via: "{{ routing_static_routes[0].via }}"
+    utils_asymmetric_routing_next_hop_via: "{{ utils_asymmetric_routing_static_routes[0].via }}"
 
 - name: "Step 2. Collect interfaces directly connected to the next-hop subnet"
   ansible.builtin.set_fact:

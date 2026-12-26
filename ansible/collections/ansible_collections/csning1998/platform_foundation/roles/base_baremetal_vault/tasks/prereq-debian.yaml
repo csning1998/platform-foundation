@@ -1,0 +1,10 @@
+---
+- name: "Step A1. Update apt cache"
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: "Step A2. Ensure unzip is installed"
+  ansible.builtin.apt:
+    name: unzip
+    state: present

@@ -49,25 +49,25 @@
       ansible.builtin.assert:
         that:
           - utils_spire_server_command_child_kubeconfig_kv_path | length > 0
-          - utils_spire_server_command_terraform_operator_jwt_command | length > 0
-          - utils_spire_server_command_terraform_operator_vault_role | length > 0
-          - utils_spire_server_command_terraform_operator_vault_auth_mount | length > 0
-          - utils_spire_server_command_operator_vault_endpoint | length > 0
-          - utils_spire_server_command_operator_vault_ca_cert_path | length > 0
+          - utils_spire_server_command_vault_operator_wrapper | length > 0
+          - utils_spire_server_command_vault_operator_role_name | length > 0
+          - utils_spire_server_command_vault_operator_auth_mount | length > 0
+          - utils_spire_server_command_vault_operator_url | length > 0
+          - utils_spire_server_command_vault_operator_ca_cert_path | length > 0
         fail_msg: >-
           Kind child MUST receive the KV path of the Child kubeconfig, the JWT command, the Vault role and the auth mount
-          of the Terraform operator, and the endpoint and CA path of the operator Vault.
+          of the Terraform operator, and the URL and CA path of the operator Vault.
 
     - name: "Step B1. Read the kubeconfig of the Child cluster from the operator Vault KV"
       ansible.builtin.include_role:
         name: csning1998.platform_foundation.utils_vault_kv2_read
       vars:
         utils_vault_kv2_read_access:
-          endpoint: "{{ utils_spire_server_command_operator_vault_endpoint }}"
-          ca_cert_path: "{{ utils_spire_server_command_operator_vault_ca_cert_path }}"
-          auth_mount: "{{ utils_spire_server_command_terraform_operator_vault_auth_mount }}"
-          role: "{{ utils_spire_server_command_terraform_operator_vault_role }}"
-          wrapper: "{{ utils_spire_server_command_terraform_operator_jwt_command }}"
+          endpoint: "{{ utils_spire_server_command_vault_operator_url }}"
+          ca_cert_path: "{{ utils_spire_server_command_vault_operator_ca_cert_path }}"
+          auth_mount: "{{ utils_spire_server_command_vault_operator_auth_mount }}"
+          role: "{{ utils_spire_server_command_vault_operator_role_name }}"
+          wrapper: "{{ utils_spire_server_command_vault_operator_wrapper }}"
         utils_vault_kv2_read_secrets:
           - path: "{{ utils_spire_server_command_child_kubeconfig_kv_path }}"
             as: child_kubeconfig

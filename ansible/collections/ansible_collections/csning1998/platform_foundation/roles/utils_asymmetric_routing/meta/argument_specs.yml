@@ -1,0 +1,17 @@
+---
+argument_specs:
+  main:
+    short_description: Configure netplan static routes with advertised MSS to avoid asymmetric return drops.
+    description: >-
+      Resolves the host-only egress interface matching the next-hop gateway, writes a netplan
+      drop-in declaring static routes with advertised-mss, and retires legacy fix-vault-routes.service.
+    options:
+      utils_asymmetric_routing_static_routes:
+        type: list
+        elements: dict
+        required: true
+        description: Non-empty list of static route mappings containing to, via, and optional metric.
+      utils_asymmetric_routing_mss:
+        type: int
+        required: true
+        description: Advertised TCP MSS value written into each netplan route entry.

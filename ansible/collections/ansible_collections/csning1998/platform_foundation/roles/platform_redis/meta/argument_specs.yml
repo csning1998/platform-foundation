@@ -1,0 +1,126 @@
+---
+argument_specs:
+  main:
+    short_description: Configure and start a TLS-enabled Redis and Sentinel cluster node.
+    description: >-
+      Prepares Redis directories, configures asymmetric routing, renders Redis and Sentinel
+      configurations, configures Vault Agent TLS certificate renewal, enforces client-CIDR
+      firewall restrictions across Debian and RedHat families, and enables the exporter.
+    options:
+      platform_redis_cluster_name:
+        type: str
+        required: true
+        description: Cluster identifier used for Sentinel master naming and exporter KV path lookup.
+      platform_redis_client_cidrs:
+        type: raw
+        required: true
+        description: Client CIDR list or whitespace-delimited CIDR string permitted on Redis and Sentinel TLS ports.
+      platform_redis_advertise_ip:
+        type: str
+        required: true
+        description: Node IP address bound by Redis, Sentinel, exporter, and Vault Agent SANs.
+      platform_redis_vip:
+        type: str
+        required: true
+        description: Cluster virtual IP address included in Vault Agent certificate SANs.
+      platform_redis_initial_master_ip:
+        type: str
+        required: true
+        description: Initial Redis master IP address used for replicaof and Sentinel monitoring.
+      platform_redis_masterauth:
+        type: str
+        required: true
+        no_log: true
+        description: Password used by Redis replicas to authenticate to the master.
+      platform_redis_requirepass:
+        type: str
+        required: true
+        no_log: true
+        description: Password required for Redis and Sentinel client authentication.
+      platform_redis_tls_port:
+        type: int
+        required: true
+        description: TCP port on which Redis serves TLS client and replication traffic.
+      platform_redis_sentinel_quorum:
+        type: int
+        required: true
+        description: Quorum count configured on Redis Sentinel.
+      platform_redis_vault_downstream_url:
+        type: str
+        required: true
+        description: Downstream Vault API base URL for Vault Agent and exporter configuration.
+      platform_redis_spire_cluster_name:
+        type: str
+        required: true
+        description: SPIRE cluster identifier passed to utils_vault_agent.
+      platform_redis_vault_downstream_issuer_cert_b64:
+        type: str
+        required: true
+        description: Base64-encoded Downstream Vault intermediate issuer CA passed to utils_vault_agent.
+      platform_redis_vault_downstream_ca_cert_b64:
+        type: str
+        required: true
+        description: Base64-encoded Downstream Vault listener CA certificate passed to utils_vault_agent.
+      platform_redis_vault_downstream_auth_mount:
+        type: str
+        required: true
+        description: Downstream Vault auth mount path passed to utils_vault_agent and exporter.
+      platform_redis_vault_agent_role_name:
+        type: str
+        required: true
+        description: Downstream Vault auth role name passed to utils_vault_agent.
+      platform_redis_vault_downstream_pki_mount:
+        type: str
+        required: true
+        description: Downstream Vault PKI mount path passed to utils_vault_agent.
+      platform_redis_vault_downstream_role_name:
+        type: str
+        required: true
+        description: Downstream Vault PKI role name passed to utils_vault_agent.
+      platform_redis_vault_agent_common_name:
+        type: str
+        required: true
+        description: TLS certificate Common Name passed to utils_vault_agent.
+      platform_redis_vault_downstream_kv_path:
+        type: str
+        required: true
+        description: Downstream Vault KV namespace prefix read by the redis-exporter template.
+      platform_redis_user:
+        type: str
+        required: false
+        default: "redis"
+        description: System user owning Redis data, logs, and certificates.
+      platform_redis_group:
+        type: str
+        required: false
+        default: "redis"
+        description: System group owning Redis data, logs, and certificates.
+      platform_redis_sentinel_tls_port:
+        type: int
+        required: false
+        default: 26379
+        description: TCP port on which Redis Sentinel serves TLS traffic.
+      platform_redis_sentinel_master_name:
+        type: str
+        required: false
+        description: Sentinel monitored master name defaulting to <platform_redis_cluster_name>-sentinel_master.
+      platform_redis_sentinel_down_after_milliseconds:
+        type: int
+        required: false
+        default: 5000
+        description: Milliseconds before Sentinel marks a master unreachable.
+      platform_redis_sentinel_failover_timeout:
+        type: int
+        required: false
+        default: 180000
+        description: Failover timeout in milliseconds configured on Sentinel.
+      platform_redis_static_routes:
+        type: list
+        elements: dict
+        required: false
+        default: []
+        description: Asymmetric static route entries passed to utils_asymmetric_routing.
+      platform_redis_routing_mss:
+        type: int
+        required: false
+        description: Optional TCP MSS clamping value passed to utils_asymmetric_routing.

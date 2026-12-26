@@ -2,8 +2,8 @@
 # Bridges the Downstream Vault with the in-cluster cert-manager and External Secrets Operator of the Cilium cluster.
 locals {
   downstream_vault = {
-    address = local.state.security_vault_downstream_tenants.downstream_vault_endpoint
-    ca_cert = file(local.state.security_vault_downstream_tenants.downstream_vault_ca_cert_path)
+    address = local.state.security_vault_downstream_tenants.vault_downstream_url
+    ca_cert = file(local.state.security_vault_downstream_tenants.vault_downstream_ca_cert_path)
   }
 
   # Derives unauthenticated VIP and cluster CA facts directly to bypass ephemeral kubeconfig limitations.
@@ -68,9 +68,17 @@ module "manifest_vault_token_reviewer" {
   depends_on = [ephemeral.talos_cluster_health.this]
   providers  = { vault = vault.downstream }
 
-  api_server_connection    = local.cilium_hubble_api_server_callback
-  vault_auth_path          = local.cilium_hubble_cluster_issuer.auth_path
-  reviewer_service_account = { namespace = local.cilium_hubble_cluster_issuer.namespace }
+  api_server_connection = local.cilium_hubble_api_server_callback
+  vault_auth_mount      = local.cilium_hubble_cluster_issuer.auth_path
+  token_review_config = {
+    delegator_subjects = [
+      {
+        kind      = "ServiceAccount"
+        name      = local.cilium_hubble_external_secrets.service_account
+        namespace = local.cilium_hubble_external_secrets.namespace
+      }
+    ]
+  }
 }
 
 module "manifest_cluster_issuer" {
@@ -79,7 +87,7 @@ module "manifest_cluster_issuer" {
 
   vault_config = {
     address   = local.downstream_vault.address
-    auth_path = module.manifest_vault_token_reviewer.vault_auth_path
+    auth_path = module.manifest_vault_token_reviewer.auth_config.vault_auth_mount
     ca_cert   = local.downstream_vault.ca_cert
   }
   issuer_config = local.cilium_hubble_cluster_issuer

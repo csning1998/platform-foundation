@@ -6,7 +6,14 @@ platform_vault_listener_renew_before_seconds: 2592000
 
 # The first attached volume of the node, which linux-generic-cluster derives from the data_disks of the catalog.
 # An empty value keeps the raft data on the OS disk.
-platform_vault_data_device: "{{ (attached_volumes | default([]) | first | default({})).device_name | default('') }}"
+platform_vault_attached_volumes: []
+platform_vault_data_device: >-
+  {{ (platform_vault_attached_volumes | first | default({})).device_name | default('') }}
+
+# Optional operator Vault Proxy mTLS client certificate paths and SAN override.
+platform_vault_vault_operator_client_cert_path: ""
+platform_vault_vault_operator_client_key_path: ""
+platform_vault_alt_names: ""
 
 # Section B: Configuration
 platform_vault_vault_ui_enabled: true

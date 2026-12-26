@@ -15,9 +15,16 @@ utils_spire_agent_unit_name: >-
 # Kind child runs the commands in the pod of the Child server.
 # The kubeconfig of the Child comes from the KV of the operator Vault.
 utils_spire_agent_server_kind: "parent"
-utils_spire_agent_server_address: "{{ spire_parent_node_ip }}"
-utils_spire_agent_server_port: "{{ spire_server_port }}"
 utils_spire_agent_child_kubeconfig_kv_path: ""
+utils_spire_agent_spire_parent_ssh_host: ""
+utils_spire_agent_spire_child_join_token_kv_path: ""
+utils_spire_agent_spire_parent_join_token_kv_path: ""
+utils_spire_agent_vault_operator_client_cert_path: ""
+utils_spire_agent_vault_operator_client_key_path: ""
+utils_spire_agent_vault_operator_auth_mount: ""
+utils_spire_agent_vault_operator_role_name: ""
+utils_spire_agent_vault_operator_wrapper: ""
+utils_spire_agent_vault_operator_use_ambient_token: false
 
 # Standard Directory Structure
 utils_spire_agent_dir_config: "/etc/spire/{{ utils_spire_agent_unit_name | regex_replace('^spire-', '') }}"
@@ -31,8 +38,11 @@ utils_spire_agent_socket_dir: "/run/{{ utils_spire_agent_unit_name }}/public"
 # Operator Vault kv2 path which stores the generated join_token of this host, below the SPIRE server which issued the token.
 # Terraform passes the join-token leaf of each server from foundation-libvirt-resources.
 utils_spire_agent_join_token_vault_path: >-
-  {{ spire_child_join_token_kv_path if utils_spire_agent_server_kind == 'child' else spire_parent_join_token_kv_path }}/{{
-    spire_cluster_name }}/{{ inventory_hostname | regex_replace('^' ~ (spire_cluster_name | regex_escape) ~ '-', '') }}
+  {{ utils_spire_agent_spire_child_join_token_kv_path
+    if utils_spire_agent_server_kind == 'child'
+    else utils_spire_agent_spire_parent_join_token_kv_path }}/{{
+    utils_spire_agent_spire_cluster_name }}/{{
+    inventory_hostname | regex_replace('^' ~ (utils_spire_agent_spire_cluster_name | regex_escape) ~ '-', '') }}
 
 # Log Level
 utils_spire_agent_log_level: "INFO"

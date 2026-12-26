@@ -1,12 +1,12 @@
 
 # The module owns the PKI role of this cluster, since the role admits the Hubble TLS names which the chart module derives.
 module "vault_auth_cilium_hubble" {
-  source    = "../../modules/vault-provisioning/vault-kubernetes-auth"
+  source    = "../../modules/vault-provisioning/vault-generic-kubernetes-auth"
   providers = { vault = vault.downstream }
 
   cluster_name = local.cilium_hubble_cluster_name
   pki_config = {
-    mount_path           = local.state.security_vault_downstream_pki.downstream_pki_configuration.path
+    mount_path           = local.state.security_vault_downstream_pki.vault_downstream_pki_configuration.path
     role_allowed_domains = concat(local.cilium_hubble_cluster_pki.dns_san, module.helm_chart_cilium.hubble_tls_domains)
     role_ou              = local.cilium_hubble_cluster_pki.ou
     issuer_policy_name   = local.terraform_operator.cluster_issuer_policy
@@ -70,7 +70,7 @@ module "establish_platform_cilium_hubble_talos_cluster" {
 
   registry_mirror_config = {
     host    = local.harbor_registry_mirror.host
-    ca_pem  = base64decode(local.state.security_vault_downstream_pki.bastion_pki_chain_b64.content_b64)
+    ca_pem  = base64decode(local.state.security_vault_downstream_pki.vault_bastion_pki_trust_anchors.content_b64)
     mirrors = local.harbor_registry_mirror.mirrors
   }
 

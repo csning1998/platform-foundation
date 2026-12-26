@@ -16,7 +16,7 @@ resource "vault_jwt_auth_backend" "spire_parent" {
   type        = "jwt"
 
   oidc_discovery_url    = local.state.platform_spire_parent.spire_oidc.discovery_url
-  oidc_discovery_ca_pem = local.state.platform_spire_parent.spire_oidc.discovery_ca_pem
+  oidc_discovery_ca_pem = local.state.platform_spire_parent.spire_oidc.discovery_ca_cert_pem
   bound_issuer          = local.state.platform_spire_parent.spire_oidc.discovery_url
 
   tune {

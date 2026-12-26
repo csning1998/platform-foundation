@@ -1,0 +1,165 @@
+---
+argument_specs:
+  main:
+    short_description: Deploy, initialize, unseal, and verify a Downstream Vault Raft cluster.
+    description: >-
+      Prepares Vault directories and systemd unit, issues the listener TLS certificate from the
+      operator PKI mount, mounts the optional Raft data disk, renders vault.hcl, initializes the
+      primary node, unseals nodes from Bastion KV, and verifies HTTPS health.
+    options:
+      platform_vault_vip:
+        type: str
+        required: true
+        description: Service VIP included in listener IP SANs and used for health checks.
+      platform_vault_node_id:
+        type: str
+        required: true
+        description: Raft storage node_id rendered into vault.hcl.
+      platform_vault_advertise_ip:
+        type: str
+        required: true
+        description: Node advertise IP used for api_addr, cluster_addr, and listener IP SANs.
+      platform_vault_issuer_chain_b64:
+        type: str
+        required: true
+        description: Base64-encoded CA chain verifying the Vault listener certificate.
+      platform_vault_pki_mount:
+        type: str
+        required: true
+        description: Operator Vault PKI mount issuing the Vault listener certificate.
+      platform_vault_pki_role_name:
+        type: str
+        required: true
+        description: Operator Vault PKI role issuing the Vault listener certificate.
+      platform_vault_common_name:
+        type: str
+        required: true
+        description: Common Name requested on the Vault listener certificate.
+      platform_vault_init_kv_path:
+        type: str
+        required: true
+        description: Bastion Vault KV v2 path storing the Vault init root token and unseal keys.
+      platform_vault_tls_server_name:
+        type: str
+        required: true
+        description: TLS server name used by the local Vault CLI environment.
+      platform_vault_vault_operator_url:
+        type: str
+        required: true
+        description: Operator Vault API base URL for certificate and init KV operations.
+      platform_vault_vault_operator_ca_cert_path:
+        type: str
+        required: true
+        description: Local CA certificate path used when connecting to the operator Vault.
+      platform_vault_owner_code:
+        type: str
+        required: true
+        description: Owner identifier used for Bastion Vault Proxy logging.
+      platform_vault_vault_operator_client_cert_path:
+        type: str
+        required: false
+        default: ""
+        description: Optional mTLS client certificate path for the operator Vault Proxy.
+      platform_vault_vault_operator_client_key_path:
+        type: str
+        required: false
+        default: ""
+        description: Optional mTLS client private key path for the operator Vault Proxy.
+      platform_vault_alt_names:
+        type: str
+        required: false
+        default: ""
+        description: Optional comma-separated DNS SANs for the Vault listener certificate.
+      platform_vault_attached_volumes:
+        type: list
+        elements: dict
+        required: false
+        default: []
+        description: Optional attached volumes; the first volume is formatted and mounted for Raft data.
+      platform_vault_data_device:
+        type: str
+        required: false
+        description: Device path for Raft data storage defaulting to the first attached volume.
+      platform_vault_listener_cert_ttl:
+        type: str
+        required: false
+        default: "2160h"
+        description: TTL requested when issuing the Vault listener certificate.
+      platform_vault_listener_renew_before_seconds:
+        type: int
+        required: false
+        default: 2592000
+        description: Renewal threshold in seconds before listener certificate expiry.
+      platform_vault_vault_ui_enabled:
+        type: bool
+        required: false
+        default: true
+        description: Enables the Vault web UI.
+      platform_vault_vault_disable_mlock:
+        type: bool
+        required: false
+        default: true
+        description: Disables mlock in vault.hcl.
+      platform_vault_vault_init_key_shares:
+        type: int
+        required: false
+        default: 1
+        description: Number of unseal key shares created during initialization.
+      platform_vault_vault_init_key_threshold:
+        type: int
+        required: false
+        default: 1
+        description: Threshold of unseal keys required to unseal Vault.
+      platform_vault_vault_wait_delay_seconds:
+        type: int
+        required: false
+        default: 10
+        description: Delay in seconds before checking the Vault API port during init.
+      platform_vault_vault_unseal_retries:
+        type: int
+        required: false
+        default: 24
+        description: Retry count waiting for Vault initialization on replica nodes.
+      platform_vault_vault_unseal_delay_seconds:
+        type: int
+        required: false
+        default: 5
+        description: Delay in seconds between replica initialization checks.
+      platform_vault_local_cli_environment:
+        type: dict
+        required: false
+        description: Environment variables exported to local vault CLI invocations.
+      platform_vault_dir_config:
+        type: str
+        required: false
+        default: "/etc/vault.d"
+        description: Vault configuration directory.
+      platform_vault_dir_tls:
+        type: str
+        required: false
+        default: "/etc/vault.d/tls"
+        description: Vault TLS certificate directory.
+      platform_vault_dir_data:
+        type: str
+        required: false
+        default: "/opt/vault/data"
+        description: Vault Raft storage directory.
+      platform_vault_port_api:
+        type: int
+        required: false
+        default: 8200
+        description: Vault client API TCP port.
+      platform_vault_port_cluster:
+        type: int
+        required: false
+        default: 8201
+        description: Vault Raft cluster communication TCP port.
+      platform_vault_cluster_name:
+        type: str
+        required: false
+        default: "vault-ha-cluster"
+        description: Cluster name rendered into vault.hcl.
+      platform_vault_emergency_init_path:
+        type: str
+        required: false
+        description: Local fallback file path if Bastion Vault persistence fails after init.

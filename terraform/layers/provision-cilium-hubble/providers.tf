@@ -24,8 +24,8 @@ terraform {
 # Authenticated as the local Terraform operator of this component through the SPIRE Parent JWT-SVID. The Downstream KV stores the kubeconfig.
 provider "vault" {
   alias        = "downstream"
-  address      = local.state.security_vault_downstream_tenants.downstream_vault_endpoint
-  ca_cert_file = local.state.security_vault_downstream_tenants.downstream_vault_ca_cert_path
+  address      = local.state.security_vault_downstream_tenants.vault_downstream_url
+  ca_cert_file = local.state.security_vault_downstream_tenants.vault_downstream_ca_cert_path
 
   # The JWT-SVID arrives through TERRAFORM_VAULT_AUTH_JWT from platform terraform and is excluded from the state.
   auth_login_jwt {

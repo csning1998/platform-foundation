@@ -22,7 +22,7 @@ locals {
   # The Service names of the chart live below <namespace>.svc.cluster.local, and the role admits each subdomain.
   vault_service_domain = "${local.vault_workload.namespace}.svc.cluster.local"
 
-  transit_unseal_consumer = local.registry_bastion.transit_unseal.consumers["${local.foundation_project_code}-vault-downstream"]
+  transit_unseal_consumer = local.registry_bastion.transit_unseal.consumers["${local.foundation_owner_code}-vault-downstream"]
 
   # The transit token works only from the addresses of the Vault nodes on vault-bastion-publish.
   transit_unseal_source_cidrs = [
@@ -62,7 +62,7 @@ module "helm_chart_cilium" {
 # The Kubernetes auth mount resides in the owned scope of the tenant, which admits the issuer policy of pki-leaf-platform.
 module "vault_kubernetes_auth_talos" {
   count     = local.is_runtime_talos ? 1 : 0
-  source    = "../../modules/vault-provisioning/vault-kubernetes-auth"
+  source    = "../../modules/vault-provisioning/vault-generic-kubernetes-auth"
   providers = { vault = vault.bastion }
 
   cluster_name = local.vault_downstream_cluster_name

@@ -1,18 +1,18 @@
 
 # Define Server Pool / data storage (distributed nodes and disks) location
 MINIO_VOLUMES="
-{%- for ip in minio_cluster_ips -%}
-https://{{ ip }}:9000/data{1...{{ platform_minio_data_drives | length }}}{{ " " }}
+{%- for ip in platform_minio_cluster_ips -%}
+https://{{ ip }}:{{ platform_minio_api_port }}/data{1...{{ platform_minio_data_drives | length }}}{{ " " }}
 {%- endfor -%}
 "
 
 # Administrator account
-MINIO_ROOT_USER={{ minio_root_user }}
-MINIO_ROOT_PASSWORD={{ minio_root_password }}
+MINIO_ROOT_USER={{ platform_minio_root_user }}
+MINIO_ROOT_PASSWORD={{ platform_minio_root_password }}
 
 # Network binding
-MINIO_OPTS="--address :9000 --console-address :9001 --certs-dir /etc/minio/certs"
-MINIO_SERVER_URL="https://{{ minio_vip }}:9000"
+MINIO_OPTS="--address :{{ platform_minio_api_port }} --console-address :{{ platform_minio_console_port }} --certs-dir /etc/minio/certs"
+MINIO_SERVER_URL="https://{{ platform_minio_vip }}:{{ platform_minio_api_port }}"
 
 # Add Site Replication etc. here
 # MINIO_REGION="us-east-1"

@@ -4,6 +4,9 @@
     that:
       - platform_etcd_cluster_name is defined
       - platform_etcd_cluster_name | trim | length > 0
+      - platform_etcd_advertise_ip is defined
+      - platform_etcd_advertise_ip is string
+      - platform_etcd_advertise_ip | trim | length > 0
       - platform_etcd_client_cidrs is defined
       - >-
         platform_etcd_client_cidrs is string
@@ -33,16 +36,23 @@
           | list
         ) | length == 0
     fail_msg: >-
-      platform_etcd_cluster_name and platform_etcd_client_cidrs
-      must both be supplied by the caller.
+      platform_etcd_cluster_name, platform_etcd_client_cidrs, and
+      platform_etcd_advertise_ip must all be supplied by the caller.
 
 - name: "Section A: Prepare etcd User and Directories"
   block:
-    - name: "Step A1. Install etcd client tools"
+    - name: "Step A1. Install etcd client tools (Debian)"
       ansible.builtin.apt:
         name: etcd-client
         state: present
         update_cache: true
+      when: ansible_os_family == 'Debian'
+
+    - name: "Step A1b. Install etcd package (RedHat)"
+      ansible.builtin.dnf:
+        name: etcd
+        state: present
+      when: ansible_os_family == 'RedHat'
 
     - name: "Step A2. Ensure the 'etcd' group exists"
       ansible.builtin.group:
@@ -98,8 +108,9 @@
       ansible.builtin.stat:
         path: /usr/sbin/ufw
       register: platform_etcd_ufw_stat
+      when: ansible_os_family == 'Debian'
 
-    - name: "Step B4. Allow Etcd Client port from Postgres subnet"
+    - name: "Step B4. Allow Etcd Client port from client CIDRs (UFW)"
       community.general.ufw:
         rule: allow
         port: "{{ platform_etcd_client_port }}"
@@ -117,7 +128,39 @@
             | list
           )
         }}
-      when: platform_etcd_ufw_stat.stat.exists
+      when:
+        - ansible_os_family == 'Debian'
+        - platform_etcd_ufw_stat.stat.exists | default(false)
+
+    - name: "Step B5. Check if firewalld is installed"
+      ansible.builtin.stat:
+        path: /usr/bin/firewall-cmd
+      register: platform_etcd_firewalld_stat
+      when: ansible_os_family == 'RedHat'
+
+    - name: "Step B6. Allow Etcd Client port from client CIDRs (firewalld)"
+      ansible.posix.firewalld:
+        rich_rule: >-
+          rule family="ipv4" source address="{{ item }}"
+          port port="{{ platform_etcd_client_port }}" protocol="tcp" accept
+        permanent: true
+        immediate: true
+        state: enabled
+      loop: >-
+        {{
+          platform_etcd_client_cidrs.split()
+          if platform_etcd_client_cidrs is string
+          else (
+            platform_etcd_client_cidrs
+            | map('string')
+            | map('trim')
+            | reject('equalto', '')
+            | list
+          )
+        }}
+      when:
+        - ansible_os_family == 'RedHat'
+        - platform_etcd_firewalld_stat.stat.exists | default(false)
 
   rescue:
     - name: "Section B: Configure etcd Service failed"

@@ -5,8 +5,9 @@
       ansible.builtin.stat:
         path: /usr/sbin/ufw
       register: platform_postgres_patroni_ufw_stat
+      when: ansible_os_family == 'Debian'
 
-    - name: "C1b. Allow Postgres and Patroni ports"
+    - name: "C1b. Allow Postgres and Patroni ports (UFW)"
       community.general.ufw:
         rule: allow
         port: "{{ item.0 }}"
@@ -30,7 +31,45 @@
         _platform_postgres_ufw_ports:
           - "{{ platform_postgres_port }}"
           - "{{ platform_postgres_patroni_restapi_port }}"
-      when: platform_postgres_patroni_ufw_stat.stat.exists
+      when:
+        - ansible_os_family == 'Debian'
+        - platform_postgres_patroni_ufw_stat.stat.exists | default(false)
+
+    - name: "C1b2. Check if firewalld is installed"
+      ansible.builtin.stat:
+        path: /usr/bin/firewall-cmd
+      register: platform_postgres_firewalld_stat
+      when: ansible_os_family == 'RedHat'
+
+    - name: "C1b3. Allow Postgres and Patroni ports (firewalld)"
+      ansible.posix.firewalld:
+        rich_rule: >-
+          rule family="ipv4" source address="{{ item.1 }}"
+          port port="{{ item.0 }}" protocol="tcp" accept
+        permanent: true
+        immediate: true
+        state: enabled
+      with_nested:
+        - "{{ _platform_postgres_fw_ports }}"
+        - >-
+          {{
+            platform_postgres_client_cidrs.split()
+            if platform_postgres_client_cidrs is string
+            else (
+              platform_postgres_client_cidrs
+              | map('string')
+              | map('trim')
+              | reject('equalto', '')
+              | list
+            )
+          }}
+      vars:
+        _platform_postgres_fw_ports:
+          - "{{ platform_postgres_port }}"
+          - "{{ platform_postgres_patroni_restapi_port }}"
+      when:
+        - ansible_os_family == 'RedHat'
+        - platform_postgres_firewalld_stat.stat.exists | default(false)
 
     - name: "C1c. Reload systemd and start Patroni"
       ansible.builtin.systemd:
@@ -42,37 +81,35 @@
     # Wait on every node before C1d2 to avoid probing /leader before Postgres accepts connections.
     - name: "C1d. Wait for Postgres to accept connections"
       ansible.builtin.wait_for:
-        host: "{{ advertise_ip }}"
+        host: "{{ platform_postgres_advertise_ip }}"
         port: "{{ platform_postgres_port }}"
         timeout: 60
       when:
-        - praefect_db_password is defined
-        - praefect_db_password | length > 0
+        - platform_postgres_praefect_db_password | default('') | length > 0
 
     # Check /leader per host without run_once; Patroni returns HTTP 200 on the active leader only.
     - name: "C1d2. Detect Patroni leader via REST API"
       ansible.builtin.uri:
-        url: "http://{{ advertise_ip }}:{{ platform_postgres_patroni_restapi_port }}/leader"
+        url: "http://{{ platform_postgres_advertise_ip }}:{{ platform_postgres_patroni_restapi_port }}/leader"
         status_code: [200, 503]
         return_content: false
       register: platform_postgres_patroni_leader_status
       changed_when: false
       when:
-        - praefect_db_password is defined
-        - praefect_db_password | length > 0
+        - platform_postgres_praefect_db_password | default('') | length > 0
 
-    # Connect via advertise_ip to match the local password pg_hba rule; the VIP enforces HAProxy mTLS
+    # Connect via platform_postgres_advertise_ip to match the local password pg_hba rule; the VIP enforces HAProxy mTLS
     # and Postgres does not bind 127.0.0.1.
     - name: "C1e. Create praefect Postgres login role"
       ansible.builtin.command:
         cmd: >-
           psql
-          -h {{ advertise_ip }}
+          -h {{ platform_postgres_advertise_ip }}
           -p {{ platform_postgres_port }}
           -U postgres
-          -c "CREATE ROLE praefect WITH LOGIN ENCRYPTED PASSWORD '{{ praefect_db_password }}';"
+          -c "CREATE ROLE praefect WITH LOGIN ENCRYPTED PASSWORD '{{ platform_postgres_praefect_db_password }}';"
       environment:
-        PGPASSWORD: "{{ pg_superuser_password }}"
+        PGPASSWORD: "{{ platform_postgres_superuser_password }}"
       register: platform_postgres_praefect_pg_user
       failed_when:
         - platform_postgres_praefect_pg_user.rc != 0
@@ -80,8 +117,7 @@
       changed_when: "'CREATE ROLE' in platform_postgres_praefect_pg_user.stdout"
       no_log: true
       when:
-        - praefect_db_password is defined
-        - praefect_db_password | length > 0
+        - platform_postgres_praefect_db_password | default('') | length > 0
         - platform_postgres_patroni_leader_status is defined
         - platform_postgres_patroni_leader_status.status == 200
 
@@ -89,20 +125,19 @@
       ansible.builtin.command:
         cmd: >-
           psql
-          -h {{ advertise_ip }}
+          -h {{ platform_postgres_advertise_ip }}
           -p {{ platform_postgres_port }}
           -U postgres
           -c "CREATE DATABASE praefect_production WITH OWNER praefect ENCODING 'UTF8';"
       environment:
-        PGPASSWORD: "{{ pg_superuser_password }}"
+        PGPASSWORD: "{{ platform_postgres_superuser_password }}"
       register: platform_postgres_praefect_pg_db
       failed_when:
         - platform_postgres_praefect_pg_db.rc != 0
         - "'already exists' not in platform_postgres_praefect_pg_db.stderr"
       changed_when: "'CREATE DATABASE' in platform_postgres_praefect_pg_db.stdout"
       when:
-        - praefect_db_password is defined
-        - praefect_db_password | length > 0
+        - platform_postgres_praefect_db_password | default('') | length > 0
         - platform_postgres_patroni_leader_status is defined
         - platform_postgres_patroni_leader_status.status == 200
 

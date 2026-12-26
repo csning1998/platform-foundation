@@ -1,0 +1,91 @@
+---
+- name: "Block: Install and Enable Node Exporter (RedHat)"
+  become: true
+  block:
+    - name: "Step 1. Create node_exporter system group"
+      ansible.builtin.group:
+        name: node_exporter
+        system: true
+        state: present
+
+    - name: "Step 2. Create node_exporter system user"
+      ansible.builtin.user:
+        name: node_exporter
+        group: node_exporter
+        system: true
+        shell: /usr/sbin/nologin
+        create_home: false
+
+    - name: "Step 3. Download node_exporter archive with checksum verification"
+      ansible.builtin.get_url:
+        url: >-
+          https://github.com/prometheus/node_exporter/releases/download/v{{ foundation_common_node_exporter_version }}/node_exporter-{{ foundation_common_node_exporter_version }}.linux-amd64.tar.gz
+        dest: "/tmp/node_exporter-{{ foundation_common_node_exporter_version }}.linux-amd64.tar.gz"
+        checksum: "sha256:{{ foundation_common_node_exporter_sha256 }}"
+        mode: "0644"
+        timeout: 60
+      register: foundation_common_node_exporter_download
+      retries: 3
+      delay: 5
+      until: foundation_common_node_exporter_download is succeeded
+
+    - name: "Step 4. Extract node_exporter archive"
+      ansible.builtin.unarchive:
+        src: "/tmp/node_exporter-{{ foundation_common_node_exporter_version }}.linux-amd64.tar.gz"
+        dest: /tmp
+        remote_src: true
+
+    - name: "Step 5. Install node_exporter binary"
+      ansible.builtin.copy:
+        src: "/tmp/node_exporter-{{ foundation_common_node_exporter_version }}.linux-amd64/node_exporter"
+        dest: /usr/local/bin/node_exporter
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: "Step 6. Remove staged node_exporter files"
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - "/tmp/node_exporter-{{ foundation_common_node_exporter_version }}.linux-amd64.tar.gz"
+        - "/tmp/node_exporter-{{ foundation_common_node_exporter_version }}.linux-amd64"
+
+    - name: "Step 7. Ensure textfile collector directory exists"
+      ansible.builtin.file:
+        path: "{{ utils_common_defaults_node_exporter_textfile_directory }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: "Step 8. Configure textfile collector flag"
+      ansible.builtin.copy:
+        content: |
+          ARGS="--collector.textfile.directory={{ utils_common_defaults_node_exporter_textfile_directory }}"
+        dest: /etc/default/prometheus-node-exporter
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart Node Exporter
+
+    - name: "Step 9. Deploy node_exporter systemd unit"
+      ansible.builtin.template:
+        src: prometheus-node-exporter.service.j2
+        dest: "/etc/systemd/system/{{ foundation_common_node_exporter_base.service }}.service"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: "Step 10. Enable and start prometheus-node-exporter"
+      ansible.builtin.systemd:
+        name: "{{ foundation_common_node_exporter_base.service }}"
+        state: started
+        enabled: true
+        daemon_reload: true
+
+  rescue:
+    - name: "Block: Install and Enable Node Exporter (RedHat) failed"
+      ansible.builtin.fail:
+        msg: "{{ ansible_failed_result.msg | default('refer to the task output above') }}"

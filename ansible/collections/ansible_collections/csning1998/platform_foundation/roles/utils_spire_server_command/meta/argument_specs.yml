@@ -1,0 +1,93 @@
+---
+argument_specs:
+  main:
+    short_description: Execute a single spire-server command on a Parent host or inside a Child pod.
+    description: >-
+      Dispatches spire-server CLI commands over SSH for kind parent or via kubectl exec using an
+      ephemeral kubeconfig retrieved from operator Vault KV for kind child.
+    options:
+      utils_spire_server_command_arguments:
+        type: str
+        required: true
+        description: Command arguments appended after spire-server.
+      utils_spire_server_command_kind:
+        type: str
+        required: false
+        default: parent
+        choices: [parent, child]
+        description: Target SPIRE server execution plane.
+      utils_spire_server_command_tolerate_failure:
+        type: bool
+        required: false
+        default: false
+        description: Return command result instead of failing the play on non-zero exit code.
+      utils_spire_server_command_no_log:
+        type: bool
+        required: false
+        default: true
+        description: Suppress sensitive command output from Ansible logs.
+      utils_spire_server_command_parent_ssh_host:
+        type: str
+        required: false
+        default: ""
+        description: SSH host alias for kind parent execution.
+      utils_spire_server_command_parent_socket_path:
+        type: str
+        required: false
+        default: ""
+        description: Registration API socket path on the Parent host.
+      utils_spire_server_command_child_kubeconfig_kv_path:
+        type: str
+        required: false
+        default: ""
+        description: Operator Vault KV path holding the Child cluster kubeconfig.
+      utils_spire_server_command_child_namespace:
+        type: str
+        required: false
+        default: spire-server
+        description: Namespace containing the Child SPIRE server pod.
+      utils_spire_server_command_child_pod:
+        type: str
+        required: false
+        default: spire-internal-server-0
+        description: Pod name running the Child SPIRE server.
+      utils_spire_server_command_child_container:
+        type: str
+        required: false
+        default: internal-spire-server
+        description: Container name running the Child SPIRE server.
+      utils_spire_server_command_child_binary:
+        type: str
+        required: false
+        default: /opt/spire/bin/spire-server
+        description: Absolute path to spire-server inside the Child container.
+      utils_spire_server_command_child_socket_path:
+        type: str
+        required: false
+        default: /tmp/spire-server/private/api.sock
+        description: Registration API socket path inside the Child container.
+      utils_spire_server_command_vault_operator_url:
+        type: str
+        required: false
+        default: ""
+        description: Operator Vault API base URL required for kind child.
+      utils_spire_server_command_vault_operator_ca_cert_path:
+        type: str
+        required: false
+        default: ""
+        description: Local CA certificate path for operator Vault TLS verification.
+      utils_spire_server_command_vault_operator_auth_mount:
+        type: str
+        required: false
+        default: ""
+        description: Operator Vault JWT auth mount for kind child.
+      utils_spire_server_command_vault_operator_role_name:
+        type: str
+        required: false
+        default: ""
+        description: Operator Vault JWT role name for kind child.
+      utils_spire_server_command_vault_operator_wrapper:
+        type: str
+        required: false
+        default: ""
+        description: Operator JWT-SVID wrapper executable name for kind child.

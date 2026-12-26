@@ -1,0 +1,16 @@
+---
+name: rocky-9.9
+stage: distro
+vnc_port_min: 5900
+vnc_port_max: 6000
+playbook: ansible/playbooks/provision_base_image.yaml
+common_spec:
+  cpus: 2
+  memory: 4096
+  disk_size: 20480
+os_spec:
+  distro: rocky
+  version: "9.9"
+  disk_image: true
+  iso_url: https://download.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud-Base-9.9-20261112.0.x86_64.qcow2
+  iso_checksum: sha256:4f88f4209de50813d8054ab97309e7169a580206a0c4ea04f375d36c4846d50e

@@ -1,0 +1,32 @@
+---
+- name: "Block A1: Configure Data Storage Volume"
+  become: true
+  when: platform_harbor_upstream_attached_volumes | length > 0
+  vars:
+    platform_harbor_upstream_data_device: "{{ platform_harbor_upstream_attached_volumes[0].device_name }}"
+  block:
+    - name: "A1a. Format to ext4: {{ platform_harbor_upstream_data_device }}"
+      community.general.filesystem:
+        fstype: ext4
+        dev: "{{ platform_harbor_upstream_data_device }}"
+
+    - name: "A1b. Ensure Harbor Data Directory Exists"
+      ansible.builtin.file:
+        path: "{{ platform_harbor_upstream_harbor_data_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: "A1c. Mount to Harbor Data Directory: {{ platform_harbor_upstream_data_device }}"
+      ansible.posix.mount:
+        path: "{{ platform_harbor_upstream_harbor_data_dir }}"
+        src: "{{ platform_harbor_upstream_data_device }}"
+        fstype: ext4
+        opts: defaults,noatime,nodiratime
+        state: mounted
+
+  rescue:
+    - name: "Block A1: Configure Data Storage Volume failed"
+      ansible.builtin.fail:
+        msg: "{{ ansible_failed_result.msg | default('refer to the task output above') }}"

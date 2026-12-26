@@ -66,7 +66,7 @@ resource "terraform_data" "talos_inputs_validation" {
 data "vault_generic_secret" "registry_bastion" {
   count    = local.is_runtime_talos ? 1 : 0
   provider = vault.bastion
-  path     = "registry/${local.foundation_project_code}/bastion"
+  path     = "registry/${local.foundation_owner_code}/bastion"
 }
 
 ephemeral "vault_kv_secret_v2" "vault_cluster" {
@@ -132,11 +132,19 @@ module "manifest_vault_token_reviewer" {
   providers  = { vault = vault.bastion }
 
   api_server_connection = {
-    host    = "https://${local.vault_endpoint.service_vip}:6443"
+    host    = "https://${local.vault_downstream_endpoint.service_vip}:6443"
     ca_cert = data.kubernetes_config_map_v1.root_ca[0].data["ca.crt"]
   }
-  vault_auth_path          = local.vault_downstream_talos_cluster.cluster_issuer.auth_path
-  reviewer_service_account = { namespace = local.vault_downstream_talos_cluster.cluster_issuer.namespace }
+  vault_auth_mount = local.vault_downstream_talos_cluster.cluster_issuer.auth_path
+  token_review_config = {
+    delegator_subjects = [
+      {
+        kind      = "ServiceAccount"
+        name      = "vault-issuer"
+        namespace = local.vault_downstream_talos_cluster.cluster_issuer.namespace
+      }
+    ]
+  }
 }
 
 module "manifest_cluster_issuer" {
@@ -146,7 +154,7 @@ module "manifest_cluster_issuer" {
 
   vault_config = {
     address   = local.registry_bastion.vault.endpoint
-    auth_path = module.manifest_vault_token_reviewer[0].vault_auth_path
+    auth_path = module.manifest_vault_token_reviewer[0].auth_config.vault_auth_mount
     ca_cert   = local.registry_bastion.vault.listener_ca_cert_pem
   }
   issuer_config = local.vault_downstream_talos_cluster.cluster_issuer
@@ -216,7 +224,7 @@ module "helm_chart_vault" {
     service_account = local.vault_downstream_talos_cluster.vault_workload.service_account
   }
   service_config = {
-    external_ip = local.vault_endpoint.service_vip
+    external_ip = local.vault_downstream_endpoint.service_vip
   }
 
   # The servers auto-unseal against the Bastion Vault transit engine per decisions.md.
@@ -239,11 +247,11 @@ module "vault_bootstrap" {
   extra_vars = {
     provision_vault_downstream_kubeconfig_kv_path = local.foundation_kv_paths.cluster_config
     provision_vault_downstream_init_kv_path       = local.foundation_kv_paths.init
-    provision_vault_downstream_ca_cert_path       = local.vault_endpoint.ca_cert_path
+    provision_vault_downstream_ca_cert_path       = local.vault_downstream_endpoint.ca_cert_path
     provision_vault_downstream_namespace          = module.helm_chart_vault[0].vault_servers.namespace
     provision_vault_downstream_container          = module.helm_chart_vault[0].vault_servers.container
     provision_vault_downstream_seal               = module.helm_chart_vault[0].vault_servers.seal
     provision_vault_downstream_pods               = jsonencode(module.helm_chart_vault[0].vault_servers.pods)
-    provision_vault_downstream_health_url         = "https://${local.vault_endpoint.service_vip}:443/v1/sys/health"
+    provision_vault_downstream_health_url         = "https://${local.vault_downstream_endpoint.service_vip}:443/v1/sys/health"
   }
 }

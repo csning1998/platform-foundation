@@ -1,6 +1,6 @@
 ---
 # Section A: Base Kernel Tuning (from 16-central-lb-base)
-platform_haproxy_central_lb_sysctl_hardening:
+platform_haproxy_sysctl_hardening:
   - { name: "net.core.somaxconn", value: "4096" }
   - { name: "net.ipv4.tcp_max_syn_backlog", value: "8192" }
   - { name: "net.ipv4.tcp_tw_reuse", value: "1" }
@@ -27,6 +27,12 @@ platform_haproxy_stats_renew_before_seconds: 2592000
 # The stats listener and its metrics path require this login.
 # The play reads the password from the Bastion KV of the tenant, or mints the password on the first run.
 platform_haproxy_stats_user: "stats"
+
+# Optional operator mTLS paths and certificate SAN overrides.
+platform_haproxy_vault_operator_client_cert_path: ""
+platform_haproxy_vault_operator_client_key_path: ""
+platform_haproxy_alt_names: ""
+platform_haproxy_ip_sans: ""
 
 # Observability scraper segments which read /metrics of the stats listener without the stats login.
 platform_haproxy_metrics_source_cidrs: []

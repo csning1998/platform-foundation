@@ -1,0 +1,127 @@
+---
+argument_specs:
+  main:
+    short_description: Configure HAProxy, Keepalived VIP failover, and policy-based routing.
+    description: >-
+      Reads or mints HAProxy stats and Keepalived credentials in Bastion Vault, issues the stats
+      TLS certificate from the operator PKI mount, configures HAProxy and Keepalived, and sets up
+      symmetric VIP return traffic routing.
+    options:
+      platform_haproxy_service_segments:
+        type: raw
+        required: true
+        description: List or JSON string of service segment definitions fronted by HAProxy and Keepalived.
+      platform_haproxy_credential_kv_path:
+        type: str
+        required: true
+        description: Bastion Vault KV v2 path storing Keepalived and HAProxy stats credentials.
+      platform_haproxy_listen_ip:
+        type: str
+        required: true
+        description: Management IP address bound by sshd and the HAProxy stats listener.
+      platform_haproxy_stats_port:
+        type: int
+        required: true
+        description: TCP port bound by the HAProxy stats and metrics listener.
+      platform_haproxy_cluster_name:
+        type: str
+        required: true
+        description: Cluster name used to derive a deterministic salt for the stats password hash.
+      platform_haproxy_owner_code:
+        type: str
+        required: true
+        description: Owner identifier used for Bastion Vault Proxy logging and error messages.
+      platform_haproxy_vault_operator_url:
+        type: str
+        required: true
+        description: Operator Vault API base URL for credential and stats certificate operations.
+      platform_haproxy_vault_operator_ca_cert_path:
+        type: str
+        required: true
+        description: Local CA certificate path used when connecting to the operator Vault.
+      platform_haproxy_ca_bundle_b64:
+        type: str
+        required: true
+        description: Base64-encoded CA bundle used to verify TLS backends and the stats certificate.
+      platform_haproxy_pki_mount:
+        type: str
+        required: true
+        description: Operator Vault PKI mount issuing the HAProxy stats listener certificate.
+      platform_haproxy_pki_role:
+        type: str
+        required: true
+        description: Operator Vault PKI role issuing the HAProxy stats listener certificate.
+      platform_haproxy_common_name:
+        type: str
+        required: true
+        description: Common Name requested on the HAProxy stats listener certificate.
+      platform_haproxy_vault_operator_client_cert_path:
+        type: str
+        required: false
+        default: ""
+        description: Optional mTLS client certificate path for the operator Vault Proxy.
+      platform_haproxy_vault_operator_client_key_path:
+        type: str
+        required: false
+        default: ""
+        description: Optional mTLS client private key path for the operator Vault Proxy.
+      platform_haproxy_alt_names:
+        type: str
+        required: false
+        default: ""
+        description: Optional comma-separated DNS SANs for the HAProxy stats certificate.
+      platform_haproxy_ip_sans:
+        type: str
+        required: false
+        default: ""
+        description: Optional comma-separated IP SANs for the HAProxy stats certificate.
+      platform_haproxy_sysctl_hardening:
+        type: list
+        elements: dict
+        required: false
+        description: Kernel sysctl tuning entries applied to HAProxy nodes.
+      platform_haproxy_haproxy_health_check_inter:
+        type: str
+        required: false
+        default: "10s"
+        description: HAProxy backend health check interval.
+      platform_haproxy_haproxy_health_check_fall:
+        type: str
+        required: false
+        default: "5"
+        description: Consecutive failed checks before marking a backend down.
+      platform_haproxy_haproxy_health_check_rise:
+        type: str
+        required: false
+        default: "3"
+        description: Consecutive passed checks before marking a backend up.
+      platform_haproxy_haproxy_ca_path:
+        type: str
+        required: false
+        default: "/etc/haproxy/certs/ca.crt"
+        description: Filesystem path for the deployed backend verification CA bundle.
+      platform_haproxy_stats_bundle_path:
+        type: str
+        required: false
+        default: "/etc/haproxy/certs/vault.pem"
+        description: Filesystem path for the combined stats certificate and private key PEM bundle.
+      platform_haproxy_stats_cert_ttl:
+        type: str
+        required: false
+        default: "2160h"
+        description: TTL requested when issuing the stats listener certificate.
+      platform_haproxy_stats_renew_before_seconds:
+        type: int
+        required: false
+        default: 2592000
+        description: Renewal threshold in seconds before stats certificate expiry.
+      platform_haproxy_stats_user:
+        type: str
+        required: false
+        default: "stats"
+        description: Basic-auth username for the HAProxy stats endpoint.
+      platform_haproxy_metrics_source_cidrs:
+        type: raw
+        required: false
+        default: []
+        description: List or JSON string of scraper CIDRs permitted to read /metrics without stats auth.

@@ -24,15 +24,16 @@
         # The anchor contains the coordinates shared by every call, and each call adds its own arguments.
         <<: &server_command_vars
           utils_spire_server_command_kind: "{{ utils_terraform_operator_identity_spire_server_kind }}"
-          utils_spire_server_command_parent_ssh_host: "{{ spire_parent_ssh_host | default('') }}"
+          utils_spire_server_command_parent_ssh_host: "{{ utils_terraform_operator_identity_spire_parent_ssh_host | default('') }}"
           utils_spire_server_command_parent_socket_path: "{{ _utils_terraform_operator_identity_parent_socket_path }}"
           utils_spire_server_command_child_kubeconfig_kv_path: >-
             {{ utils_terraform_operator_identity_child_kubeconfig_kv_path }}
-          utils_spire_server_command_terraform_operator_jwt_command: "{{ operator_vault_wrapper | default('') }}"
-          utils_spire_server_command_terraform_operator_vault_role: "{{ operator_vault_role | default('') }}"
-          utils_spire_server_command_terraform_operator_vault_auth_mount: "{{ operator_vault_auth_mount | default('') }}"
-          utils_spire_server_command_operator_vault_endpoint: "{{ operator_vault_url | default('') }}"
-          utils_spire_server_command_operator_vault_ca_cert_path: "{{ operator_vault_ca_cert_path | default('') }}"
+          utils_spire_server_command_vault_operator_wrapper: "{{ utils_terraform_operator_identity_vault_operator_wrapper | default('') }}"
+          utils_spire_server_command_vault_operator_role_name: "{{ utils_terraform_operator_identity_vault_operator_role_name | default('') }}"
+          utils_spire_server_command_vault_operator_auth_mount: "{{ utils_terraform_operator_identity_vault_operator_auth_mount | default('') }}"
+          utils_spire_server_command_vault_operator_url: "{{ utils_terraform_operator_identity_vault_operator_url | default('') }}"
+          utils_spire_server_command_vault_operator_ca_cert_path: >-
+            {{ utils_terraform_operator_identity_vault_operator_ca_cert_path | default('') }}
         utils_spire_server_command_arguments: "entry show -output json"
 
     - name: "Step R1c. Assert that the server answered with entries"

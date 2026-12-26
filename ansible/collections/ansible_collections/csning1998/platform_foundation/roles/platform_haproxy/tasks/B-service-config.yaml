@@ -53,7 +53,7 @@
     - name: "B1e. Issue the stats certificate from pki-leaf-platform"
       when: _platform_haproxy_stats_chain.rc != 0 or _platform_haproxy_stats_expiry.rc != 0
       block:
-        - name: "B1e-i. Take the Vault Proxy route of identity {{ project_code }}"
+        - name: "B1e-i. Take the Vault Proxy route of identity {{ platform_haproxy_owner_code }}"
           ansible.builtin.include_role:
             name: csning1998.platform_foundation.utils_vault_operator_login
           vars:
@@ -63,10 +63,10 @@
           ansible.builtin.include_role:
             name: csning1998.platform_foundation.utils_vault_api
           vars:
-            utils_vault_api_endpoint: "{{ operator_vault_url }}"
-            utils_vault_api_ca_cert_path: "{{ operator_vault_ca_cert_path }}"
-            utils_vault_api_client_cert: "{{ operator_vault_client_cert | default('', true) }}"
-            utils_vault_api_client_key: "{{ operator_vault_client_key | default('', true) }}"
+            utils_vault_api_endpoint: "{{ platform_haproxy_vault_operator_url }}"
+            utils_vault_api_ca_cert_path: "{{ platform_haproxy_vault_operator_ca_cert_path }}"
+            utils_vault_api_client_cert: "{{ platform_haproxy_vault_operator_client_cert_path | default('', true) }}"
+            utils_vault_api_client_key: "{{ platform_haproxy_vault_operator_client_key_path | default('', true) }}"
             utils_vault_api_token: "{{ utils_vault_operator_login_token }}"
             utils_vault_api_method: "POST"
             utils_vault_api_path: "{{ platform_haproxy_pki_mount ~ '/issue/' ~ platform_haproxy_pki_role }}"
@@ -101,10 +101,10 @@
       ansible.builtin.fail:
         msg: "{{ ansible_failed_result.msg | default('refer to the task output above') }}"
 
-- name: "Task B1. Build platform_haproxy_lb_keepalived_segments filtered to interfaces present in OS"
+- name: "Task B1. Build platform_haproxy_keepalived_segments filtered to interfaces present in OS"
   ansible.builtin.set_fact:
-    platform_haproxy_lb_keepalived_segments: >-
-      {{ platform_haproxy_lb_service_segments | selectattr('interface_alias', 'in', ansible_facts['interfaces']) | list }}
+    platform_haproxy_keepalived_segments: >-
+      {{ _platform_haproxy_service_segments | selectattr('interface_alias', 'in', ansible_facts['interfaces']) | list }}
 
 - name: "Block B2: Configure Keepalived and HAProxy"
   block:
@@ -128,16 +128,16 @@
         that:
           - platform_haproxy_stats_password is defined
           - platform_haproxy_stats_password | length >= 16
-          - cluster_name is defined
+          - platform_haproxy_cluster_name is defined
         fail_msg: >-
           platform_haproxy_stats_password MUST come from the Bastion KV with at least 16 characters,
-          and cluster_name MUST be defined.
+          and platform_haproxy_cluster_name MUST be defined.
       no_log: true
 
     # The salt derives from the cluster name, which keeps the hash stable across runs and leaks nothing about the password.
     - name: "B2d. Derive the crypt hash of the stats password"
       ansible.builtin.command:
-        cmd: "openssl passwd -6 -salt {{ (cluster_name | hash('sha256'))[:16] }} -stdin"
+        cmd: "openssl passwd -6 -salt {{ (platform_haproxy_cluster_name | hash('sha256'))[:16] }} -stdin"
         stdin: "{{ platform_haproxy_stats_password }}"
       register: _platform_haproxy_stats_hash
       changed_when: false
@@ -205,7 +205,7 @@
         group: root
         mode: "0644"
         content: |
-          {% for item in platform_haproxy_lb_service_segments %}
+          {% for item in _platform_haproxy_service_segments %}
           {{ item.vrid }} rt_{{ item.name | replace('-', '_') }}
           {% endfor %}
 
@@ -235,7 +235,7 @@
       vars:
         _missing: >-
           {{
-            platform_haproxy_lb_keepalived_segments
+            platform_haproxy_keepalived_segments
             | map(attribute='interface_alias')
             | difference(_platform_haproxy_netplan_ids.keys() | list)
           }}

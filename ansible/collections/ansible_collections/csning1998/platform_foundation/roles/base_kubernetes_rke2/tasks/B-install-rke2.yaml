@@ -1,0 +1,53 @@
+---
+- name: "Section B: Normalize RKE2 release tag and URL segment"
+  ansible.builtin.set_fact:
+    _base_kubernetes_rke2_tag: >-
+      {{
+        base_kubernetes_rke2_version
+        if base_kubernetes_rke2_version.startswith('v')
+        else 'v' ~ (base_kubernetes_rke2_version | regex_replace('-rke2r', '+rke2r'))
+      }}
+
+- name: "Section B: Download RKE2 archive with checksum verification"
+  become: true
+  ansible.builtin.get_url:
+    url: >-
+      https://github.com/rancher/rke2/releases/download/{{ _base_kubernetes_rke2_tag | replace('+', '%2B') }}/rke2.linux-{{ base_kubernetes_rke2_arch }}.tar.gz
+    dest: "/tmp/rke2.linux-{{ base_kubernetes_rke2_arch }}.tar.gz"
+    checksum: "sha256:{{ base_kubernetes_rke2_sha256 }}"
+    mode: "0644"
+    timeout: 120
+  register: _base_kubernetes_rke2_download
+  retries: 3
+  delay: 5
+  until: _base_kubernetes_rke2_download is succeeded
+
+- name: "Section B: Extract RKE2 archive into install prefix"
+  become: true
+  ansible.builtin.unarchive:
+    src: "/tmp/rke2.linux-{{ base_kubernetes_rke2_arch }}.tar.gz"
+    dest: "{{ base_kubernetes_rke2_install_prefix }}"
+    remote_src: true
+
+- name: "Section B: Remove staged RKE2 archive"
+  become: true
+  ansible.builtin.file:
+    path: "/tmp/rke2.linux-{{ base_kubernetes_rke2_arch }}.tar.gz"
+    state: absent
+
+- name: "Section B: Ensure RKE2 config directory exists"
+  become: true
+  ansible.builtin.file:
+    path: /etc/rancher/rke2
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: "Section B: Register rke2-server unit stopped and disabled until provisioning"
+  become: true
+  ansible.builtin.systemd:
+    name: rke2-server.service
+    enabled: false
+    state: stopped
+    daemon_reload: true

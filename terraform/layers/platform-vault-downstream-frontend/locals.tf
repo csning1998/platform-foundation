@@ -7,7 +7,7 @@ locals {
   state = {
     foundation_libvirt_resources = data.terraform_remote_state.foundation_libvirt_resources.outputs
   }
-  foundation_project_code = local.state.foundation_libvirt_resources.foundation_vault_path.project_code
+  foundation_owner_code = local.state.foundation_libvirt_resources.foundation_vault_path.owner_code
 }
 
 # Each registry field stores one category in JSON. The facts are not secret, while the provider marks every KV value as sensitive.
@@ -19,7 +19,7 @@ locals {
   bastion_pki_platform_cert_pem = local.bastion_pki_platform.issuer_certs[local.bastion_pki_platform.root_ca_id]
 
   # The listener of the Downstream Vault chains to the Bastion root through pki-leaf-platform.
-  listener_ca_chain_pem = "${trimspace(local.registry_bastion.pki.trust_anchors[local.bastion_pki_platform.root_ca_id])}\n${trimspace(local.bastion_pki_platform_cert_pem)}\n"
+  listener_issuer_chain_pem = "${trimspace(local.registry_bastion.pki.trust_anchors[local.bastion_pki_platform.root_ca_id])}\n${trimspace(local.bastion_pki_platform_cert_pem)}\n"
 }
 
 # The runtime of the component in the service catalog selects the declarations of runtime-talos.tf or runtime-vm.tf.

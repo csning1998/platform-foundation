@@ -14,11 +14,11 @@
         key: "{{ node_role | replace('-', '_') }}"
       changed_when: false
 
-- name: "Play [Harbor]: Configure Harbor Origin Cluster"
-  hosts: "{{ 'harbor_origin' if 'harbor_origin' in groups else [] }}"
+- name: "Play [Harbor]: Configure Harbor Upstream Cluster"
+  hosts: "{{ 'harbor_upstream' if 'harbor_upstream' in groups else ('harbor_origin' if 'harbor_origin' in groups else []) }}"
   become: true
   roles:
-    - csning1998.platform_foundation.platform_harbor_origin
+    - csning1998.platform_foundation.platform_harbor_upstream
 
 - name: "Play [Keycloak]: Configure Keycloak Container"
   hosts: "{{ 'keycloak' if 'keycloak' in groups else [] }}"

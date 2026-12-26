@@ -1,0 +1,799 @@
+---
+- name: Verify platform core role input contracts, upfront asserts, and harbor_upstream rename
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    collection_root: "{{ playbook_dir | dirname }}"
+    roles_dir: "{{ collection_root }}/roles"
+    core_role_contracts:
+      - role: platform_haproxy
+        required_options:
+          - platform_haproxy_service_segments
+          - platform_haproxy_credential_kv_path
+          - platform_haproxy_listen_ip
+          - platform_haproxy_stats_port
+          - platform_haproxy_cluster_name
+          - platform_haproxy_owner_code
+          - platform_haproxy_vault_operator_url
+          - platform_haproxy_vault_operator_ca_cert_path
+          - platform_haproxy_ca_bundle_b64
+          - platform_haproxy_pki_mount
+          - platform_haproxy_pki_role
+          - platform_haproxy_common_name
+      - role: platform_harbor_upstream
+        required_options:
+          - platform_harbor_upstream_credential_kv_path
+          - platform_harbor_upstream_fqdn
+          - platform_harbor_upstream_listen_ip
+          - platform_harbor_upstream_metrics_port
+          - platform_harbor_upstream_vip
+          - platform_harbor_upstream_advertise_ip
+      - role: provision_harbor_upstream
+        required_options:
+          - provision_harbor_upstream_project
+          - provision_harbor_upstream_fqdn
+          - provision_harbor_upstream_robot_account_kv_path
+          - provision_harbor_upstream_robot_account_name
+          - provision_harbor_upstream_vault_operator_url
+          - provision_harbor_upstream_vault_operator_ca_cert_path
+          - provision_harbor_upstream_vault_operator_auth_mount
+          - provision_harbor_upstream_vault_operator_role_name
+          - provision_harbor_upstream_vault_operator_wrapper
+      - role: platform_keycloak
+        required_options:
+          - platform_keycloak_credential_kv_path
+          - platform_keycloak_fqdn
+          - platform_keycloak_service_domain
+          - platform_keycloak_vip
+          - platform_keycloak_advertise_ip
+          - platform_keycloak_spire_cluster_name
+          - platform_keycloak_spire_child_agent_ip
+          - platform_keycloak_spire_child_agent_port
+          - platform_keycloak_spire_child_kubeconfig_kv_path
+          - platform_keycloak_spire_workload_spiffe_id
+          - platform_keycloak_vault_downstream_url
+          - platform_keycloak_vault_downstream_auth_mount
+          - platform_keycloak_vault_downstream_ca_cert_b64
+          - platform_keycloak_vault_downstream_pki_mount
+          - platform_keycloak_vault_downstream_role_name
+          - platform_keycloak_vault_downstream_issuer_cert_b64
+          - platform_keycloak_vault_agent_role_name
+          - platform_keycloak_vault_agent_common_name
+          - platform_keycloak_vault_agent_jwt_audience
+      - role: platform_spire_parent
+        required_options:
+          - platform_spire_parent_spire_trust_domain
+          - platform_spire_parent_spire_parent_ip
+          - platform_spire_parent_spire_parent_server_port
+          - platform_spire_parent_oidc_discovery_port
+          - platform_spire_parent_oidc_fqdn
+          - platform_spire_parent_oidc_issuer_chain_b64
+          - platform_spire_parent_oidc_common_name
+          - platform_spire_parent_oidc_pki_mount
+          - platform_spire_parent_oidc_pki_role_name
+          - platform_spire_parent_upstream_authority_url
+          - platform_spire_parent_upstream_authority_auth_mount
+          - platform_spire_parent_upstream_authority_ca_cert_b64
+          - platform_spire_parent_upstream_authority_pki_mount
+          - platform_spire_parent_upstream_authority_role_id
+          - platform_spire_parent_upstream_authority_role_name
+          - platform_spire_parent_vault_operator_url
+          - platform_spire_parent_vault_operator_ca_cert_path
+          - platform_spire_parent_owner_code
+      - role: provision_spire_child
+        required_options:
+          - provision_spire_child_vault_operator_url
+          - provision_spire_child_vault_operator_ca_cert_path
+          - provision_spire_child_cluster_name
+          - provision_spire_child_kubeconfig_vault_path
+          - provision_spire_child_upstream_agent_alias
+          - provision_spire_child_server_spiffe_id
+          - provision_spire_child_upstream_agent_namespace
+          - provision_spire_child_upstream_agent_sa
+          - provision_spire_child_server_namespace
+          - provision_spire_child_server_sa
+          - provision_spire_child_operator_wrapper
+          - provision_spire_child_operator_role
+          - provision_spire_child_operator_auth_mount
+      - role: platform_vault
+        required_options:
+          - platform_vault_vip
+          - platform_vault_node_id
+          - platform_vault_advertise_ip
+          - platform_vault_issuer_chain_b64
+          - platform_vault_pki_mount
+          - platform_vault_pki_role_name
+          - platform_vault_common_name
+          - platform_vault_init_kv_path
+          - platform_vault_tls_server_name
+          - platform_vault_vault_operator_url
+          - platform_vault_vault_operator_ca_cert_path
+          - platform_vault_owner_code
+      - role: provision_vault_downstream
+        required_options:
+          - provision_vault_downstream_vault_operator_url
+          - provision_vault_downstream_vault_operator_ca_cert_path
+          - provision_vault_downstream_owner_code
+          - provision_vault_downstream_kubeconfig_kv_path
+          - provision_vault_downstream_init_kv_path
+          - provision_vault_downstream_namespace
+          - provision_vault_downstream_pods
+          - provision_vault_downstream_container
+          - provision_vault_downstream_health_url
+          - provision_vault_downstream_ca_cert_path
+    legacy_option_keys:
+      - lb_service_segments
+      - haproxy_listen_address
+      - operator_vault_url
+      - operator_vault_ca_cert_path
+      - operator_vault_client_cert
+      - operator_vault_client_key
+      - project_code
+      - advertise_ip
+      - node_id
+      - vault_vip
+      - harbor_origin_fqdn
+      - harbor_origin_listen_address
+      - harbor_origin_metrics_port
+      - harbor_origin_vip
+      - harbor_project
+      - harbor_registry
+      - harbor_robot_kv_path
+      - harbor_robot_user
+      - spire_parent_node_ip
+      - spire_oidc_ca_chain_b64
+      - spire_vault_upstream_addr
+      - platform_vault_ca_chain_b64
+      - platform_vault_pki_mount_path
+    required_vault_agent_options:
+      - utils_vault_agent_vault_downstream_url
+      - utils_vault_agent_spire_cluster_name
+      - utils_vault_agent_vault_downstream_issuer_cert_b64
+      - utils_vault_agent_vault_listener_ca_cert_b64
+      - utils_vault_agent_auth_mount
+      - utils_vault_agent_auth_role_name
+      - utils_vault_agent_pki_mount
+      - utils_vault_agent_pki_role_name
+      - utils_vault_agent_common_name
+    legacy_harbor_origin_roles:
+      - platform_harbor_origin
+      - provision_harbor_origin
+    os_family_roles:
+      - platform_haproxy
+      - platform_harbor_upstream
+      - platform_keycloak
+      - platform_spire_parent
+      - platform_vault
+
+  tasks:
+    - name: Case 1 - Verify old harbor_origin role directories no longer exist
+      ansible.builtin.stat:
+        path: "{{ roles_dir }}/{{ item }}"
+      loop: "{{ legacy_harbor_origin_roles }}"
+      register: legacy_role_dir_stats
+
+    - name: Case 1 - Assert old harbor_origin role directories were renamed
+      ansible.builtin.assert:
+        that:
+          - not item.stat.exists
+        fail_msg: "Legacy role directory still exists: {{ item.item }}"
+      loop: "{{ legacy_role_dir_stats.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Case 2 - Check meta/argument_specs.yml exists for all 8 roles
+      ansible.builtin.stat:
+        path: "{{ roles_dir }}/{{ item.role }}/meta/argument_specs.yml"
+      loop: "{{ core_role_contracts }}"
+      loop_control:
+        label: "{{ item.role }}"
+      register: argspec_stats
+
+    - name: Case 2 - Assert meta/argument_specs.yml exists for all 8 roles
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+        fail_msg: "Missing meta/argument_specs.yml for {{ item.item.role }}"
+      loop: "{{ argspec_stats.results }}"
+      loop_control:
+        label: "{{ item.item.role }}"
+
+    - name: Case 2 - Read meta/argument_specs.yml for all 8 roles
+      ansible.builtin.slurp:
+        src: "{{ roles_dir }}/{{ item.role }}/meta/argument_specs.yml"
+      loop: "{{ core_role_contracts }}"
+      loop_control:
+        label: "{{ item.role }}"
+      register: argspec_files
+
+    - name: Case 2 - Assert required options are declared and legacy keys are absent
+      ansible.builtin.assert:
+        that:
+          - (item.item.required_options | difference(declared_required)) | length == 0
+          - (legacy_option_keys | intersect(argspec_options.keys() | list)) | length == 0
+        fail_msg: >-
+          Role {{ item.item.role }} meta/argument_specs.yml must declare
+          {{ item.item.required_options }} as required: true and omit legacy keys.
+          Missing={{ item.item.required_options | difference(declared_required) }}
+          Legacy={{ legacy_option_keys | intersect(argspec_options.keys() | list) }}
+      loop: "{{ argspec_files.results }}"
+      loop_control:
+        label: "{{ item.item.role }}"
+      vars:
+        argspec_options: "{{ (item.content | b64decode | from_yaml).argument_specs.main.options }}"
+        declared_required: >-
+          {{
+            argspec_options
+            | dict2items
+            | selectattr('value.required', 'defined')
+            | selectattr('value.required', 'equalto', true)
+            | map(attribute='key')
+            | list
+          }}
+
+    - name: Case 3 - Verify platform_haproxy fails validate_argument_spec when required inputs are omitted
+      block:
+        - name: Case 3 - Invoke platform_haproxy without required inputs
+          ansible.builtin.include_role:
+            name: csning1998.platform_foundation.platform_haproxy
+
+        - name: Case 3 - Fail if platform_haproxy did not fail validate_argument_spec
+          ansible.builtin.fail:
+            msg: "platform_haproxy should fail validate_argument_spec when required inputs are omitted"
+      rescue:
+        - name: Case 3 - Assert platform_haproxy failure happened at validate_argument_spec
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.validate_argument_spec'
+            fail_msg: "Expected validate_argument_spec, got {{ ansible_failed_task.action | default('unknown') }}"
+
+    - name: Case 3 - Verify platform_harbor_upstream fails validate_argument_spec when required inputs are omitted
+      block:
+        - name: Case 3 - Invoke platform_harbor_upstream without required inputs
+          ansible.builtin.include_role:
+            name: csning1998.platform_foundation.platform_harbor_upstream
+
+        - name: Case 3 - Fail if platform_harbor_upstream did not fail validate_argument_spec
+          ansible.builtin.fail:
+            msg: "platform_harbor_upstream should fail validate_argument_spec when required inputs are omitted"
+      rescue:
+        - name: Case 3 - Assert platform_harbor_upstream failure happened at validate_argument_spec
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.validate_argument_spec'
+            fail_msg: "Expected validate_argument_spec, got {{ ansible_failed_task.action | default('unknown') }}"
+
+    - name: Case 3 - Verify provision_harbor_upstream fails validate_argument_spec when required inputs are omitted
+      block:
+        - name: Case 3 - Invoke provision_harbor_upstream without required inputs
+          ansible.builtin.include_role:
+            name: csning1998.platform_foundation.provision_harbor_upstream
+
+        - name: Case 3 - Fail if provision_harbor_upstream did not fail validate_argument_spec
+          ansible.builtin.fail:
+            msg: "provision_harbor_upstream should fail validate_argument_spec when required inputs are omitted"
+      rescue:
+        - name: Case 3 - Assert provision_harbor_upstream failure happened at validate_argument_spec
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.validate_argument_spec'
+            fail_msg: "Expected validate_argument_spec, got {{ ansible_failed_task.action | default('unknown') }}"
+
+    - name: Case 3 - Verify platform_keycloak fails validate_argument_spec when required inputs are omitted
+      block:
+        - name: Case 3 - Invoke platform_keycloak without required inputs
+          ansible.builtin.include_role:
+            name: csning1998.platform_foundation.platform_keycloak
+
+        - name: Case 3 - Fail if platform_keycloak did not fail validate_argument_spec
+          ansible.builtin.fail:
+            msg: "platform_keycloak should fail validate_argument_spec when required inputs are omitted"
+      rescue:
+        - name: Case 3 - Assert platform_keycloak failure happened at validate_argument_spec
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.validate_argument_spec'
+            fail_msg: "Expected validate_argument_spec, got {{ ansible_failed_task.action | default('unknown') }}"
+
+    - name: Case 3 - Verify platform_spire_parent fails validate_argument_spec when required inputs are omitted
+      block:
+        - name: Case 3 - Invoke platform_spire_parent without required inputs
+          ansible.builtin.include_role:
+            name: csning1998.platform_foundation.platform_spire_parent
+
+        - name: Case 3 - Fail if platform_spire_parent did not fail validate_argument_spec
+          ansible.builtin.fail:
+            msg: "platform_spire_parent should fail validate_argument_spec when required inputs are omitted"
+      rescue:
+        - name: Case 3 - Assert platform_spire_parent failure happened at validate_argument_spec
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.validate_argument_spec'
+            fail_msg: "Expected validate_argument_spec, got {{ ansible_failed_task.action | default('unknown') }}"
+
+    - name: Case 3 - Verify provision_spire_child fails validate_argument_spec when required inputs are omitted
+      block:
+        - name: Case 3 - Invoke provision_spire_child without required inputs
+          ansible.builtin.include_role:
+            name: csning1998.platform_foundation.provision_spire_child
+
+        - name: Case 3 - Fail if provision_spire_child did not fail validate_argument_spec
+          ansible.builtin.fail:
+            msg: "provision_spire_child should fail validate_argument_spec when required inputs are omitted"
+      rescue:
+        - name: Case 3 - Assert provision_spire_child failure happened at validate_argument_spec
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.validate_argument_spec'
+            fail_msg: "Expected validate_argument_spec, got {{ ansible_failed_task.action | default('unknown') }}"
+
+    - name: Case 3 - Verify platform_vault fails validate_argument_spec when required inputs are omitted
+      block:
+        - name: Case 3 - Invoke platform_vault without required inputs
+          ansible.builtin.include_role:
+            name: csning1998.platform_foundation.platform_vault
+
+        - name: Case 3 - Fail if platform_vault did not fail validate_argument_spec
+          ansible.builtin.fail:
+            msg: "platform_vault should fail validate_argument_spec when required inputs are omitted"
+      rescue:
+        - name: Case 3 - Assert platform_vault failure happened at validate_argument_spec
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.validate_argument_spec'
+            fail_msg: "Expected validate_argument_spec, got {{ ansible_failed_task.action | default('unknown') }}"
+
+    - name: Case 3 - Verify provision_vault_downstream fails validate_argument_spec when required inputs are omitted
+      block:
+        - name: Case 3 - Invoke provision_vault_downstream without required inputs
+          ansible.builtin.include_role:
+            name: csning1998.platform_foundation.provision_vault_downstream
+
+        - name: Case 3 - Fail if provision_vault_downstream did not fail validate_argument_spec
+          ansible.builtin.fail:
+            msg: "provision_vault_downstream should fail validate_argument_spec when required inputs are omitted"
+      rescue:
+        - name: Case 3 - Assert provision_vault_downstream failure happened at validate_argument_spec
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.validate_argument_spec'
+            fail_msg: "Expected validate_argument_spec, got {{ ansible_failed_task.action | default('unknown') }}"
+
+    - name: Case 4 - Initialize upfront assert boundary failure accumulator
+      ansible.builtin.set_fact:
+        _contract_test_failures: []
+
+    - name: Case 4 - Verify extracted upfront assert tasks for negative and positive ADR-009 cases
+      block:
+        - name: Case 4 - Create temporary directory for extracted assert tasks
+          ansible.builtin.tempfile:
+            state: directory
+            prefix: test_core_roles_assert_
+          register: assert_tmpdir
+
+        - name: Case 4 - Read tasks/main.yaml for all 8 roles
+          ansible.builtin.slurp:
+            src: "{{ roles_dir }}/{{ item.role }}/tasks/main.yaml"
+          loop: "{{ core_role_contracts }}"
+          loop_control:
+            label: "{{ item.role }}"
+          register: role_main_files
+
+        - name: Case 4 - Write extracted upfront assert task files
+          ansible.builtin.copy:
+            content: "{{ [(item.content | b64decode | from_yaml)[0]] | to_nice_yaml }}"
+            dest: "{{ assert_tmpdir.path }}/{{ item.item.role }}_assert.yaml"
+            mode: "0600"
+          loop: "{{ role_main_files.results }}"
+          loop_control:
+            label: "{{ item.item.role }}"
+
+        - name: Case 4 - platform_haproxy negative (empty service_segments)
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/platform_haproxy_assert.yaml"
+            case_label: "platform_haproxy/neg/empty_segments"
+            expect_assert_failure: true
+            platform_haproxy_service_segments: []
+            platform_haproxy_credential_kv_path: "example-owner/haproxy/creds"
+            platform_haproxy_listen_ip: "10.64.10.10"
+            platform_haproxy_stats_port: 8404
+            platform_haproxy_cluster_name: "acme-edge"
+            platform_haproxy_owner_code: "example-owner"
+            platform_haproxy_vault_operator_url: "https://vault.example.invalid:8200"
+            platform_haproxy_vault_operator_ca_cert_path: "/tmp/example-ca.crt"
+            platform_haproxy_ca_bundle_b64: "ZXhhbXBsZQ=="
+            platform_haproxy_pki_mount: "pki-leaf-example"
+            platform_haproxy_pki_role: "acme-edge"
+            platform_haproxy_common_name: "stats.example.invalid"
+
+        - name: Case 4 - platform_haproxy positive
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/platform_haproxy_assert.yaml"
+            case_label: "platform_haproxy/pos/valid"
+            expect_assert_failure: false
+            platform_haproxy_service_segments:
+              - name: "acme-web"
+            platform_haproxy_credential_kv_path: "example-owner/haproxy/creds"
+            platform_haproxy_listen_ip: "10.64.10.10"
+            platform_haproxy_stats_port: 8404
+            platform_haproxy_cluster_name: "acme-edge"
+            platform_haproxy_owner_code: "example-owner"
+            platform_haproxy_vault_operator_url: "https://vault.example.invalid:8200"
+            platform_haproxy_vault_operator_ca_cert_path: "/tmp/example-ca.crt"
+            platform_haproxy_ca_bundle_b64: "ZXhhbXBsZQ=="
+            platform_haproxy_pki_mount: "pki-leaf-example"
+            platform_haproxy_pki_role: "acme-edge"
+            platform_haproxy_common_name: "stats.example.invalid"
+
+        - name: Case 4 - platform_harbor_upstream negative (whitespace fqdn)
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/platform_harbor_upstream_assert.yaml"
+            case_label: "platform_harbor_upstream/neg/whitespace_fqdn"
+            expect_assert_failure: true
+            platform_harbor_upstream_credential_kv_path: "example-owner/registry/creds"
+            platform_harbor_upstream_fqdn: "   "
+            platform_harbor_upstream_listen_ip: "10.64.11.10"
+            platform_harbor_upstream_metrics_port: 9090
+            platform_harbor_upstream_vip: "10.64.11.250"
+            platform_harbor_upstream_advertise_ip: "10.64.11.10"
+
+        - name: Case 4 - platform_harbor_upstream positive
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/platform_harbor_upstream_assert.yaml"
+            case_label: "platform_harbor_upstream/pos/valid"
+            expect_assert_failure: false
+            platform_harbor_upstream_credential_kv_path: "example-owner/registry/creds"
+            platform_harbor_upstream_fqdn: "registry.example.invalid"
+            platform_harbor_upstream_listen_ip: "10.64.11.10"
+            platform_harbor_upstream_metrics_port: 9090
+            platform_harbor_upstream_vip: "10.64.11.250"
+            platform_harbor_upstream_advertise_ip: "10.64.11.10"
+
+        - name: Case 4 - provision_harbor_upstream negative (empty robot account name)
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/provision_harbor_upstream_assert.yaml"
+            case_label: "provision_harbor_upstream/neg/empty_robot"
+            expect_assert_failure: true
+            provision_harbor_upstream_project: "acme-charts"
+            provision_harbor_upstream_fqdn: "registry.example.invalid"
+            provision_harbor_upstream_robot_account_kv_path: "example-owner/registry/robot"
+            provision_harbor_upstream_robot_account_name: ""
+            provision_harbor_upstream_vault_operator_url: "https://vault.example.invalid:8200"
+            provision_harbor_upstream_vault_operator_ca_cert_path: "/tmp/example-ca.crt"
+            provision_harbor_upstream_vault_operator_auth_mount: "jwt-example"
+            provision_harbor_upstream_vault_operator_role_name: "acme-operator"
+            provision_harbor_upstream_vault_operator_wrapper: "example-jwt-wrapper"
+
+        - name: Case 4 - provision_harbor_upstream positive
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/provision_harbor_upstream_assert.yaml"
+            case_label: "provision_harbor_upstream/pos/valid"
+            expect_assert_failure: false
+            provision_harbor_upstream_project: "acme-charts"
+            provision_harbor_upstream_fqdn: "registry.example.invalid"
+            provision_harbor_upstream_robot_account_kv_path: "example-owner/registry/robot"
+            provision_harbor_upstream_robot_account_name: "robot$acme-pusher"
+            provision_harbor_upstream_vault_operator_url: "https://vault.example.invalid:8200"
+            provision_harbor_upstream_vault_operator_ca_cert_path: "/tmp/example-ca.crt"
+            provision_harbor_upstream_vault_operator_auth_mount: "jwt-example"
+            provision_harbor_upstream_vault_operator_role_name: "acme-operator"
+            provision_harbor_upstream_vault_operator_wrapper: "example-jwt-wrapper"
+
+        - name: Case 4 - platform_keycloak negative (empty jwt audience)
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/platform_keycloak_assert.yaml"
+            case_label: "platform_keycloak/neg/empty_audience"
+            expect_assert_failure: true
+            platform_keycloak_credential_kv_path: "example-owner/idp/creds"
+            platform_keycloak_fqdn: "idp.example.invalid"
+            platform_keycloak_service_domain: "acme-idp"
+            platform_keycloak_vip: "10.64.12.250"
+            platform_keycloak_advertise_ip: "10.64.12.10"
+            platform_keycloak_spire_cluster_name: "acme-idp"
+            platform_keycloak_spire_child_agent_ip: "10.64.13.250"
+            platform_keycloak_spire_child_agent_port: 8081
+            platform_keycloak_spire_child_kubeconfig_kv_path: "example-owner/spire/kubeconfig"
+            platform_keycloak_spire_workload_spiffe_id: "spiffe://example.invalid/example-owner/idp"
+            platform_keycloak_vault_downstream_url: "https://vault-ds.example.invalid:8200"
+            platform_keycloak_vault_downstream_auth_mount: "jwt-child"
+            platform_keycloak_vault_downstream_ca_cert_b64: "ZXhhbXBsZQ=="
+            platform_keycloak_vault_downstream_pki_mount: "pki-intermediate"
+            platform_keycloak_vault_downstream_role_name: "acme-idp"
+            platform_keycloak_vault_downstream_issuer_cert_b64: "ZXhhbXBsZQ=="
+            platform_keycloak_vault_agent_role_name: "acme-idp-agent"
+            platform_keycloak_vault_agent_common_name: "idp.example.invalid"
+            platform_keycloak_vault_agent_jwt_audience: "   "
+
+        - name: Case 4 - platform_keycloak positive
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/platform_keycloak_assert.yaml"
+            case_label: "platform_keycloak/pos/valid"
+            expect_assert_failure: false
+            platform_keycloak_credential_kv_path: "example-owner/idp/creds"
+            platform_keycloak_fqdn: "idp.example.invalid"
+            platform_keycloak_service_domain: "acme-idp"
+            platform_keycloak_vip: "10.64.12.250"
+            platform_keycloak_advertise_ip: "10.64.12.10"
+            platform_keycloak_spire_cluster_name: "acme-idp"
+            platform_keycloak_spire_child_agent_ip: "10.64.13.250"
+            platform_keycloak_spire_child_agent_port: 8081
+            platform_keycloak_spire_child_kubeconfig_kv_path: "example-owner/spire/kubeconfig"
+            platform_keycloak_spire_workload_spiffe_id: "spiffe://example.invalid/example-owner/idp"
+            platform_keycloak_vault_downstream_url: "https://vault-ds.example.invalid:8200"
+            platform_keycloak_vault_downstream_auth_mount: "jwt-child"
+            platform_keycloak_vault_downstream_ca_cert_b64: "ZXhhbXBsZQ=="
+            platform_keycloak_vault_downstream_pki_mount: "pki-intermediate"
+            platform_keycloak_vault_downstream_role_name: "acme-idp"
+            platform_keycloak_vault_downstream_issuer_cert_b64: "ZXhhbXBsZQ=="
+            platform_keycloak_vault_agent_role_name: "acme-idp-agent"
+            platform_keycloak_vault_agent_common_name: "idp.example.invalid"
+            platform_keycloak_vault_agent_jwt_audience: "vault"
+
+        - name: Case 4 - platform_spire_parent negative (whitespace owner_code)
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/platform_spire_parent_assert.yaml"
+            case_label: "platform_spire_parent/neg/whitespace_owner"
+            expect_assert_failure: true
+            platform_spire_parent_spire_trust_domain: "example.invalid"
+            platform_spire_parent_spire_parent_ip: "10.64.14.10"
+            platform_spire_parent_spire_parent_server_port: 8081
+            platform_spire_parent_oidc_discovery_port: 8443
+            platform_spire_parent_oidc_fqdn: "oidc.example.invalid"
+            platform_spire_parent_oidc_issuer_chain_b64: "ZXhhbXBsZQ=="
+            platform_spire_parent_oidc_common_name: "oidc.example.invalid"
+            platform_spire_parent_oidc_pki_mount: "pki-leaf-example"
+            platform_spire_parent_oidc_pki_role_name: "acme-spire-parent"
+            platform_spire_parent_upstream_authority_url: "https://vault.example.invalid:8200"
+            platform_spire_parent_upstream_authority_auth_mount: "approle"
+            platform_spire_parent_upstream_authority_ca_cert_b64: "ZXhhbXBsZQ=="
+            platform_spire_parent_upstream_authority_pki_mount: "pki-intermediate-spire"
+            platform_spire_parent_upstream_authority_role_id: "00000000-0000-4000-8000-000000000001"
+            platform_spire_parent_upstream_authority_role_name: "acme-spire-parent"
+            platform_spire_parent_vault_operator_url: "https://vault.example.invalid:8200"
+            platform_spire_parent_vault_operator_ca_cert_path: "/tmp/example-ca.crt"
+            platform_spire_parent_owner_code: "  "
+
+        - name: Case 4 - platform_spire_parent positive
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/platform_spire_parent_assert.yaml"
+            case_label: "platform_spire_parent/pos/valid"
+            expect_assert_failure: false
+            platform_spire_parent_spire_trust_domain: "example.invalid"
+            platform_spire_parent_spire_parent_ip: "10.64.14.10"
+            platform_spire_parent_spire_parent_server_port: 8081
+            platform_spire_parent_oidc_discovery_port: 8443
+            platform_spire_parent_oidc_fqdn: "oidc.example.invalid"
+            platform_spire_parent_oidc_issuer_chain_b64: "ZXhhbXBsZQ=="
+            platform_spire_parent_oidc_common_name: "oidc.example.invalid"
+            platform_spire_parent_oidc_pki_mount: "pki-leaf-example"
+            platform_spire_parent_oidc_pki_role_name: "acme-spire-parent"
+            platform_spire_parent_upstream_authority_url: "https://vault.example.invalid:8200"
+            platform_spire_parent_upstream_authority_auth_mount: "approle"
+            platform_spire_parent_upstream_authority_ca_cert_b64: "ZXhhbXBsZQ=="
+            platform_spire_parent_upstream_authority_pki_mount: "pki-intermediate-spire"
+            platform_spire_parent_upstream_authority_role_id: "00000000-0000-4000-8000-000000000001"
+            platform_spire_parent_upstream_authority_role_name: "acme-spire-parent"
+            platform_spire_parent_vault_operator_url: "https://vault.example.invalid:8200"
+            platform_spire_parent_vault_operator_ca_cert_path: "/tmp/example-ca.crt"
+            platform_spire_parent_owner_code: "example-owner"
+
+        - name: Case 4 - provision_spire_child negative (empty operator url)
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/provision_spire_child_assert.yaml"
+            case_label: "provision_spire_child/neg/empty_url"
+            expect_assert_failure: true
+            provision_spire_child_vault_operator_url: ""
+            provision_spire_child_vault_operator_ca_cert_path: "/tmp/example-ca.crt"
+            provision_spire_child_cluster_name: "acme-spire-child"
+            provision_spire_child_kubeconfig_vault_path: "example-owner/spire/kubeconfig"
+            provision_spire_child_upstream_agent_alias: "spiffe://example.invalid/example-owner/child/agent"
+            provision_spire_child_server_spiffe_id: "spiffe://example.invalid/example-owner/child"
+            provision_spire_child_upstream_agent_namespace: "spire-system"
+            provision_spire_child_upstream_agent_sa: "spire-agent-upstream"
+            provision_spire_child_server_namespace: "spire-system"
+            provision_spire_child_server_sa: "spire-server"
+            provision_spire_child_operator_wrapper: "example-jwt-wrapper"
+            provision_spire_child_operator_role: "acme-operator"
+            provision_spire_child_operator_auth_mount: "jwt-example"
+
+        - name: Case 4 - provision_spire_child positive
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/provision_spire_child_assert.yaml"
+            case_label: "provision_spire_child/pos/valid"
+            expect_assert_failure: false
+            provision_spire_child_vault_operator_url: "https://vault.example.invalid:8200"
+            provision_spire_child_vault_operator_ca_cert_path: "/tmp/example-ca.crt"
+            provision_spire_child_cluster_name: "acme-spire-child"
+            provision_spire_child_kubeconfig_vault_path: "example-owner/spire/kubeconfig"
+            provision_spire_child_upstream_agent_alias: "spiffe://example.invalid/example-owner/child/agent"
+            provision_spire_child_server_spiffe_id: "spiffe://example.invalid/example-owner/child"
+            provision_spire_child_upstream_agent_namespace: "spire-system"
+            provision_spire_child_upstream_agent_sa: "spire-agent-upstream"
+            provision_spire_child_server_namespace: "spire-system"
+            provision_spire_child_server_sa: "spire-server"
+            provision_spire_child_operator_wrapper: "example-jwt-wrapper"
+            provision_spire_child_operator_role: "acme-operator"
+            provision_spire_child_operator_auth_mount: "jwt-example"
+
+        - name: Case 4 - platform_vault negative (empty node_id)
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/platform_vault_assert.yaml"
+            case_label: "platform_vault/neg/empty_node_id"
+            expect_assert_failure: true
+            platform_vault_vip: "10.64.15.250"
+            platform_vault_node_id: ""
+            platform_vault_advertise_ip: "10.64.15.10"
+            platform_vault_issuer_chain_b64: "ZXhhbXBsZQ=="
+            platform_vault_pki_mount: "pki-leaf-example"
+            platform_vault_pki_role_name: "acme-vault-ds"
+            platform_vault_common_name: "vault-ds.example.invalid"
+            platform_vault_init_kv_path: "example-owner/vault/init"
+            platform_vault_tls_server_name: "vault-ds.example.invalid"
+            platform_vault_vault_operator_url: "https://vault.example.invalid:8200"
+            platform_vault_vault_operator_ca_cert_path: "/tmp/example-ca.crt"
+            platform_vault_owner_code: "example-owner"
+
+        - name: Case 4 - platform_vault positive
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/platform_vault_assert.yaml"
+            case_label: "platform_vault/pos/valid"
+            expect_assert_failure: false
+            platform_vault_vip: "10.64.15.250"
+            platform_vault_node_id: "acme-vault-ds-00"
+            platform_vault_advertise_ip: "10.64.15.10"
+            platform_vault_issuer_chain_b64: "ZXhhbXBsZQ=="
+            platform_vault_pki_mount: "pki-leaf-example"
+            platform_vault_pki_role_name: "acme-vault-ds"
+            platform_vault_common_name: "vault-ds.example.invalid"
+            platform_vault_init_kv_path: "example-owner/vault/init"
+            platform_vault_tls_server_name: "vault-ds.example.invalid"
+            platform_vault_vault_operator_url: "https://vault.example.invalid:8200"
+            platform_vault_vault_operator_ca_cert_path: "/tmp/example-ca.crt"
+            platform_vault_owner_code: "example-owner"
+
+        - name: Case 4 - provision_vault_downstream negative (empty pods list)
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/provision_vault_downstream_assert.yaml"
+            case_label: "provision_vault_downstream/neg/empty_pods"
+            expect_assert_failure: true
+            provision_vault_downstream_vault_operator_url: "https://vault.example.invalid:8200"
+            provision_vault_downstream_vault_operator_ca_cert_path: "/tmp/example-ca.crt"
+            provision_vault_downstream_owner_code: "example-owner"
+            provision_vault_downstream_kubeconfig_kv_path: "example-owner/vault/kubeconfig"
+            provision_vault_downstream_init_kv_path: "example-owner/vault/init"
+            provision_vault_downstream_namespace: "vault"
+            provision_vault_downstream_pods: []
+            provision_vault_downstream_container: "vault"
+            provision_vault_downstream_health_url: "https://vault-ds.example.invalid/v1/sys/health"
+            provision_vault_downstream_ca_cert_path: "/tmp/example-ca.crt"
+            provision_vault_downstream_seal: "transit"
+
+        - name: Case 4 - provision_vault_downstream positive
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ assert_tmpdir.path }}/provision_vault_downstream_assert.yaml"
+            case_label: "provision_vault_downstream/pos/valid"
+            expect_assert_failure: false
+            provision_vault_downstream_vault_operator_url: "https://vault.example.invalid:8200"
+            provision_vault_downstream_vault_operator_ca_cert_path: "/tmp/example-ca.crt"
+            provision_vault_downstream_owner_code: "example-owner"
+            provision_vault_downstream_kubeconfig_kv_path: "example-owner/vault/kubeconfig"
+            provision_vault_downstream_init_kv_path: "example-owner/vault/init"
+            provision_vault_downstream_namespace: "vault"
+            provision_vault_downstream_pods:
+              - "acme-vault-0"
+            provision_vault_downstream_container: "vault"
+            provision_vault_downstream_health_url: "https://vault-ds.example.invalid/v1/sys/health"
+            provision_vault_downstream_ca_cert_path: "/tmp/example-ca.crt"
+            provision_vault_downstream_seal: "transit"
+      always:
+        - name: Case 4 - Clean up temporary assert directory
+          ansible.builtin.file:
+            path: "{{ assert_tmpdir.path }}"
+            state: absent
+          when: assert_tmpdir is defined and assert_tmpdir.path is defined
+
+    - name: Case 4 - Assert zero upfront assert boundary failures
+      ansible.builtin.assert:
+        that:
+          - _contract_test_failures | length == 0
+        fail_msg: "Core role upfront assert failures: {{ _contract_test_failures }}"
+
+    - name: Case 5 - Scan all 8 roles for unexpected harbor_origin/harbor-origin leftovers
+      ansible.builtin.find:
+        paths: "{{ core_role_contracts | map(attribute='role') | map('regex_replace', '^', roles_dir ~ '/') | list }}"
+        recurse: true
+        file_type: file
+      register: all_core_role_files
+
+    - name: Case 5 - Read all files across the 8 roles
+      ansible.builtin.slurp:
+        src: "{{ item.path }}"
+      loop: "{{ all_core_role_files.files }}"
+      loop_control:
+        label: "{{ item.path | relpath(roles_dir) }}"
+      register: all_core_role_contents
+
+    - name: Case 5 - Assert zero harbor_origin/harbor-origin leftovers across all 8 roles
+      ansible.builtin.assert:
+        that:
+          - unexpected_matches | length == 0
+        fail_msg: >-
+          Unexpected harbor_origin/harbor-origin reference in {{ item.item.path | relpath(roles_dir) }}:
+          {{ unexpected_matches }}
+      loop: "{{ all_core_role_contents.results }}"
+      loop_control:
+        label: "{{ item.item.path | relpath(roles_dir) }}"
+      vars:
+        file_text: "{{ item.content | b64decode }}"
+        unexpected_matches: "{{ file_text | regex_findall('harbor_origin|harbor-origin') }}"
+
+    - name: Case 6 - Assert utils_vault_agent callers pass all 9 prefixed options without legacy keys
+      ansible.builtin.assert:
+        that:
+          - vault_agent_calls | length == 1
+          - (required_vault_agent_options | difference(call_var_keys)) | length == 0
+          - (call_var_keys | select('match', '^vault_agent_') | list) | length == 0
+        fail_msg: >-
+          Role {{ item.item }} Role 82 must pass all 9 required utils_vault_agent_* keys.
+      loop: "{{ role_main_files.results | selectattr('item.role', 'in', ['platform_harbor_upstream', 'platform_keycloak']) | list }}"
+      loop_control:
+        label: "{{ item.item.role }}"
+      vars:
+        caller_tasks: "{{ (item.content | b64decode) | from_yaml }}"
+        vault_agent_calls: >-
+          {{
+            caller_tasks
+            | selectattr('name', 'defined')
+            | selectattr('name', 'search', 'Role 82')
+            | list
+          }}
+        call_var_keys: "{{ vault_agent_calls[0].vars.keys() | list if vault_agent_calls | length > 0 else [] }}"
+
+    - name: Case 7 - Assert ADR-168 os_family guards exist in distro-sensitive roles
+      ansible.builtin.assert:
+        that:
+          - (role_text | regex_search("ansible_facts\\['os_family'\\]")) is not none
+        fail_msg: "Role {{ item }} must gate distro-specific behavior with ansible_facts['os_family']"
+      loop: "{{ os_family_roles }}"
+      vars:
+        role_text: >-
+          {{
+            all_core_role_contents.results
+            | selectattr('item.path', 'search', '/' ~ item ~ '/')
+            | map(attribute='content')
+            | map('b64decode')
+            | join('\n')
+          }}

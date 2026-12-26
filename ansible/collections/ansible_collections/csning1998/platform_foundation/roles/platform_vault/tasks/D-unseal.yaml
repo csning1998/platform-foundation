@@ -10,7 +10,7 @@
       changed_when: false
       failed_when: false
 
-    - name: "D1b. Take the Vault Proxy route of identity {{ project_code }}"
+    - name: "D1b. Take the Vault Proxy route of identity {{ platform_vault_owner_code }}"
       ansible.builtin.include_role:
         name: csning1998.platform_foundation.utils_vault_operator_login
       vars:
@@ -30,10 +30,10 @@
           ansible.builtin.include_role:
             name: csning1998.platform_foundation.utils_vault_api
           vars:
-            utils_vault_api_endpoint: "{{ operator_vault_url }}"
-            utils_vault_api_ca_cert_path: "{{ operator_vault_ca_cert_path }}"
-            utils_vault_api_client_cert: "{{ operator_vault_client_cert | default('', true) }}"
-            utils_vault_api_client_key: "{{ operator_vault_client_key | default('', true) }}"
+            utils_vault_api_endpoint: "{{ platform_vault_vault_operator_url }}"
+            utils_vault_api_ca_cert_path: "{{ platform_vault_vault_operator_ca_cert_path }}"
+            utils_vault_api_client_cert: "{{ platform_vault_vault_operator_client_cert_path | default('', true) }}"
+            utils_vault_api_client_key: "{{ platform_vault_vault_operator_client_key_path | default('', true) }}"
             utils_vault_api_token: "{{ utils_vault_operator_login_token }}"
             utils_vault_api_method: "GET"
             utils_vault_api_path: "secret/data/{{ platform_vault_init_kv_path }}"
@@ -82,7 +82,7 @@
       changed_when: false
       failed_when: platform_vault_vault_init_check.rc not in [0, 2]
 
-    - name: "D2b. Take the Vault Proxy route of identity {{ project_code }}"
+    - name: "D2b. Take the Vault Proxy route of identity {{ platform_vault_owner_code }}"
       ansible.builtin.include_role:
         name: csning1998.platform_foundation.utils_vault_operator_login
       vars:
@@ -102,10 +102,10 @@
           ansible.builtin.include_role:
             name: csning1998.platform_foundation.utils_vault_api
           vars:
-            utils_vault_api_endpoint: "{{ operator_vault_url }}"
-            utils_vault_api_ca_cert_path: "{{ operator_vault_ca_cert_path }}"
-            utils_vault_api_client_cert: "{{ operator_vault_client_cert | default('', true) }}"
-            utils_vault_api_client_key: "{{ operator_vault_client_key | default('', true) }}"
+            utils_vault_api_endpoint: "{{ platform_vault_vault_operator_url }}"
+            utils_vault_api_ca_cert_path: "{{ platform_vault_vault_operator_ca_cert_path }}"
+            utils_vault_api_client_cert: "{{ platform_vault_vault_operator_client_cert_path | default('', true) }}"
+            utils_vault_api_client_key: "{{ platform_vault_vault_operator_client_key_path | default('', true) }}"
             utils_vault_api_token: "{{ utils_vault_operator_login_token }}"
             utils_vault_api_method: "GET"
             utils_vault_api_path: "secret/data/{{ platform_vault_init_kv_path }}"
@@ -141,8 +141,8 @@
   become: true
   when:
     - inventory_hostname in groups['primary']
-    - vault_vip is defined
-    - platform_vault_ca_chain_b64 is defined
+    - platform_vault_vip is defined
+    - platform_vault_issuer_chain_b64 is defined
   block:
     - name: "D3a0. Create temporary CA file for health check"
       ansible.builtin.tempfile:
@@ -154,7 +154,7 @@
 
     - name: "D3a1. Write Vault CA to temp file"
       ansible.builtin.copy:
-        content: "{{ platform_vault_ca_chain_b64 | b64decode }}"
+        content: "{{ platform_vault_issuer_chain_b64 | b64decode }}"
         dest: "{{ platform_vault_vault_health_ca_file.path }}"
         mode: "0600"
       delegate_to: localhost
@@ -162,7 +162,7 @@
 
     - name: "D3a. Wait for Vault VIP to be Active (200 OK)"
       ansible.builtin.uri:
-        url: "https://{{ vault_vip }}:443/v1/sys/health"
+        url: "https://{{ platform_vault_vip }}:443/v1/sys/health"
         validate_certs: true
         ca_path: "{{ platform_vault_vault_health_ca_file.path }}"
         status_code: 200

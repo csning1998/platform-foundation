@@ -9,11 +9,11 @@ module "terraform_layer_context" {
   global_topology_network      = local.state.foundation_libvirt_resources.foundation_topology.network
   global_network_baseline      = local.state.foundation_libvirt_resources.foundation_network_global.network_baseline
   infrastructure_map           = local.state.foundation_libvirt_resources.foundation_topology.infrastructure
-  vault_downstream_service_vip = local.state.security_vault_downstream_tenants.downstream_vault_service_vip
+  vault_downstream_service_vip = local.state.security_vault_downstream_tenants.vault_downstream_service_vip
   vault_downstream_pki_outputs = {
-    vault_downstream_pki_configuration   = local.state.security_vault_downstream_pki.downstream_pki_configuration
-    vault_bastion_pki_trust_anchors      = local.state.security_vault_downstream_pki.bastion_pki_chain_b64
-    vault_downstream_pki_issuer_cert_b64 = local.state.security_vault_downstream_pki.downstream_pki_issuer_cert_b64
+    vault_downstream_pki_configuration   = local.state.security_vault_downstream_pki.vault_downstream_pki_configuration
+    vault_bastion_pki_trust_anchors      = local.state.security_vault_downstream_pki.vault_bastion_pki_trust_anchors
+    vault_downstream_pki_issuer_cert_b64 = local.state.security_vault_downstream_pki.vault_downstream_pki_issuer_cert_b64
   }
 
   target_clusters    = local.target_clusters

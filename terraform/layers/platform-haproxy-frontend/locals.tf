@@ -9,8 +9,8 @@ locals {
 }
 
 locals {
-  foundation_project_code = local.state.foundation_libvirt_resources.foundation_vault_path.project_code
-  haproxy_cluster_name    = local.state.foundation_libvirt_resources.foundation_topology.identity["haproxy"]["frontend"].cluster_name
+  foundation_owner_code = local.state.foundation_libvirt_resources.foundation_vault_path.owner_code
+  haproxy_cluster_name  = local.state.foundation_libvirt_resources.foundation_topology.identity["haproxy"]["frontend"].cluster_name
 
   haproxy_runtime = local.state.foundation_libvirt_resources.foundation_topology.infrastructure[local.haproxy_cluster_name].runtime
 }
@@ -90,7 +90,7 @@ locals {
 # Backend list for the platform_haproxy_frontend Ansible role, read from the same infrastructure_map
 # feeding the Cilium manifests. Both remain derived from one Terraform source.
 locals {
-  lb_service_segments = [
+  haproxy_service_segments = [
     for seg_key, seg in local.fronted_segments : {
       name            = seg_key
       vip             = seg.lb_config.vip
@@ -103,7 +103,7 @@ locals {
     }
   ]
 
-  fronted_segment_vrids = [for seg in local.lb_service_segments : seg.vrid]
+  fronted_segment_vrids = [for seg in local.haproxy_service_segments : seg.vrid]
 
   # extra_networks addresses HAProxy assigns itself on a fronted segment must not collide with
   # the backend node addresses or the VIP already reserved on that same segment.
@@ -126,19 +126,21 @@ locals {
     for node_key, node in var.service_config[local.primary_role].nodes :
     cidrhost(module.terraform_layer_context.primary_network_config.network.hostonly.cidr, node.ip_suffix)
   ]
-  haproxy_listen_address = sort(local.haproxy_node_ips)[0]
+  haproxy_listen_ip = sort(local.haproxy_node_ips)[0]
 
   ansible_template_config = {
-    global_mss   = module.terraform_layer_context.global_mss
-    access_scope = module.terraform_layer_context.primary_network_config.network.hostonly.cidr
+    utils_asymmetric_routing_mss = module.terraform_layer_context.global_mss
+    access_scope                 = module.terraform_layer_context.primary_network_config.network.hostonly.cidr
   }
 
   # Every value is public. The play issues the stats certificate and mints the credentials through the Vault Proxy, outside the state.
   ansible_extra_config = {
-    lb_service_segments                   = jsonencode(local.lb_service_segments)
-    haproxy_stats_port                    = module.terraform_layer_context.primary_network_config.lb_config.ports["stats"].frontend_port
-    haproxy_listen_address                = local.haproxy_listen_address
-    haproxy_credential_kv_path            = local.state.foundation_libvirt_resources.foundation_vault_path.kv_paths["haproxy"]["frontend"].app
+    platform_haproxy_service_segments     = jsonencode(local.haproxy_service_segments)
+    platform_haproxy_stats_port           = module.terraform_layer_context.primary_network_config.lb_config.ports["stats"].frontend_port
+    platform_haproxy_listen_ip            = local.haproxy_listen_ip
+    platform_haproxy_credential_kv_path   = local.state.foundation_libvirt_resources.foundation_vault_path.kv_paths["haproxy"]["frontend"].app
+    platform_haproxy_cluster_name         = local.haproxy_cluster_name
+    platform_haproxy_owner_code           = local.foundation_owner_code
     platform_haproxy_ca_bundle_b64        = base64encode(local.backend_ca_bundle_pem)
     platform_haproxy_pki_mount            = vault_pki_secret_backend_role.stats.backend
     platform_haproxy_pki_role             = vault_pki_secret_backend_role.stats.name

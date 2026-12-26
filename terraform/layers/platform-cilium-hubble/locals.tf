@@ -5,10 +5,10 @@ locals {
 
 locals {
   state = {
-    foundation_libvirt_resources      = data.terraform_remote_state.foundation_libvirt_resources.outputs
-    security_vault_downstream_tenants = data.terraform_remote_state.security_vault_downstream_tenants.outputs
-    security_vault_downstream_pki     = data.terraform_remote_state.security_vault_downstream_pki.outputs
-    provision_harbor_origin_frontend  = data.terraform_remote_state.provision_harbor_origin_frontend.outputs
+    foundation_libvirt_resources       = data.terraform_remote_state.foundation_libvirt_resources.outputs
+    security_vault_downstream_tenants  = data.terraform_remote_state.security_vault_downstream_tenants.outputs
+    security_vault_downstream_pki      = data.terraform_remote_state.security_vault_downstream_pki.outputs
+    provision_harbor_upstream_frontend = data.terraform_remote_state.provision_harbor_upstream_frontend.outputs
   }
 }
 
@@ -19,10 +19,10 @@ locals {
 
 # Provider prerequisites: Must be defined as root-level locals because provider blocks cannot reference module outputs.
 locals {
-  downstream_vault_endpoint = local.state.security_vault_downstream_tenants.downstream_vault_endpoint
-  vault_pki_cert_path       = local.state.security_vault_downstream_tenants.downstream_vault_ca_cert_path
-  harbor_robot_kv_path      = local.state.security_vault_downstream_tenants.foundation_vault_path.kv_paths["harbor-origin"]["frontend"].robot
-  harbor_registry_mirror    = local.state.provision_harbor_origin_frontend.harbor_registry_mirror
+  vault_downstream_url   = local.state.security_vault_downstream_tenants.vault_downstream_url
+  vault_pki_cert_path    = local.state.security_vault_downstream_tenants.vault_downstream_ca_cert_path
+  harbor_robot_kv_path   = local.state.security_vault_downstream_tenants.foundation_vault_path.kv_paths["harbor-upstream"]["frontend"].robot
+  harbor_registry_mirror = local.state.provision_harbor_upstream_frontend.harbor_registry_mirror
 }
 
 # segments_map is reused from platform-haproxy-frontend.
@@ -66,5 +66,5 @@ locals {
 # The operator of this component logs in to the Downstream Vault with the JWT-SVID of the SPIRE Parent.
 locals {
   terraform_operator_subject = { service = "cilium", component = "hubble" }
-  terraform_operator         = local.state.security_vault_downstream_tenants.downstream_vault_operators[local.terraform_operator_subject.service][local.terraform_operator_subject.component]
+  terraform_operator         = local.state.security_vault_downstream_tenants.vault_downstream_operators[local.terraform_operator_subject.service][local.terraform_operator_subject.component]
 }

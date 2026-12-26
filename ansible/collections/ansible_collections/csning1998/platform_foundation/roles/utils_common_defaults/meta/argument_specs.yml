@@ -1,0 +1,8 @@
+---
+argument_specs:
+  main:
+    short_description: Export shared read-only default constants for collection roles.
+    description: >-
+      Provides shared ownership, directory, and version defaults consumed via role meta dependencies.
+      This role accepts no caller-supplied input variables.
+    options: {}

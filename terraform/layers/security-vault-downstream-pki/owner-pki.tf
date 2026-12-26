@@ -1,7 +1,7 @@
 
 # Each owner intermediate excludes the names of the platform and of every other owner, since the glob of a PKI role matches across a dot.
 locals {
-  owners             = local.state.security_vault_downstream_tenants.downstream_vault_owners
+  owners             = local.state.security_vault_downstream_tenants.vault_downstream_owners
   node_pki_mount     = local.state.security_vault_downstream_tenants.spire_node_pki.mount_path
   stage_domains      = jsondecode(nonsensitive(data.vault_generic_secret.registry_platform_network_allocation.data["stage_domains"]))
   platform_dns_names = distinct(flatten([for item in local.state.foundation_libvirt_resources.foundation_pki.map : item.dns_san]))
@@ -36,7 +36,7 @@ locals {
   )
 
   # The platform and every owner attest VM agents with a node certificate whose common name starts with the owner code.
-  node_role_owners = concat([local.foundation_project_code], keys(local.owners))
+  node_role_owners = concat([local.foundation_owner_code], keys(local.owners))
 }
 
 resource "vault_mount" "intermediate" {

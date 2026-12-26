@@ -2,9 +2,11 @@
 # Redis Service Configuration
 platform_redis_user: "redis"
 platform_redis_group: "redis"
+platform_redis_sentinel_tls_port: 26379
+platform_redis_static_routes: []
 
 # Sentinel Configuration
-platform_redis_sentinel_master_name: "{{ service_identifier }}-sentinel_master"
+platform_redis_sentinel_master_name: "{{ platform_redis_cluster_name | default('') }}-sentinel_master"
 
 # Sentinel Tuning
 platform_redis_sentinel_down_after_milliseconds: 5000

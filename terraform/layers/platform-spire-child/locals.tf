@@ -15,7 +15,7 @@ locals {
 locals {
   # The operator of the SPIRE Child logs in to the Downstream Vault with the JWT-SVID of the SPIRE Parent.
   terraform_operator_subject = { service = "spire", component = "child" }
-  terraform_operator         = local.state.security_vault_downstream_tenants.downstream_vault_operators[local.terraform_operator_subject.service][local.terraform_operator_subject.component]
+  terraform_operator         = local.state.security_vault_downstream_tenants.vault_downstream_operators[local.terraform_operator_subject.service][local.terraform_operator_subject.component]
 
   spire_child_cluster_identity = local.state.foundation_libvirt_resources.foundation_topology.identity["spire"]["child"]
   spire_child_cluster_network  = local.state.foundation_libvirt_resources.foundation_topology.network["spire"]["child"]
@@ -45,7 +45,7 @@ locals {
       issuer = {
         url                  = local.spire_child_oidc_issuer
         audiences            = [local.kubernetes_jwt_audience]
-        certificateAuthority = base64decode(local.state.security_vault_downstream_pki.bastion_pki_chain_b64.content_b64)
+        certificateAuthority = base64decode(local.state.security_vault_downstream_pki.vault_bastion_pki_trust_anchors.content_b64)
       }
       claimValidationRules = [{
         expression = "claims.sub.startsWith(\"spiffe://${local.spiffe_trust_domain}/\")"

@@ -53,15 +53,27 @@ locals {
       kind       = "UserVolumeConfig"
       name       = var.volume_config.name
       volumeType = "directory"
-      }) : yamlencode({
-      apiVersion = "v1alpha1"
-      kind       = "UserVolumeConfig"
-      name       = var.volume_config.name
-      provisioning = {
-        diskSelector = { match = "disk.dev_path == '${var.volume_config.device}'" }
-        minSize      = "1GiB"
-      }
-    })
+      }) : yamlencode(merge({
+        apiVersion = "v1alpha1"
+        kind       = "UserVolumeConfig"
+        name       = var.volume_config.name
+        provisioning = {
+          diskSelector = { match = "disk.dev_path == '${var.volume_config.device}'" }
+          minSize      = "1GiB"
+        }
+        }, var.volume_config.encryption == null ? {} : {
+        encryption = {
+          provider = var.volume_config.encryption.provider
+          keys = [{
+            slot = 0
+            tpm = {
+              checkSecurebootStatusOnEnroll = true
+            }
+          }]
+          options     = ["no_read_workqueue", "no_write_workqueue"]
+          lockToState = var.volume_config.encryption.lock_to_state
+        }
+    }))
   ]
 }
 

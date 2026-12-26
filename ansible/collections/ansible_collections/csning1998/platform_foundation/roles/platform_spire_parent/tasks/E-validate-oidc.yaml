@@ -13,7 +13,7 @@
 
     - name: "E2. Verify JWKS endpoint serves signing keys over TLS"
       ansible.builtin.uri:
-        url: "https://{{ spire_parent_node_ip }}:{{ platform_spire_parent_oidc_bind_port }}/keys"
+        url: "https://{{ platform_spire_parent_spire_parent_ip }}:{{ platform_spire_parent_oidc_bind_port }}/keys"
         ca_path: "{{ platform_spire_parent_oidc_ca_path }}"
         status_code: 200
         return_content: true

@@ -5,6 +5,7 @@ import "fmt"
 type distroProfile struct {
 	packageManager           string
 	usesCloudInitAutoinstall bool
+	usesCloudInitUserData    bool
 	bootCommand              []string
 }
 
@@ -20,6 +21,7 @@ var (
 		},
 		"fedora": {packageManager: "dnf"},
 		"rhel":   {packageManager: "dnf"},
+		"rocky":  {packageManager: "dnf", usesCloudInitUserData: true},
 	}
 
 	packageManagerInline = map[string][]string{
@@ -48,18 +50,34 @@ var (
 	}
 )
 
-func resolveDistroProfile(osSpec OSSpec) (distroProfile, []string, error) {
-	def, ok := distroDefaults[osSpec.Distro]
+func lookupDistroProfile(distro string) (distroProfile, error) {
+	def, ok := distroDefaults[distro]
 	if !ok {
-		return distroProfile{}, nil, fmt.Errorf("%w: unsupported distro %q", ErrInvalidImageSpec, osSpec.Distro)
+		return distroProfile{}, fmt.Errorf("%w: unsupported distro %q", ErrInvalidImageSpec, distro)
+	}
+	return def, nil
+}
+
+func lookupPackageManagerInline(pkgMgr string) ([]string, error) {
+	inline, ok := packageManagerInline[pkgMgr]
+	if !ok {
+		return nil, fmt.Errorf("%w: unsupported package_manager %q", ErrInvalidImageSpec, pkgMgr)
+	}
+	return inline, nil
+}
+
+func resolveDistroProfile(osSpec OSSpec) (distroProfile, []string, error) {
+	def, err := lookupDistroProfile(osSpec.Distro)
+	if err != nil {
+		return distroProfile{}, nil, err
 	}
 	pkgMgr := osSpec.PackageManager
 	if pkgMgr == "" {
 		pkgMgr = def.packageManager
 	}
-	inline, ok := packageManagerInline[pkgMgr]
-	if !ok {
-		return distroProfile{}, nil, fmt.Errorf("%w: unsupported package_manager %q", ErrInvalidImageSpec, pkgMgr)
+	inline, err := lookupPackageManagerInline(pkgMgr)
+	if err != nil {
+		return distroProfile{}, nil, err
 	}
 	return def, inline, nil
 }

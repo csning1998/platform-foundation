@@ -6,11 +6,8 @@
 - name: "Block: Install Grafana Alloy Agent Binary"
   become: true
   block:
-    - name: "Step 1. Ensure unzip is installed"
-      ansible.builtin.apt:
-        name: unzip
-        state: present
-        update_cache: true
+    - name: "Step 1. Ensure unzip is installed for OS family"
+      ansible.builtin.include_tasks: "alloy-prereq-{{ ansible_facts['os_family'] | lower }}.yaml"
 
     - name: "Step 2. Check installed Alloy version"
       ansible.builtin.command: "{{ foundation_common_alloy_agent_bin }} --version"

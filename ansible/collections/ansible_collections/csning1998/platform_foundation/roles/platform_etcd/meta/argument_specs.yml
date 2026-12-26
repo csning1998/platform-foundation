@@ -1,0 +1,39 @@
+---
+argument_specs:
+  main:
+    short_description: Configure and start an etcd cluster node for Patroni DCS.
+    description: >-
+      Installs etcd client tooling, renders etcd configuration and systemd unit files,
+      applies client-CIDR firewall rules across Debian and RedHat families, and enables etcd.
+    options:
+      platform_etcd_cluster_name:
+        type: str
+        required: true
+        description: Cluster name used to derive the etcd initial cluster token.
+      platform_etcd_client_cidrs:
+        type: raw
+        required: true
+        description: Client CIDR list or whitespace-delimited CIDR string permitted on the etcd client port.
+      platform_etcd_advertise_ip:
+        type: str
+        required: true
+        description: Node IP address used for etcd client and peer listen/advertise URLs.
+      platform_etcd_initial_cluster_token:
+        type: str
+        required: false
+        description: Initial cluster token string defaulting to etcd-cluster-<platform_etcd_cluster_name>.
+      platform_etcd_initial_cluster_state:
+        type: str
+        required: false
+        default: "new"
+        description: Initial etcd cluster state passed to ETCD_INITIAL_CLUSTER_STATE.
+      platform_etcd_client_port:
+        type: int
+        required: false
+        default: 2379
+        description: TCP port on which etcd serves client requests.
+      platform_etcd_peer_port:
+        type: int
+        required: false
+        default: 2380
+        description: TCP port on which etcd serves peer consensus traffic.

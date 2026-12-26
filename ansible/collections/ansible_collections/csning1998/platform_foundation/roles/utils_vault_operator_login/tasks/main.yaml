@@ -8,10 +8,10 @@
         or (utils_vault_operator_login_wrapper | length > 0
             and utils_vault_operator_login_role | length > 0
             and utils_vault_operator_login_auth_mount | length > 0
-            and utils_vault_operator_login_endpoint | length > 0
+            and utils_vault_operator_login_url | length > 0
             and utils_vault_operator_login_ca_cert_path | length > 0)
     fail_msg: >-
-      The caller MUST supply utils_vault_operator_login_wrapper, _role, _auth_mount, _endpoint, and _ca_cert_path.
+      The caller MUST supply utils_vault_operator_login_wrapper, _role, _auth_mount, _url, and _ca_cert_path.
       Only a play which reaches the Bastion Vault through the Vault Proxy MAY set utils_vault_operator_login_use_ambient.
 
 # The Proxy overwrites the placeholder token, and accepts a caller which presents the client certificate of the identity.
@@ -23,8 +23,8 @@
       - lookup('ansible.builtin.env', 'VAULT_CLIENT_CERT') | length > 0
       - lookup('ansible.builtin.env', 'VAULT_CLIENT_KEY') | length > 0
     fail_msg: >-
-      Ambient mode MUST run in the environment of the {{ project_code }} Vault Proxy.
-      Allow the .envrc of the layer with direnv allow, or run eval "$(vault-proxy-env {{ project_code }})".
+      Ambient mode MUST run in the environment of the {{ utils_vault_operator_login_owner_code }} Vault Proxy.
+      Allow the .envrc of the layer with direnv allow, or run eval "$(vault-proxy-env {{ utils_vault_operator_login_owner_code }})".
   when: utils_vault_operator_login_use_ambient | bool
 
 - name: "Fetch a JWT-SVID through the wrapper of the operator"
@@ -39,7 +39,7 @@
 
 - name: "Log in to the Vault as the operator"
   ansible.builtin.uri:
-    url: "{{ utils_vault_operator_login_endpoint }}/v1/auth/{{ utils_vault_operator_login_auth_mount }}/login"
+    url: "{{ utils_vault_operator_login_url }}/v1/auth/{{ utils_vault_operator_login_auth_mount }}/login"
     method: POST
     body_format: json
     body:

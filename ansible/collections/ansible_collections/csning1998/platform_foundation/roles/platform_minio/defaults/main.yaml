@@ -2,6 +2,9 @@
 # MinIO Service Configuration
 platform_minio_user: "minio-user"
 platform_minio_group: "minio-user"
+platform_minio_api_port: 9000
+platform_minio_console_port: 9001
+platform_minio_static_routes: []
 
 # Disk Configuration corresponding to Terraform-mounted vdb, vdc
 platform_minio_data_drives:

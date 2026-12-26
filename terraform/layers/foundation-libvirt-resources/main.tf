@@ -15,7 +15,7 @@ module "ssh_identity_bootstrap" {
   identity_hosts = module.foundation_libvirt_resources.ssh_identity.hosts
 }
 
-# The catalog module keys every entry by project_code, which this layer injects from a single input.
+# The catalog module keys every entry by project_code, which this layer injects from owner_code.
 locals {
-  service_catalog = { for name, s in var.service_catalog : name => merge(s, { project_code = var.project_code }) }
+  service_catalog = { for name, s in var.service_catalog : name => merge(s, { project_code = var.owner_code }) }
 }

@@ -4,6 +4,27 @@
     that:
       - platform_postgres_cluster_name is defined
       - platform_postgres_cluster_name | trim | length > 0
+      - platform_postgres_terraform_runner_cidr is defined
+      - platform_postgres_terraform_runner_cidr is string
+      - platform_postgres_terraform_runner_cidr | trim | length > 0
+      - platform_postgres_advertise_ip is defined
+      - platform_postgres_advertise_ip is string
+      - platform_postgres_advertise_ip | trim | length > 0
+      - platform_postgres_vip is defined
+      - platform_postgres_vip is string
+      - platform_postgres_vip | trim | length > 0
+      - platform_postgres_replication_password is defined
+      - platform_postgres_superuser_password is defined
+      - platform_postgres_vault_downstream_url is defined
+      - platform_postgres_spire_cluster_name is defined
+      - platform_postgres_vault_downstream_issuer_cert_b64 is defined
+      - platform_postgres_vault_downstream_ca_cert_b64 is defined
+      - platform_postgres_vault_downstream_pki_mount is defined
+      - platform_postgres_vault_downstream_auth_mount is defined
+      - platform_postgres_vault_agent_role_name is defined
+      - platform_postgres_vault_downstream_role_name is defined
+      - platform_postgres_vault_agent_common_name is defined
+      - platform_postgres_vault_downstream_kv_path is defined
       - platform_postgres_client_cidrs is defined
       - >-
         platform_postgres_client_cidrs is string
@@ -33,33 +54,20 @@
           | list
         ) | length == 0
     fail_msg: >-
-      platform_postgres_cluster_name and platform_postgres_client_cidrs
-      must both be supplied by the caller.
+      platform_postgres requires all prefixed cluster, CIDR (including
+      platform_postgres_terraform_runner_cidr and platform_postgres_client_cidrs),
+      network, credential, and Vault Agent inputs to be supplied by the caller.
 
 - name: "Section A. Initialize and mount vdb for Postgres"
   ansible.builtin.include_tasks: A-data-disk.yaml
 
-# Role 81 (scalar): Standalone Postgres layers pass individual routing variables.
-- name: "Role 81: Configure Network Routing (scalar format)"
+- name: "Role 81: Configure Network Routing"
   ansible.builtin.include_role:
     name: csning1998.platform_foundation.utils_asymmetric_routing
   vars:
-    routing_static_routes:
-      - to: "{{ postgres_static_route_to }}"
-        via: "{{ postgres_static_route_via }}"
-        metric: "{{ postgres_static_route_metric }}"
-  when: postgres_static_route_to is defined
-
-# Role 81 (list): Multi-component layers (e.g. Gitaly layer) pass a pre-built list.
-- name: "Role 81: Configure Network Routing (list format)"
-  ansible.builtin.include_role:
-    name: csning1998.platform_foundation.utils_asymmetric_routing
-  vars:
-    routing_static_routes: "{{ postgres_static_routes }}"
-  when:
-    - postgres_static_route_to is not defined
-    - postgres_static_routes is defined
-    - postgres_static_routes | length > 0
+    utils_asymmetric_routing_static_routes: "{{ platform_postgres_static_routes }}"
+    utils_asymmetric_routing_mss: "{{ platform_postgres_routing_mss | default(omit) }}"
+  when: platform_postgres_static_routes | default([]) | length > 0
 
 - name: "Section B. Install Patroni and Environment"
   ansible.builtin.include_tasks: B-install.yaml
@@ -71,11 +79,13 @@
 - name: "Resolve Vault Agent Identity from shared identities JSON"
   ansible.builtin.set_fact:
     _platform_postgres_vault_identity: >-
-      {{ (vault_agent_identities_json | b64decode | from_json)[platform_postgres_vault_role_key] }}
+      {{
+        (platform_postgres_vault_agent_identities_json | b64decode | from_json)[platform_postgres_vault_role_key]
+      }}
   when:
     - platform_postgres_vault_role_key is not none
     - platform_postgres_vault_role_key != ""
-    - vault_agent_identities_json is defined
+    - platform_postgres_vault_agent_identities_json | default('') | length > 0
 
 - name: "Role 82: Prepare Environment for Vault Agent"
   ansible.builtin.include_role:
@@ -85,35 +95,35 @@
     utils_vault_agent_group: "{{ platform_postgres_group }}"
     utils_vault_agent_cert_base_dir: "/etc/postgresql/certs"
     utils_vault_agent_post_command: "systemctl is-active patroni && systemctl restart patroni || true"
-    utils_vault_agent_ip_sans: "{{ advertise_ip }},{{ postgres_vip }}"
-    utils_vault_agent_vault_downstream_url: "{{ vault_endpoint }}"
-    utils_vault_agent_spire_cluster_name: "{{ spire_cluster_name }}"
-    utils_vault_agent_vault_downstream_issuer_cert_b64: "{{ vault_intermediate_ca_b64 }}"
-    utils_vault_agent_vault_listener_ca_cert_b64: "{{ vault_ca_cert_b64 }}"
-    utils_vault_agent_pki_mount: "{{ vault_pki_mount_path }}"
+    utils_vault_agent_ip_sans: "{{ platform_postgres_advertise_ip }},{{ platform_postgres_vip }}"
+    utils_vault_agent_vault_downstream_url: "{{ platform_postgres_vault_downstream_url }}"
+    utils_vault_agent_spire_cluster_name: "{{ platform_postgres_spire_cluster_name }}"
+    utils_vault_agent_vault_downstream_issuer_cert_b64: "{{ platform_postgres_vault_downstream_issuer_cert_b64 }}"
+    utils_vault_agent_vault_listener_ca_cert_b64: "{{ platform_postgres_vault_downstream_ca_cert_b64 }}"
+    utils_vault_agent_pki_mount: "{{ platform_postgres_vault_downstream_pki_mount }}"
     utils_vault_agent_auth_mount: >-
       {{
         _platform_postgres_vault_identity.auth_path
         if _platform_postgres_vault_identity is defined
-        else vault_auth_path
+        else platform_postgres_vault_downstream_auth_mount
       }}
     utils_vault_agent_auth_role_name: >-
       {{
-        _platform_postgres_vault_identity.auth_role_name | default(vault_agent_auth_role_name)
+        _platform_postgres_vault_identity.auth_role_name | default(platform_postgres_vault_agent_role_name)
         if _platform_postgres_vault_identity is defined
-        else vault_agent_auth_role_name
+        else platform_postgres_vault_agent_role_name
       }}
     utils_vault_agent_pki_role_name: >-
       {{
         _platform_postgres_vault_identity.role_name
         if _platform_postgres_vault_identity is defined
-        else vault_role_name
+        else platform_postgres_vault_downstream_role_name
       }}
     utils_vault_agent_common_name: >-
       {{
         _platform_postgres_vault_identity.common_name
         if _platform_postgres_vault_identity is defined
-        else vault_agent_common_name
+        else platform_postgres_vault_agent_common_name
       }}
 
 - name: "Section D. Manage Patroni Service"

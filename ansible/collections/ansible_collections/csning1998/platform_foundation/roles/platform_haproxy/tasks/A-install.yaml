@@ -41,20 +41,21 @@
         value: "{{ item.value }}"
         state: present
         reload: true
-      loop: "{{ platform_haproxy_central_lb_sysctl_hardening }}"
+      loop: "{{ platform_haproxy_sysctl_hardening }}"
 
-    - name: "A1f. Disable Systemd Socket Activation for SSH (Ubuntu specific)"
+    - name: "A1f. Disable Systemd Socket Activation for SSH (Debian/Ubuntu specific)"
       ansible.builtin.systemd:
         name: ssh.socket
         state: stopped
         enabled: false
+      when: ansible_facts['os_family'] == 'Debian'
       failed_when: false
 
     - name: "A1g. Configure SSHD to listen only on Management IP"
       ansible.builtin.lineinfile:
         path: /etc/ssh/sshd_config
         regexp: "^#?ListenAddress "
-        line: "ListenAddress {{ haproxy_listen_address }}"
+        line: "ListenAddress {{ platform_haproxy_listen_ip }}"
         state: present
       notify: Restart sshd Service
 

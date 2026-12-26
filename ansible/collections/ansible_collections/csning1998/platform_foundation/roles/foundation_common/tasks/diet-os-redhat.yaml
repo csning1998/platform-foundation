@@ -1,0 +1,44 @@
+---
+- name: "Gather service facts"
+  ansible.builtin.service_facts:
+
+- name: "Minimal: Stop and Mask unnecessary RedHat services"
+  become: true
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+    masked: true
+  loop:
+    - multipathd.service
+    - dnf-automatic.service
+    - dnf-automatic-install.service
+    - accounts-daemon.service
+    - ModemManager.service
+    - udisks2.service
+    - switcheroo-control.service
+  when: >
+    item in ansible_facts.services or
+    item ~ '.service' in ansible_facts.services or
+    item | regex_replace('\.service$', '') in ansible_facts.services
+
+- name: "Gather RedHat socket and timer unit files"
+  ansible.builtin.stat:
+    path: "/usr/lib/systemd/system/{{ item }}"
+  loop:
+    - multipathd.socket
+    - dnf-automatic.timer
+    - dnf-automatic-install.timer
+  register: _foundation_common_aux_units
+
+- name: "Minimal: Stop and Mask unnecessary RedHat sockets and timers"
+  become: true
+  ansible.builtin.systemd:
+    name: "{{ item.item }}"
+    state: stopped
+    enabled: false
+    masked: true
+  loop: "{{ _foundation_common_aux_units.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.stat.exists

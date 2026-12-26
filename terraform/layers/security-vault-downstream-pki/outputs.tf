@@ -1,5 +1,5 @@
 
-output "downstream_pki_trust_bundle_path" {
+output "vault_downstream_pki_trust_bundle_path" {
   description = "Absolute path to the combined CA trust bundle of the Bastion listener CA, the Bastion PKI chain, and the Downstream issuer."
   value       = abspath(local_file.trust_bundle.filename)
 }
@@ -9,12 +9,12 @@ output "frontend_trust_anchors_path" {
   value       = abspath(local_file.frontend_trust_anchors.filename)
 }
 
-output "downstream_pki_issuer_cert_b64" {
+output "vault_downstream_pki_issuer_cert_b64" {
   description = "Base64-encoded, signed Production Issuing Intermediate CA certificate only, for server-served TLS chains (excludes the Root CA)."
   value       = module.vault_pki_setup.pki_issuer_cert_b64
 }
 
-output "bastion_pki_chain_b64" {
+output "vault_bastion_pki_trust_anchors" {
   description = "Export CA trust bundle file path and Base64-encoded string representation for inline consumption."
   value = {
     path        = abspath(local_file.trust_bundle.filename)
@@ -22,7 +22,7 @@ output "bastion_pki_chain_b64" {
   }
 }
 
-output "downstream_pki_configuration" {
+output "vault_downstream_pki_configuration" {
   description = "Export Downstream PKI mount point and service role mappings. The leaf role itself, not a client-requested value, governs its own issued certificate TTL."
   value = {
     path       = module.vault_pki_setup.pki_issuer_mount_path
@@ -30,12 +30,12 @@ output "downstream_pki_configuration" {
   }
 }
 
-output "downstream_pki_management_policies" {
+output "vault_downstream_pki_management_policies" {
   description = "Map of human management identities (oidc-admin, oidc-auditor, oidc-developer) to their Vault ACL policy names, for OIDC group-to-policy mapping."
   value       = { for k in local.management_identities : k => vault_policy.management[k].name }
 }
 
-output "downstream_pki_issuer_chain_pem" {
+output "vault_downstream_pki_issuer_chain_pem" {
   description = "Certificate chain which a leaf of the Downstream issuer appends: the Downstream issuer, pki-intermediate-vault-downstream, and the Bastion root."
   value       = "${trimspace(base64decode(module.vault_pki_setup.pki_issuer_cert_b64))}\n${trimspace(local.bastion_pki_downstream_cert_pem)}\n${trimspace(local.registry_bastion.pki.trust_anchors[local.bastion_pki_downstream.root_ca_id])}\n"
 }

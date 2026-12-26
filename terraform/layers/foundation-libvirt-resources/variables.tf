@@ -99,12 +99,12 @@ variable "service_catalog" {
   }))
 }
 
-variable "project_code" {
+variable "owner_code" {
   description = "Owner code of every catalog entry of this repository. The value prefixes the cluster names, the Vault KV paths, and the identity strings."
   type        = string
 
   validation {
-    condition     = can(regex("^[a-z0-9]+(-[a-z0-9]+)*$", var.project_code))
-    error_message = "project_code must only contain lowercase letters, numbers, and single hyphens between words."
+    condition     = can(regex("^[a-z0-9]+(-[a-z0-9]+)*$", var.owner_code))
+    error_message = "owner_code must only contain lowercase letters, numbers, and single hyphens between words."
   }
 }

@@ -1,0 +1,29 @@
+---
+argument_specs:
+  main:
+    short_description: Install RKE2 server binary and OS prerequisites on RedHat-family base images.
+    description: >-
+      Applies RedHat/Rocky OS prerequisites for RKE2 (NetworkManager unmanaged interfaces,
+      kernel modules, sysctl settings, and base packages) and installs the checksum-verified
+      RKE2 release tarball under the configured prefix with rke2-server.service disabled.
+    options:
+      base_kubernetes_rke2_version:
+        type: str
+        required: false
+        default: "1.37.4-rke2r1"
+        description: RKE2 release version (hyphenated hostname-safe form or upstream +rke2r form).
+      base_kubernetes_rke2_sha256:
+        type: str
+        required: false
+        default: "8af15059d5073d958b6f235357a4e80833aa564b795c98a0912c515b22349d70"
+        description: Expected SHA-256 digest of the rke2.linux-<arch>.tar.gz archive.
+      base_kubernetes_rke2_arch:
+        type: str
+        required: false
+        default: "amd64"
+        description: Target CPU architecture segment for the RKE2 release archive.
+      base_kubernetes_rke2_install_prefix:
+        type: str
+        required: false
+        default: "/usr/local"
+        description: Destination prefix into which the RKE2 release archive is extracted.

@@ -30,7 +30,7 @@ variable "vault_config" {
     storage_class   = string
     storage_size    = optional(string, "10Gi")
     service_account = optional(string, "vault")
-    image_tag       = optional(string, "2.0.4")
+    image_tag       = optional(string, "2.2.0")
   })
 }
 

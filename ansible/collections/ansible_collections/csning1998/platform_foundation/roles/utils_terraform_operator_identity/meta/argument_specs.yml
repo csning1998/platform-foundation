@@ -1,0 +1,110 @@
+---
+argument_specs:
+  main:
+    short_description: Register a per-component Terraform operator workload identity and fetch wrapper.
+    description: >-
+      Creates an isolated unprivileged service user, sudoers drop-in, JWT-SVID fetch wrapper, and
+      SPIRE workload registration entry bound to unix:uid.
+    options:
+      utils_terraform_operator_identity_spiffe_path:
+        type: str
+        required: true
+        description: Absolute SPIFFE ID path under the trust domain for this operator identity.
+      utils_terraform_operator_identity_spire_trust_domain:
+        type: str
+        required: true
+        description: SPIRE trust domain prefixing the registered workload SPIFFE ID.
+      utils_terraform_operator_identity_spire_cluster_name:
+        type: str
+        required: false
+        default: ""
+        description: Cluster name passed through to utils_spire_workload_entry.
+      utils_terraform_operator_identity_spire_parent_ssh_host:
+        type: str
+        required: false
+        default: ""
+        description: SSH host alias used when server_kind is parent.
+      utils_terraform_operator_identity_spire_child_join_token_kv_path:
+        type: str
+        required: false
+        default: ""
+        description: Base KV path storing Child SPIRE agent join tokens.
+      utils_terraform_operator_identity_spire_parent_join_token_kv_path:
+        type: str
+        required: false
+        default: ""
+        description: Base KV path storing Parent SPIRE agent join tokens.
+      utils_terraform_operator_identity_vault_operator_url:
+        type: str
+        required: false
+        default: ""
+        description: Operator Vault API base URL forwarded to workload entry registration.
+      utils_terraform_operator_identity_vault_operator_ca_cert_path:
+        type: str
+        required: false
+        default: ""
+        description: Operator Vault CA certificate path forwarded to workload entry registration.
+      utils_terraform_operator_identity_vault_operator_auth_mount:
+        type: str
+        required: false
+        default: ""
+        description: Operator Vault JWT auth mount forwarded to workload entry registration.
+      utils_terraform_operator_identity_vault_operator_role_name:
+        type: str
+        required: false
+        default: ""
+        description: Operator Vault JWT role name forwarded to workload entry registration.
+      utils_terraform_operator_identity_vault_operator_wrapper:
+        type: str
+        required: false
+        default: ""
+        description: Operator JWT-SVID wrapper name forwarded to workload entry registration.
+      utils_terraform_operator_identity_vault_operator_use_ambient_token:
+        type: bool
+        required: false
+        default: false
+        description: Whether to use ambient VAULT_TOKEN from the Vault Proxy environment.
+      utils_terraform_operator_identity_name:
+        type: str
+        required: false
+        default: harbor-origin-provisioner
+        description: Identifier naming the service user and wrapper.
+      utils_terraform_operator_identity_spire_instance:
+        type: str
+        required: false
+        default: parent
+        description: Local SPIRE agent instance serving this operator identity.
+      utils_terraform_operator_identity_spire_server_kind:
+        type: str
+        required: false
+        default: parent
+        choices: [parent, child]
+        description: SPIRE server kind holding the operator entry.
+      utils_terraform_operator_identity_child_kubeconfig_kv_path:
+        type: str
+        required: false
+        default: ""
+        description: Operator Vault KV path containing the Child cluster kubeconfig.
+      utils_terraform_operator_identity_wrapper_dir:
+        type: str
+        required: false
+        default: /usr/local/bin
+        description: Directory holding rendered spire-fetch wrappers.
+      utils_terraform_operator_identity_wrapper_name:
+        type: str
+        required: false
+        description: Wrapper executable name created under wrapper_dir.
+      utils_terraform_operator_identity_jwt_audience:
+        type: str
+        required: false
+        default: vault
+        description: Audience requested when fetching JWT-SVID tokens.
+      utils_terraform_operator_identity_reconcile_identities:
+        type: dict
+        required: false
+        default: {}
+        description: Map of declared identity names to SPIFFE paths used by tasks/reconcile.yaml.
+      utils_terraform_operator_identity_operator_user:
+        type: str
+        required: false
+        description: Login user permitted to execute sudo -u against the service user.

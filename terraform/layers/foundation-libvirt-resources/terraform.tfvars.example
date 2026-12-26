@@ -10,7 +10,7 @@ network_baseline = {
   node_exporter_port = 9100
 }
 
-project_code = "platform-foundation"
+owner_code = "platform-foundation"
 
 service_catalog = {
   "spire" = {
@@ -87,7 +87,7 @@ service_catalog = {
       }
     }
   },
-  "harbor-origin" = {
+  "harbor-upstream" = {
     owner        = "devops"
     stage        = "production"
     components = {
@@ -106,10 +106,10 @@ service_catalog = {
         }
         data_disks = [{ name_suffix = "data", capacity_gib = 50 }]
         ingress = {
-          "frontend" = { subdomains = ["harbor-origin"] }
+          "frontend" = { subdomains = ["harbor-upstream"] }
         }
         oidc_client = {
-          name          = "Harbor Origin"
+          name          = "Harbor Upstream"
           redirect_path = "/c/oidc/callback"
         }
       }

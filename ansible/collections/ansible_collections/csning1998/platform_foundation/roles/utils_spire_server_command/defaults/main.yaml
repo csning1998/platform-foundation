@@ -24,8 +24,8 @@ utils_spire_server_command_child_binary: "/opt/spire/bin/spire-server"
 utils_spire_server_command_child_socket_path: "/tmp/spire-server/private/api.sock"
 
 # Operator Vault login of the Terraform operator, required for kind child.
-utils_spire_server_command_terraform_operator_jwt_command: ""
-utils_spire_server_command_terraform_operator_vault_role: ""
-utils_spire_server_command_terraform_operator_vault_auth_mount: ""
-utils_spire_server_command_operator_vault_endpoint: ""
-utils_spire_server_command_operator_vault_ca_cert_path: ""
+utils_spire_server_command_vault_operator_wrapper: ""
+utils_spire_server_command_vault_operator_role_name: ""
+utils_spire_server_command_vault_operator_auth_mount: ""
+utils_spire_server_command_vault_operator_url: ""
+utils_spire_server_command_vault_operator_ca_cert_path: ""

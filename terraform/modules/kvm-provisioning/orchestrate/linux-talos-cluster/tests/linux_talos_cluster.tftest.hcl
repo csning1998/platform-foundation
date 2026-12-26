@@ -1,0 +1,105 @@
+mock_provider "libvirt" {}
+mock_provider "talos" {}
+
+variables {
+  cluster_identity = {
+    cluster_name      = "example-owner-app-frontend"
+    node_name_prefix  = "example-owner-app-frontend-node"
+    storage_pool_name = "example-pool"
+  }
+  cluster_network_map = {
+    "example-owner-app-frontend" = {
+      segment_key     = "app"
+      cidr_block      = "192.0.2.0/24"
+      pod_cidr        = "10.0.0.0/17"
+      service_cidr    = "10.128.0.0/20"
+      egress_cidr     = "192.0.2.0/24"
+      nat_gateway     = "198.51.100.1"
+      nat_cidr_block  = "198.51.100.0/24"
+      nat_cidr_index  = 1
+      interface_alias = "eth1"
+      runtime         = "talos"
+      mac_address     = "52:54:00:00:00:00"
+      node_ips        = ["192.0.2.10"]
+      vip             = "192.0.2.250"
+      tags            = []
+      ip_range = {
+        start_ip = 10
+        end_ip   = 10
+      }
+      nat_dhcp = {
+        start = "198.51.100.10"
+        end   = "198.51.100.20"
+      }
+      ports = {}
+    }
+  }
+  network_infrastructure_map = {
+    "example-owner-app-frontend" = {
+      hostonly = {
+        name        = "example-ho"
+        bridge_name = "virbr-ho"
+        gateway     = "192.0.2.1"
+        prefix      = 24
+        mtu         = 1450
+      }
+      nat = {
+        name        = "example-nat"
+        bridge_name = "virbr-nat"
+        gateway     = "198.51.100.1"
+        prefix      = 24
+        mtu         = 1450
+      }
+    }
+  }
+  talos_iso_path = "./providers.tf"
+  storage_infrastructure_map = {
+    "example-owner-app-frontend-node-10-data" = {
+      pool_name      = "example-pool"
+      volume_name    = "example-data.raw"
+      os_disk_format = "raw"
+    }
+  }
+  node_config = {
+    "00" = {
+      ip_suffix = 10
+      vcpu      = 2
+      ram       = 4096
+    }
+  }
+  talos_config = {
+    talos_version      = "v1.13.8"
+    kubernetes_version = "v1.36.5"
+    secureboot         = true
+  }
+  inline_manifests = {
+    cilium = "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: kube-system\n"
+  }
+  volume_config = {
+    name        = "data"
+    volume_type = "disk"
+    encryption = {
+      provider      = "luks2"
+      lock_to_state = true
+    }
+  }
+}
+
+run "renders_secureboot_installer_mtu_and_luks2_volume_encryption" {
+  command = plan
+
+  assert {
+    condition     = strcontains(join("\n", data.talos_machine_configuration.this["example-owner-app-frontend-node-00"].config_patches), "installer-secureboot:v1.13.8")
+    error_message = "SecureBoot clusters must use installer-secureboot image."
+  }
+
+  assert {
+    condition     = one([for p in data.talos_machine_configuration.this["example-owner-app-frontend-node-00"].config_patches : yamldecode(p) if lookup(yamldecode(p), "kind", null) == "UserVolumeConfig"]).encryption.lockToState == true
+    error_message = "Encrypted user volume must set lockToState: true."
+  }
+
+  assert {
+    condition     = one([for p in data.talos_machine_configuration.this["example-owner-app-frontend-node-00"].config_patches : yamldecode(p) if lookup(yamldecode(p), "kind", null) == "LinkConfig"]).mtu == 1450
+    error_message = "HostOnly LinkConfig must declare mtu matching hostonly bridge."
+  }
+}

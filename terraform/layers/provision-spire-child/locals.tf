@@ -14,13 +14,13 @@ locals {
 locals {
   # The operator of the SPIRE Child logs in to the Downstream Vault with the JWT-SVID of the SPIRE Parent.
   terraform_operator_subject = { service = "spire", component = "child" }
-  terraform_operator         = local.state.security_vault_downstream_tenants.downstream_vault_operators[local.terraform_operator_subject.service][local.terraform_operator_subject.component]
+  terraform_operator         = local.state.security_vault_downstream_tenants.vault_downstream_operators[local.terraform_operator_subject.service][local.terraform_operator_subject.component]
   spire_child_jwt_auth       = local.state.security_vault_downstream_tenants.spire_child_jwt_auth
 
-  spire_child_topology     = local.state.platform_spire_child.foundation_topology
-  spire_child_identity     = local.spire_child_topology.identity["spire"]["child"]
-  spire_child_network      = local.spire_child_topology.network["spire"]["child"]
-  spire_child_project_code = local.state.platform_spire_child.foundation_vault_path.project_code
+  spire_child_topology   = local.state.platform_spire_child.foundation_topology
+  spire_child_identity   = local.spire_child_topology.identity["spire"]["child"]
+  spire_child_network    = local.spire_child_topology.network["spire"]["child"]
+  spire_child_owner_code = local.state.platform_spire_child.foundation_vault_path.owner_code
 
   spire_parent_cluster_name = local.spire_child_topology.identity["spire"]["parent"].cluster_name
   spire_child_cluster_name  = local.spire_child_identity.cluster_name
@@ -55,9 +55,9 @@ locals {
 
   spiffe_workload_id = {
     # Downstream child SPIRE server workload identity.
-    child_server = "spiffe://${local.spiffe_trust_domain}/${local.spire_child_project_code}/spire/child"
+    child_server = "spiffe://${local.spiffe_trust_domain}/${local.spire_child_owner_code}/spire/child"
     # Upstream agent node alias grouping containerized agents under parent trust domain.
-    upstream_agent_alias = "spiffe://${local.spiffe_trust_domain}/${local.spire_child_project_code}/spire/child/upstream-agent"
+    upstream_agent_alias = "spiffe://${local.spiffe_trust_domain}/${local.spire_child_owner_code}/spire/child/upstream-agent"
   }
 
   # Chart-standard namespace and service account names aligned with parent k8s_psat attestation allow-lists.
@@ -109,11 +109,11 @@ locals {
 
   # Execution variables contain non-sensitive coordinates. The runner retrieves secrets directly from the Downstream Vault.
   ansible_extra_vars = {
-    operator_vault_ca_cert_path = local.state.security_vault_downstream_tenants.downstream_vault_ca_cert_path
+    provision_spire_child_vault_operator_ca_cert_path = local.state.security_vault_downstream_tenants.vault_downstream_ca_cert_path
     # The Downstream Vault takes no Proxy client certificate.
-    operator_vault_client_cert                     = ""
-    operator_vault_client_key                      = ""
-    operator_vault_url                             = local.state.security_vault_downstream_tenants.downstream_vault_endpoint
+    vault_operator_client_cert_path                = ""
+    vault_operator_client_key_path                 = ""
+    provision_spire_child_vault_operator_url       = local.state.security_vault_downstream_tenants.vault_downstream_url
     provision_spire_child_cluster_name             = local.spire_child_cluster_name
     provision_spire_child_kubeconfig_vault_path    = local.spire_child_kv_paths.parent_attestor
     provision_spire_child_upstream_agent_alias     = local.spiffe_workload_id.upstream_agent_alias

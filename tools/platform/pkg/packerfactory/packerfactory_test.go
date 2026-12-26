@@ -834,6 +834,51 @@ func TestMaterializeTemplates_DispatchesByDistroAndUsesNeutralSource(t *testing.
 				"build.pkr.hcl":  {`source.qemu.ubuntu`, "apt-get dist-upgrade", "dnf upgrade"},
 			},
 		},
+		{
+			name: "rocky cloud disk_image distro",
+			spec: ImageSpec{
+				Name:     "example-rocky",
+				Stage:    StageDistro,
+				VNCPort:  5988,
+				Playbook: "ansible/playbooks/provision_base_image.yaml",
+				Common:   HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
+				OS: OSSpec{
+					Distro:      "rocky",
+					Version:     "9.9",
+					DiskImage:   true,
+					ISOURL:      "https://example.invalid/rocky-9.qcow2",
+					ISOChecksum: "sha256:1234",
+				},
+			},
+			wantInFile: map[string][]string{
+				"source.pkr.hcl":    {`source "qemu" "guest"`, "disk_image   = true", "cloud-init/user-data"},
+				"build.pkr.hcl":     {`source.qemu.guest`, "dnf upgrade -y"},
+				"variables.pkr.hcl": {"disk_image   = optional(bool, false)"},
+			},
+			absentInFile: map[string][]string{
+				"source.pkr.hcl": {"boot_command", "http_directory", "autoinstall ds=nocloud;", "http/user-data"},
+				"build.pkr.hcl":  {"apt-get dist-upgrade"},
+			},
+		},
+		{
+			name: "rhel stays distinct from rocky cloud image",
+			spec: ImageSpec{
+				Name:     "example-rhel",
+				Stage:    StageDistro,
+				VNCPort:  5989,
+				Playbook: "ansible/playbooks/provision_base_image.yaml",
+				Common:   HardwareSpec{CPUs: 2, Memory: 4096, DiskSize: 20480},
+				OS:       OSSpec{Distro: "rhel", Version: "9", ISOURL: "https://example.invalid/rhel-9.iso", ISOChecksum: "sha256:5678"},
+			},
+			wantInFile: map[string][]string{
+				"source.pkr.hcl": {`source "qemu" "guest"`},
+				"build.pkr.hcl":  {`source.qemu.guest`, "dnf upgrade -y"},
+			},
+			absentInFile: map[string][]string{
+				"source.pkr.hcl": {"disk_image   = true", "cloud-init/user-data", "http/user-data"},
+				"build.pkr.hcl":  {"apt-get dist-upgrade"},
+			},
+		},
 	}
 
 	for _, c := range cases {
@@ -844,6 +889,14 @@ func TestMaterializeTemplates_DispatchesByDistroAndUsesNeutralSource(t *testing.
 			}
 			assertFileSubstrings(t, dir, c.wantInFile, true)
 			assertFileSubstrings(t, dir, c.absentInFile, false)
+			if c.name == "rocky cloud disk_image distro" {
+				if _, err := os.Stat(filepath.Join(dir, "cloud-init", "user-data")); err != nil {
+					t.Errorf("expected materialized cloud-init/user-data for rocky: %v", err)
+				}
+				if _, err := os.Stat(filepath.Join(dir, "http", "user-data")); !os.IsNotExist(err) {
+					t.Errorf("unexpected Ubuntu http/user-data in rocky materialized dir")
+				}
+			}
 		})
 	}
 
@@ -1076,5 +1129,46 @@ func TestMaterializeTemplates_PassesRolePrefixedExtraVars(t *testing.T) {
 			assertFileSubstrings(t, dir, wantInFile, true)
 			assertFileSubstrings(t, dir, absentInFile, false)
 		})
+	}
+}
+
+func TestLoadImageSpecBytes_AcceptsRockyCloudDiskImage(t *testing.T) {
+	const rockySpecYAML = `name: rocky-9.9
+stage: distro
+vnc_port: 5988
+playbook: ansible/playbooks/provision_base_image.yaml
+common_spec:
+  cpus: 2
+  memory: 4096
+  disk_size: 20480
+os_spec:
+  distro: rocky
+  version: "9.9"
+  disk_image: true
+  iso_url: https://example.invalid/rocky-9.qcow2
+  iso_checksum: sha256:1234
+`
+	spec, err := LoadImageSpecBytes([]byte(rockySpecYAML), "rocky-9.9.yaml")
+	if err != nil {
+		t.Fatalf("LoadImageSpecBytes(rocky): %v", err)
+	}
+	dir := t.TempDir()
+	if err := MaterializeTemplates(spec, dir); err != nil {
+		t.Fatalf("MaterializeTemplates(rocky): %v", err)
+	}
+	assertFileSubstrings(t, dir, map[string][]string{
+		"source.pkr.hcl":    {`source "qemu" "guest"`, "disk_image   = true", "cloud-init/user-data"},
+		"build.pkr.hcl":     {"dnf upgrade -y"},
+		"variables.pkr.hcl": {"disk_image   = optional(bool, false)"},
+	}, true)
+	assertFileSubstrings(t, dir, map[string][]string{
+		"source.pkr.hcl": {"boot_command", "http_directory", "autoinstall ds=nocloud;", "http/user-data"},
+		"build.pkr.hcl":  {"apt-get dist-upgrade"},
+	}, false)
+	if _, err := os.Stat(filepath.Join(dir, "cloud-init", "user-data")); err != nil {
+		t.Errorf("expected cloud-init/user-data in rocky dir: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "http", "user-data")); !os.IsNotExist(err) {
+		t.Errorf("unexpected Ubuntu http/user-data in rocky dir")
 	}
 }

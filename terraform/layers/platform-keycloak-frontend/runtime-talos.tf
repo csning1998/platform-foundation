@@ -15,13 +15,13 @@ resource "terraform_data" "talos_inputs_validation" {
 # The Downstream PKI layer owns the leaf role of this component.
 module "vault_auth_keycloak_talos" {
   count     = local.is_runtime_talos ? 1 : 0
-  source    = "../../modules/vault-provisioning/vault-kubernetes-auth"
+  source    = "../../modules/vault-provisioning/vault-generic-kubernetes-auth"
   providers = { vault = vault.downstream }
 
   cluster_name = local.keycloak_cluster_name
   pki_config = {
-    mount_path         = local.state.security_vault_downstream_pki.downstream_pki_configuration.path
-    role_name          = local.state.security_vault_downstream_pki.downstream_pki_configuration.leaf_roles["keycloak-frontend"].name
+    mount_path         = local.state.security_vault_downstream_pki.vault_downstream_pki_configuration.path
+    role_name          = local.state.security_vault_downstream_pki.vault_downstream_pki_configuration.leaf_roles["keycloak-frontend"].name
     issuer_policy_name = local.terraform_operator.cluster_issuer_policy
   }
   external_secrets_config = {
@@ -87,7 +87,7 @@ module "establish_platform_keycloak_talos_cluster" {
 
   registry_mirror_config = {
     host    = local.harbor_registry_mirror.host
-    ca_pem  = base64decode(local.state.security_vault_downstream_pki.bastion_pki_chain_b64.content_b64)
+    ca_pem  = base64decode(local.state.security_vault_downstream_pki.vault_bastion_pki_trust_anchors.content_b64)
     mirrors = local.harbor_registry_mirror.mirrors
   }
 

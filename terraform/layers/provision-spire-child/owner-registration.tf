@@ -1,7 +1,7 @@
 
 # Every owner registers its own entries through ClusterStaticEntry, and this file declares only the bounds of that registration.
 locals {
-  external_owners = local.state.security_vault_downstream_tenants.downstream_vault_owners
+  external_owners = local.state.security_vault_downstream_tenants.vault_downstream_owners
   # The platform group MUST NOT receive the grant, since a platform component operator could register the identity of another component.
   registration_owners = sort(keys(local.external_owners))
 

@@ -17,13 +17,13 @@ localAPIEndpoint:
 apiVersion: kubeadm.k8s.io/v1beta4
 kind: ClusterConfiguration
 kubernetesVersion: "{{ platform_kubeadm_version }}"
-imageRepository: "{{ kubeadm_registry_vip }}/kubernetes-registry-proxy"
+imageRepository: "{{ platform_kubeadm_registry_vip }}/kubernetes-registry-proxy"
 dns:
-  imageRepository: "{{ kubeadm_registry_vip }}/kubernetes-registry-proxy/coredns"
-controlPlaneEndpoint: "{{ platform_kubeadm_ha_vip }}:6443"
+  imageRepository: "{{ platform_kubeadm_registry_vip }}/kubernetes-registry-proxy/coredns"
+controlPlaneEndpoint: "{{ platform_kubeadm_vip }}:6443"
 apiServer:
   certSANs:
-    - "{{ platform_kubeadm_ha_vip }}"
+    - "{{ platform_kubeadm_vip }}"
 {% for san in platform_kubeadm_extra_sans %}
     - "{{ san }}"
 {% endfor %}
@@ -32,7 +32,8 @@ apiServer:
 {% endfor %}
 
 networking:
-  podSubnet: "{{ platform_kubeadm_pod_subnet }}"
+  podSubnet: "{{ platform_kubeadm_pod_cidr }}"
+  serviceSubnet: "{{ platform_kubeadm_service_cidr }}"
 etcd:
   local:
     serverCertSANs:

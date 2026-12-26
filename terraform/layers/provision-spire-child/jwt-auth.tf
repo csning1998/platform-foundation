@@ -10,7 +10,7 @@ resource "vault_jwt_auth_backend" "spire_child" {
   type        = "jwt"
 
   oidc_discovery_url    = local.spire_child_jwt_issuer
-  oidc_discovery_ca_pem = base64decode(local.state.security_vault_downstream_pki.bastion_pki_chain_b64.content_b64)
+  oidc_discovery_ca_pem = base64decode(local.state.security_vault_downstream_pki.vault_bastion_pki_trust_anchors.content_b64)
   bound_issuer          = local.spire_child_jwt_issuer
 
   tune {

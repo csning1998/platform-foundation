@@ -126,21 +126,21 @@ locals {
     ansible_user = var.credentials_system.username
   }
 
-  ansible_extra_vars_vault = var.security_vault_agent_identity != null ? {
-    vault_endpoint             = var.security_vault_agent_identity.vault_endpoint
-    vault_ca_cert_b64          = var.security_vault_agent_identity.ca_cert_b64
-    vault_intermediate_ca_b64  = var.security_vault_agent_identity.issuer_ca_b64
-    vault_agent_auth_role_name = var.security_vault_agent_identity.auth_role_name
-    vault_role_name            = var.security_vault_agent_identity.role_name
-    vault_agent_common_name    = var.security_vault_agent_identity.common_name
-    vault_auth_path            = var.security_vault_agent_identity.auth_path
-    vault_pki_mount_path       = var.security_vault_agent_identity.pki_mount_path
+  ansible_extra_vars_vault = var.vault_agent_identity != null ? {
+    vault_downstream_url             = var.vault_agent_identity.vault_endpoint
+    vault_downstream_ca_cert_b64     = var.vault_agent_identity.ca_cert_b64
+    vault_downstream_issuer_cert_b64 = var.vault_agent_identity.issuer_cert_b64
+    vault_agent_role_name            = var.vault_agent_identity.auth_role_name
+    vault_downstream_role_name       = var.vault_agent_identity.role_name
+    vault_agent_common_name          = var.vault_agent_identity.common_name
+    vault_downstream_auth_mount      = var.vault_agent_identity.auth_mount
+    vault_downstream_pki_mount       = var.vault_agent_identity.pki_mount
   } : {}
 
   ansible_extra_vars_pki = var.security_pki_bundle_b64 != null && length(keys(var.security_pki_bundle_b64)) > 0 ? {
-    vault_server_cert_b64 = var.security_pki_bundle_b64.server_cert_b64
-    vault_server_key_b64  = var.security_pki_bundle_b64.server_key_b64
-    vault_ca_cert_b64     = var.security_pki_bundle_b64.ca_cert_b64
+    vault_server_cert_b64        = var.security_pki_bundle_b64.server_cert_b64
+    vault_server_key_b64         = var.security_pki_bundle_b64.server_key_b64
+    vault_downstream_ca_cert_b64 = var.security_pki_bundle_b64.ca_cert_b64
   } : {}
 
   ansible_extra_vars = merge(

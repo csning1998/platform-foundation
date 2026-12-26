@@ -16,6 +16,16 @@ hypervisor_baseline_libvirt_modular_sockets:
 # and the differing verb prefixes, centralizing the rule definition in a single location.
 hypervisor_baseline_mss_clamp_cidr: ""
 hypervisor_baseline_mss_clamp_value: "1360"
+hypervisor_baseline_mss_clamp_check_verb:
+  - firewall-cmd
+  - --permanent
+  - --direct
+  - --query-rule
+hypervisor_baseline_mss_clamp_add_verb:
+  - firewall-cmd
+  - --permanent
+  - --direct
+  - --add-rule
 
 hypervisor_baseline_mss_clamp_target:
   - ipv4

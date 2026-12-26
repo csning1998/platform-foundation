@@ -15,17 +15,26 @@
         - "'Could not find the requested service' not in _platform_kubeadm_purge_services.msg"
         - "'not found' not in _platform_kubeadm_purge_services.msg"
 
-    - name: "B1b. Remove HAProxy and Keepalived packages"
+    - name: "B1b. Remove HAProxy and Keepalived packages (Debian)"
       ansible.builtin.apt:
         name:
           - keepalived
           - haproxy
         state: absent
         purge: true
+      when: ansible_os_family == 'Debian'
+
+    - name: "B1b2. Remove HAProxy and Keepalived packages (RedHat)"
+      ansible.builtin.dnf:
+        name:
+          - keepalived
+          - haproxy
+        state: absent
+      when: ansible_os_family == 'RedHat'
 
     - name: "B1c. Clean up stale VIP configurations"
       ansible.builtin.shell: |
-        ip addr del {{ platform_kubeadm_ha_vip }}/32 dev enp0s4 || true
+        ip addr del {{ platform_kubeadm_vip }}/32 dev enp0s4 || true
       changed_when: false
 
   rescue:

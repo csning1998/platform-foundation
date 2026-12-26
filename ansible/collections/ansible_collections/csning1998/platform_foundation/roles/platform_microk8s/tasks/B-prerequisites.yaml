@@ -2,23 +2,36 @@
 - name: "Block B1: Establish Certificate Trust for Containerd & OS"
   become: true
   block:
-    - name: "B1a. Ensure ca-certificates package is installed"
+    - name: "B1a. Ensure ca-certificates package is installed (Debian)"
       ansible.builtin.apt:
         name: ca-certificates
         state: present
         update_cache: true
+      when: ansible_os_family == 'Debian'
+
+    - name: "B1a2. Ensure ca-certificates package is installed (RedHat)"
+      ansible.builtin.dnf:
+        name: ca-certificates
+        state: present
+      when: ansible_os_family == 'RedHat'
 
     - name: "B1b. Distribute Vault PKI Service CA to OS trust store"
       ansible.builtin.copy:
-        content: "{{ vault_ca_cert_b64 | b64decode }}"
-        dest: /usr/local/share/ca-certificates/vault-ca.crt
+        content: "{{ platform_microk8s_vault_downstream_ca_cert_b64 | b64decode }}"
+        dest: >-
+          {{
+            '/etc/pki/ca-trust/source/anchors/vault-ca.crt'
+            if ansible_os_family == 'RedHat'
+            else '/usr/local/share/ca-certificates/vault-ca.crt'
+          }}
         mode: "0644"
         owner: root
         group: root
       notify: Update CA Certificates
 
     - name: "B1e. Force update CA certificates to validate Vault API"
-      ansible.builtin.command: update-ca-certificates
+      ansible.builtin.command: >-
+        {{ 'update-ca-trust extract' if ansible_os_family == 'RedHat' else 'update-ca-certificates' }}
       register: platform_microk8s_ca_update_result
       changed_when: "'0 added, 0 removed' not in platform_microk8s_ca_update_result.stdout"
 
@@ -26,12 +39,17 @@
       ansible.builtin.get_url:
         url: >-
           {{
-            (vault_endpoint | trim('/'))
+            (platform_microk8s_vault_downstream_url | trim('/'))
             ~ '/v1/'
-            ~ (vault_pki_mount_path | default('pki-intermediate') | trim('/'))
+            ~ (platform_microk8s_vault_downstream_pki_mount | default('pki-intermediate') | trim('/'))
             ~ '/ca/pem'
           }}
-        dest: /usr/local/share/ca-certificates/vault-pki-issuing-ca.crt
+        dest: >-
+          {{
+            '/etc/pki/ca-trust/source/anchors/vault-pki-issuing-ca.crt'
+            if ansible_os_family == 'RedHat'
+            else '/usr/local/share/ca-certificates/vault-pki-issuing-ca.crt'
+          }}
         mode: "0644"
         owner: root
         group: root
@@ -39,7 +57,8 @@
       notify: Update CA Certificates
 
     - name: "B1g. Force update of CA certificates"
-      ansible.builtin.command: update-ca-certificates
+      ansible.builtin.command: >-
+        {{ 'update-ca-trust extract' if ansible_os_family == 'RedHat' else 'update-ca-certificates' }}
       changed_when: false
       notify: Restart MicroK8s Containerd
 
@@ -77,5 +96,29 @@
 
   rescue:
     - name: "Block B2: Configure Containerd Registry endpoint (MicroK8s Snap) failed"
+      ansible.builtin.fail:
+        msg: "{{ ansible_failed_result.msg | default('refer to the task output above') }}"
+
+- name: "Block B3: Configure MicroK8s Launch Configuration"
+  become: true
+  block:
+    - name: "B3a. Ensure MicroK8s common directory exists"
+      ansible.builtin.file:
+        path: /var/snap/microk8s/common
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: "B3b. Write MicroK8s launch configuration with explicit pod and service CIDRs"
+      ansible.builtin.template:
+        src: microk8s-config.yaml.j2
+        dest: /var/snap/microk8s/common/.microk8s.yaml
+        owner: root
+        group: root
+        mode: "0644"
+
+  rescue:
+    - name: "Block B3: Configure MicroK8s Launch Configuration failed"
       ansible.builtin.fail:
         msg: "{{ ansible_failed_result.msg | default('refer to the task output above') }}"

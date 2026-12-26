@@ -1,6 +1,6 @@
 # Service Catalog and KVM Provisioning Pipeline
 
-This specification establishes the realization requirements from the `service_catalog` declaration to an operational guest virtual machine under the Libvirt provider. The execution flow traverses the module sequence comprising `helpers/service-catalog`, `configure/foundation-resources`, `helpers/terraform-layer-context`, `orchestrate/linux-generic-cluster`, `configure/linux-generic-domain`, and `configure/ansible-runner` under `terraform/modules/kvm-provisioning`, followed by Packer image assembly and Ansible role execution. The `platform-spire-parent` layer serves as the primary implementation reference across this specification. Identical structural requirements govern the companion consumers of `linux-generic-cluster`, including `platform-harbor-origin-frontend`, `platform-keycloak-frontend`, and `platform-vault-downstream-frontend`. Architectural rationale for SPIRE-specific security decisions resides in `documentation/architecture-decision-record/20260830_1530-spire-parent-bootstrap-security-posture.md` and `planning/architecture_platform-foundation.md` Section 9.
+This specification establishes the realization requirements from the `service_catalog` declaration to an operational guest virtual machine under the Libvirt provider. The execution flow traverses the module sequence comprising `helpers/service-catalog`, `configure/foundation-resources`, `helpers/terraform-layer-context`, `orchestrate/linux-generic-cluster`, `configure/linux-generic-domain`, and `configure/ansible-runner` under `terraform/modules/kvm-provisioning`, followed by Packer image assembly and Ansible role execution. The `platform-spire-parent` layer serves as the primary implementation reference across this specification. Identical structural requirements govern the companion consumers of `linux-generic-cluster`, including `platform-harbor-upstream-frontend`, `platform-keycloak-frontend`, and `platform-vault-downstream-frontend`. Architectural rationale for SPIRE-specific security decisions resides in `documentation/architecture-decision-record/20260830_1530-spire-parent-bootstrap-security-posture.md` and `planning/architecture_platform-foundation.md` Section 9.
 
 ## Section 1. Pipeline Topology and Governance Boundary
 
@@ -96,14 +96,14 @@ flowchart TD
 ### Item E. Ownership Boundary of `service_catalog`
 
 1. The consuming project declaring a `service_catalog` entry MUST maintain ownership of that configuration schema. The `platform-foundation` repository SHALL NOT aggregate distinct project catalogs into a single state file when composite `pki_map` keys risk name collisions across identical service and component pairs.
-2. The `platform-foundation` repository MUST define two global parameters consumed across all catalog entries: `network_baseline` and `domain_suffix`. The first segment of every Vault KV path derives from the `project_code` of the catalog entry.
-3. Secret material MUST NOT traverse `terraform_remote_state` outputs. The `terraform-layer-context` module SHALL accept `guest_vm_data` and `security_pki_outputs` sourced from a `vault_generic_secret` data source or an authenticated Vault API response.
+2. The `platform-foundation` repository MUST define two global parameters consumed across all catalog entries: `network_baseline` and `domain_suffix`. The first segment of every Vault KV path derives from the `owner_code` of the catalog entry.
+3. Secret material MUST NOT traverse `terraform_remote_state` outputs. The `terraform-layer-context` module SHALL accept `guest_vm_data` and `vault_downstream_pki_outputs` sourced from a `vault_generic_secret` data source or an authenticated Vault API response.
 
 ### Item F. Libvirt Provider Connection
 
 1. The `dmacvicar/libvirt` Terraform provider implements a dedicated RPC client rather than linking against the system `libvirt.so` library, and that client resolves a bare `qemu:///system` URI to a fixed legacy socket path.
 2. The host libvirt daemon splits into modular units (`virtqemud`, `virtnetworkd`, `virtstoraged`), and that split removes the legacy compatibility socket on which the bare URI resolution depends.
-3. Every layer declaring the `libvirt` provider (`foundation-libvirt-resources`, `platform-cilium-hubble`, `platform-harbor-origin-frontend`, `platform-keycloak-frontend`, `platform-spire-parent`, and `platform-vault-downstream-frontend`) MUST set `uri` to `qemu:///system?socket=/var/run/libvirt/virtqemud-sock`, naming the modular daemon's own socket explicitly through the provider's documented `socket` query parameter.
+3. Every layer declaring the `libvirt` provider (`foundation-libvirt-resources`, `platform-cilium-hubble`, `platform-harbor-upstream-frontend`, `platform-keycloak-frontend`, `platform-spire-parent`, and `platform-vault-downstream-frontend`) MUST set `uri` to `qemu:///system?socket=/var/run/libvirt/virtqemud-sock`, naming the modular daemon's own socket explicitly through the provider's documented `socket` query parameter.
 4. A real `virsh` client resolves the bare `qemu:///system` URI correctly through `libvirt.so`, and that resolution difference confines the explicit socket requirement to the Terraform provider alone.
 
 ### Item G. Libvirt Socket Permission Delegation
@@ -252,7 +252,7 @@ flowchart LR
 1. Input variables `global_topology_identity`, `global_topology_network`, `global_pki_map`, `global_network_baseline`, and `infrastructure_map` MUST match the schema of the corresponding members of the foundation objects `foundation_topology`, `foundation_pki`, and `foundation_network_global`.
 2. The `target_clusters` variable MUST map layer-local role names to `cluster_name` strings. The `primary_role` variable MUST identify the primary role key within `target_clusters`.
 3. The `service_config` variable MUST define per-role compute parameters including `role`, `network_tier`, `base_image_path`, and `nodes`. Every role key in `service_config` MUST exist in `target_clusters`.
-4. Variables `downstream_vault_service_vip` and `security_pki_outputs` MUST default to `null` to accommodate bootstrap layers that execute before Downstream Vault availability.
+4. Variables `vault_downstream_service_vip` and `vault_downstream_pki_outputs` MUST default to `null` to accommodate bootstrap layers that execute before Downstream Vault availability.
 
 ### Item C. Primary Role Resolution
 
@@ -267,12 +267,12 @@ flowchart LR
 
 ### Item E. Vault Agent Identity Base
 
-1. The `all_vault_agent_identity_bases` local MUST evaluate to an empty map when `security_pki_outputs` equals `null`.
-2. When `security_pki_outputs` contains data, `all_vault_agent_identity_bases` MUST assemble Vault Agent identity structures excluding `secret_id`. The calling layer root module SHALL inject `secret_id` independently.
+1. The `all_vault_agent_identity_bases` local MUST evaluate to an empty map when `vault_downstream_pki_outputs` equals `null`.
+2. When `vault_downstream_pki_outputs` contains data, `all_vault_agent_identity_bases` MUST assemble Vault Agent identity structures excluding `secret_id`. The calling layer root module SHALL inject `secret_id` independently.
 
 ### Item F. Output Contract
 
-1. The output interface MUST expose `cluster_identity`, `cluster_network`, `cluster_pki_role`, `cluster_fqdn`, `network_infrastructure_map`, `primary_network_config`, `network_tier_topology_map`, `security_vm_credentials`, `downstream_vault_endpoint`, `storage_pool_name`, `topology_cluster`, `node_identities`, `vault_agent_identity_base`, `global_mss`, `global_mtu`, `node_exporter_port`, `primary_context`, `components_context`, `downstream_vault_service_vip`, `all_vault_agent_identity_bases`, and `global_topology_network`.
+1. The output interface MUST expose `cluster_identity`, `cluster_network`, `cluster_pki_role`, `cluster_fqdn`, `network_infrastructure_map`, `primary_network_config`, `network_tier_topology_map`, `guest_vm_credentials`, `vault_downstream_url`, `storage_pool_name`, `topology_cluster`, `node_identities`, `vault_agent_identity_base`, `global_mss`, `global_mtu`, `node_exporter_port`, `primary_context`, `components_context`, `vault_downstream_service_vip`, `all_vault_agent_identity_bases`, and `global_topology_network`.
 
 ## Section 5. Linux Generic Cluster: Middleware Orchestration
 
@@ -384,8 +384,8 @@ Location: `terraform/layers/platform-spire-parent`.
 
 1. The `locals.tf` file MUST extract `spiffe_trust_domain` from `module.terraform_layer_context.cluster_fqdn` via regular expression. Plan evaluation SHALL fail if `cluster_fqdn` deviates from `<service>.<stage>.<domain_suffix>`.
 2. The `locals.tf` file MUST resolve `spire_server_port` from `module.terraform_layer_context.primary_network_config.lb_config.ports.api.frontend_port`.
-3. The `ansible_template_config.spire_parent_node_ip` variable MUST resolve to `one(module.terraform_layer_context.cluster_network.node_ips)`. The binding SHALL NOT target the load balancer VIP during the bootstrap phase.
-4. The `ansible_extra_config` local MUST pass Bastion Vault parameters comprising `spire_vault_upstream_addr`, `spire_vault_upstream_pki_mount_path`, `spire_vault_upstream_approle_mount_path`, `spire_vault_upstream_role_id`, `spire_vault_upstream_secret_id`, and `spire_vault_upstream_ca_cert_b64`. The role ID and secret ID come from the AppRole resources of the same layer, `vault_approle_auth_backend_role.spire_parent_upstream_authority` and its secret ID.
+3. The `ansible_template_config.platform_spire_parent_spire_parent_ip` variable MUST resolve to `one(module.terraform_layer_context.cluster_network.node_ips)`. The binding SHALL NOT target the load balancer VIP during the bootstrap phase.
+4. The `ansible_extra_config` local MUST pass Bastion Vault parameters comprising `platform_spire_parent_upstream_authority_url`, `platform_spire_parent_upstream_authority_pki_mount`, `platform_spire_parent_upstream_authority_auth_mount`, `platform_spire_parent_upstream_authority_role_name`, `platform_spire_parent_upstream_authority_role_id`, and `platform_spire_parent_upstream_authority_ca_cert_b64`. The role ID comes from `vault_approle_auth_backend_role.spire_parent_upstream_authority` in the same layer; Ansible mints the secret ID outside state via the Vault Proxy.
 
 ### Item D. Compute Topology
 
@@ -418,7 +418,7 @@ Location: `terraform/layers/platform-spire-parent`.
 1. The `tasks/main.yaml` file MUST sequence `A-data-disk.yaml`, `B-configure.yaml`, and `C-validate.yaml` inside `block`/`rescue` constructs.
 2. The `A-data-disk.yaml` file MUST check mount state via `findmnt`, verify filesystem presence via `blkid`, format missing filesystems with `mkfs.xfs`, and mount `/dev/vdb` to `utils_common_defaults_spire_dir_data` by filesystem UUID.
 3. The `B-configure.yaml` file MUST deploy the Bastion Vault listener CA certificate, render `server.conf.j2`, configure the systemd unit `spire-server.service`, and start the service.
-4. The `server.conf.j2` template MUST bind `bind_address` to `spire_parent_node_ip`. The template SHALL configure `DataStore "sql"` with `sqlite3`, `NodeAttestor "join_token"`, `KeyManager "disk"`, and `UpstreamAuthority "vault"` using AppRole authentication against Bastion Vault.
+4. The `server.conf.j2` template MUST bind `bind_address` to `platform_spire_parent_spire_parent_ip`. The template SHALL configure `DataStore "sql"` with `sqlite3`, `NodeAttestor "join_token"`, `KeyManager "disk"`, and `UpstreamAuthority "vault"` using AppRole authentication against Bastion Vault.
 5. The `C-validate.yaml` file MUST execute `spire-server healthcheck`, verify certificate presence via `spire-server bundle show`, and assert active authority signing via `spire-server localauthority x509 show`.
 
 ### Item D. Systemd Service Hardening
@@ -449,7 +449,7 @@ Location: `ansible/collections/ansible_collections/csning1998/platform_foundatio
 
 ### Item D. Consuming Layer Requirements
 
-1. A consuming layer `data.tf` MUST declare a remote state data source targeting the state address `platform-spire-parent`. The layer SHALL inject `spire_parent_node_ip`, `spire_trust_domain`, and `spire_server_port` into `ansible_extra_vars`.
+1. A consuming layer `data.tf` MUST declare a remote state data source targeting the state address `platform-spire-parent`. The layer SHALL inject `spire_parent_ip`, `spire_trust_domain`, and `spire_parent_server_port` into `ansible_extra_vars`.
 2. The consuming layer `terraform apply` MUST execute after the completion of `platform-spire-parent` apply.
 3. Consuming Ansible plays MUST gate `utils_spire_agent` execution on the presence of required SPIRE connection variables under the `registered` tag.
 
@@ -459,11 +459,11 @@ Location: `ansible/collections/ansible_collections/csning1998/platform_foundatio
 
 1. The `platform-spire-parent` layer is deployed. The `spire-server` process runs under systemd, and local health checks confirm intermediate CA signing via the Bastion Vault upstream authority.
 2. The Workload API socket directory `/run/spire-agent/public` is verified on Ubuntu guest hosts.
-3. The `utils_spire_agent` role is verified in `platform_harbor_origin` with successful node attestation under trust domain `spiffe://production.example.com`. The operator host attests under trust domain `spiffe://production.homelab-infra.dev` after the rebuild of the Bastion Vault.
+3. The `utils_spire_agent` role is verified in `platform_harbor_upstream` with successful node attestation under trust domain `spiffe://production.example.com`. The operator host attests under trust domain `spiffe://production.homelab-infra.dev` after the rebuild of the Bastion Vault.
 
 ### Item B. Pending Components
 
-1. Consumption of the SPIRE workload identity by `platform_harbor_origin` through `utils_vault_agent` remains pending until the Harbor Origin deployment.
-2. The operator identities for Cilium, HAProxy, Harbor Origin, and Downstream Vault log in to Bastion Vault through the OIDC Discovery Provider, which the verification play of `playbook_host_terraform_operator.yaml` confirms.
+1. Consumption of the SPIRE workload identity by `platform_harbor_upstream` through `utils_vault_agent` remains pending until the Harbor Upstream deployment.
+2. The operator identities for Cilium, HAProxy, Harbor Upstream, and Downstream Vault log in to Bastion Vault through the OIDC Discovery Provider, which the verification play of `playbook_host_terraform_operator.yaml` confirms.
 3. Deployment of the SPIRE Nested Server tier on Talos remains pending control plane readiness.
 4. Deployment of the non-attestable external caller mTLS gateway remains outside the current platform development scope.

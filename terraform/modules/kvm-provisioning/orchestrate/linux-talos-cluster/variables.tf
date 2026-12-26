@@ -144,6 +144,7 @@ variable "talos_config" {
     allow_scheduling_on_control_planes = optional(bool, true)
     bootstrap_timeout                  = optional(string, "10m")
     health_timeout                     = optional(string, "15m")
+    secureboot                         = optional(bool, false)
   })
 
   validation {
@@ -176,6 +177,10 @@ variable "volume_config" {
     name        = string
     volume_type = optional(string, "disk")
     device      = optional(string, "/dev/vdb")
+    encryption = optional(object({
+      provider      = optional(string, "luks2")
+      lock_to_state = optional(bool, true)
+    }))
   })
   default = null
 

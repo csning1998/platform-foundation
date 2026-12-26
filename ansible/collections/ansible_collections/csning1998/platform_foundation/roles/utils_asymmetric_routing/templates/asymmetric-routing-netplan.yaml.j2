@@ -4,9 +4,9 @@ network:
   ethernets:
     {{ _utils_asymmetric_routing_netplan_id }}:
       routes:
-{% for route in routing_static_routes %}
+{% for route in utils_asymmetric_routing_static_routes %}
         - to: {{ route.to }}
           via: {{ route.via }}
           metric: {{ route.metric | default(100, true) }}
-          advertised-mss: {{ global_mss }}
+          advertised-mss: {{ utils_asymmetric_routing_mss }}
 {% endfor %}

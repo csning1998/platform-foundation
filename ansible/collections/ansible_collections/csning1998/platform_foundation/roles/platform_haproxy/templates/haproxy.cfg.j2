@@ -34,7 +34,7 @@ userlist stats_users
 
 # Stats Interface, only bind to management IP
 listen stats
-    bind {{ haproxy_listen_address }}:{{ haproxy_stats_port }} ssl crt /etc/haproxy/certs/vault.pem
+    bind {{ platform_haproxy_listen_ip }}:{{ platform_haproxy_stats_port }} ssl crt /etc/haproxy/certs/vault.pem
     mode http
 {% set _metrics_sources = (platform_haproxy_metrics_source_cidrs | from_json) if platform_haproxy_metrics_source_cidrs is string else platform_haproxy_metrics_source_cidrs %}
 {% if _metrics_sources | length > 0 %}
@@ -49,7 +49,7 @@ listen stats
     stats refresh 10s
 
 {# Service Port Mapping #}
-{% for segment in platform_haproxy_lb_service_segments %}
+{% for segment in _platform_haproxy_service_segments %}
 # Service: {{ segment.name }}
 {% if segment.ports %}
 {% for port_id, port_config in segment.ports.items() %}

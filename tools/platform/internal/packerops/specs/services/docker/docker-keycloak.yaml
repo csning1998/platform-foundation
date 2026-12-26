@@ -3,6 +3,8 @@ env: docker
 service: keycloak
 versions: ["26.6.1"]
 version_var: base_docker_keycloak_version
+distros:
+  - ubuntu
 playbook: ansible/playbooks/provision_base_image.yaml
 common_spec:
   cpus: 2

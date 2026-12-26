@@ -1,0 +1,19 @@
+---
+- name: "System: Diet execution (Disable Services)"
+  ansible.builtin.include_tasks: diet-os-redhat.yaml
+
+- name: "System: Install strictly necessary admin tools"
+  become: true
+  ansible.builtin.dnf:
+    name:
+      - ca-certificates
+      - wget
+      - vim-enhanced
+      - net-tools
+      - gnupg2
+      - bash-completion
+      - python3-pip
+      - jq
+      - ncurses
+    state: present
+    update_cache: true

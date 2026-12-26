@@ -1,4 +1,65 @@
 ---
+- name: "Assert required platform_spire_parent inputs are valid"
+  ansible.builtin.assert:
+    that:
+      - platform_spire_parent_spire_trust_domain is defined
+      - platform_spire_parent_spire_trust_domain is string
+      - (platform_spire_parent_spire_trust_domain | trim | length) > 0
+      - platform_spire_parent_spire_parent_ip is defined
+      - platform_spire_parent_spire_parent_ip is string
+      - (platform_spire_parent_spire_parent_ip | trim | length) > 0
+      - platform_spire_parent_spire_parent_server_port is defined
+      - (platform_spire_parent_spire_parent_server_port | int) > 0
+      - platform_spire_parent_oidc_discovery_port is defined
+      - (platform_spire_parent_oidc_discovery_port | int) > 0
+      - platform_spire_parent_oidc_fqdn is defined
+      - platform_spire_parent_oidc_fqdn is string
+      - (platform_spire_parent_oidc_fqdn | trim | length) > 0
+      - platform_spire_parent_oidc_issuer_chain_b64 is defined
+      - platform_spire_parent_oidc_issuer_chain_b64 is string
+      - (platform_spire_parent_oidc_issuer_chain_b64 | trim | length) > 0
+      - platform_spire_parent_oidc_common_name is defined
+      - platform_spire_parent_oidc_common_name is string
+      - (platform_spire_parent_oidc_common_name | trim | length) > 0
+      - platform_spire_parent_oidc_pki_mount is defined
+      - platform_spire_parent_oidc_pki_mount is string
+      - (platform_spire_parent_oidc_pki_mount | trim | length) > 0
+      - platform_spire_parent_oidc_pki_role_name is defined
+      - platform_spire_parent_oidc_pki_role_name is string
+      - (platform_spire_parent_oidc_pki_role_name | trim | length) > 0
+      - platform_spire_parent_upstream_authority_url is defined
+      - platform_spire_parent_upstream_authority_url is string
+      - (platform_spire_parent_upstream_authority_url | trim | length) > 0
+      - platform_spire_parent_upstream_authority_auth_mount is defined
+      - platform_spire_parent_upstream_authority_auth_mount is string
+      - (platform_spire_parent_upstream_authority_auth_mount | trim | length) > 0
+      - platform_spire_parent_upstream_authority_ca_cert_b64 is defined
+      - platform_spire_parent_upstream_authority_ca_cert_b64 is string
+      - (platform_spire_parent_upstream_authority_ca_cert_b64 | trim | length) > 0
+      - platform_spire_parent_upstream_authority_pki_mount is defined
+      - platform_spire_parent_upstream_authority_pki_mount is string
+      - (platform_spire_parent_upstream_authority_pki_mount | trim | length) > 0
+      - platform_spire_parent_upstream_authority_role_id is defined
+      - platform_spire_parent_upstream_authority_role_id is string
+      - (platform_spire_parent_upstream_authority_role_id | trim | length) > 0
+      - platform_spire_parent_upstream_authority_role_name is defined
+      - platform_spire_parent_upstream_authority_role_name is string
+      - (platform_spire_parent_upstream_authority_role_name | trim | length) > 0
+      - platform_spire_parent_vault_operator_url is defined
+      - platform_spire_parent_vault_operator_url is string
+      - (platform_spire_parent_vault_operator_url | trim | length) > 0
+      - platform_spire_parent_vault_operator_ca_cert_path is defined
+      - platform_spire_parent_vault_operator_ca_cert_path is string
+      - (platform_spire_parent_vault_operator_ca_cert_path | trim | length) > 0
+      - platform_spire_parent_owner_code is defined
+      - platform_spire_parent_owner_code is string
+      - (platform_spire_parent_owner_code | trim | length) > 0
+    fail_msg: >-
+      platform_spire_parent requires non-empty values for platform_spire_parent_spire_*,
+      platform_spire_parent_oidc_*, platform_spire_parent_upstream_authority_*,
+      platform_spire_parent_vault_operator_url, platform_spire_parent_vault_operator_ca_cert_path,
+      and platform_spire_parent_owner_code.
+
 - name: "Section A. Mount SPIRE Data Disk"
   ansible.builtin.include_tasks: A-data-disk.yaml
 

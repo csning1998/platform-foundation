@@ -1,0 +1,24 @@
+#cloud-config
+hostname: ${hostname}
+fqdn: ${hostname}
+manage_etc_hosts: true
+ssh_pwauth: true
+disable_root: false
+
+users:
+  - name: ${username}
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    groups: wheel
+    shell: /bin/bash
+    lock_passwd: false
+    passwd: ${password_hash}
+
+chpasswd:
+  expire: false
+
+package_update: false
+
+runcmd:
+  - echo '${username} ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/99-packer-user
+  - chmod 0440 /etc/sudoers.d/99-packer-user
+  - systemctl enable --now sshd

@@ -12,7 +12,7 @@
 
     - name: "B1a2. Deploy Bastion Vault Listener CA Certificate"
       ansible.builtin.copy:
-        content: "{{ spire_vault_upstream_ca_cert_b64 | b64decode }}"
+        content: "{{ platform_spire_parent_upstream_authority_ca_cert_b64 | b64decode }}"
         dest: "{{ platform_spire_parent_upstream_ca_cert_path }}"
         owner: "{{ utils_common_defaults_spire_owner }}"
         group: "{{ utils_common_defaults_spire_group }}"
@@ -50,6 +50,7 @@
       ansible.builtin.stat:
         path: /usr/sbin/ufw
       register: _platform_spire_parent_ufw_stat
+      when: ansible_facts['os_family'] == 'Debian'
 
     - name: "B1d-ii. Read existing UFW rules for SPIRE Parent telemetry port"
       ansible.builtin.command:
@@ -57,7 +58,8 @@
       register: _platform_spire_parent_ufw_status
       changed_when: false
       when:
-        - _platform_spire_parent_ufw_stat.stat.exists
+        - ansible_facts['os_family'] == 'Debian'
+        - _platform_spire_parent_ufw_stat.stat.exists | default(false)
 
     - name: "B1d-iii. Remove stale SPIRE Parent telemetry allow rules"
       vars:
@@ -87,7 +89,8 @@
         delete: true
       loop: "{{ _existing_allow_sources | difference(_desired_sources) }}"
       when:
-        - _platform_spire_parent_ufw_stat.stat.exists
+        - ansible_facts['os_family'] == 'Debian'
+        - _platform_spire_parent_ufw_stat.stat.exists | default(false)
 
     - name: "B1d-iv. Remove catch-all telemetry deny rule before appending new scraper CIDRs"
       vars:
@@ -112,7 +115,8 @@
         src: "0.0.0.0/0"
         delete: true
       when:
-        - _platform_spire_parent_ufw_stat.stat.exists
+        - ansible_facts['os_family'] == 'Debian'
+        - _platform_spire_parent_ufw_stat.stat.exists | default(false)
         - platform_spire_parent_telemetry_enabled | bool
         - (_telemetry_sources | difference(_existing_allow_sources)) | length > 0
 
@@ -131,7 +135,8 @@
         src: "{{ item }}"
       loop: "{{ _telemetry_sources }}"
       when:
-        - _platform_spire_parent_ufw_stat.stat.exists
+        - ansible_facts['os_family'] == 'Debian'
+        - _platform_spire_parent_ufw_stat.stat.exists | default(false)
         - platform_spire_parent_telemetry_enabled | bool
         - _telemetry_sources | length > 0
 
@@ -149,7 +154,8 @@
         proto: tcp
         src: "0.0.0.0/0"
       when:
-        - _platform_spire_parent_ufw_stat.stat.exists
+        - ansible_facts['os_family'] == 'Debian'
+        - _platform_spire_parent_ufw_stat.stat.exists | default(false)
         - platform_spire_parent_telemetry_enabled | bool
         - _telemetry_sources | length > 0
 
@@ -163,7 +169,7 @@
 - name: "Block B2: Upstream Authority Secret ID"
   become: true
   block:
-    - name: "B2a. Take the Vault Proxy route of identity {{ project_code }}"
+    - name: "B2a. Take the Vault Proxy route of identity {{ platform_spire_parent_owner_code }}"
       ansible.builtin.include_role:
         name: csning1998.platform_foundation.utils_vault_operator_login
       vars:
@@ -183,16 +189,16 @@
           ansible.builtin.include_role:
             name: csning1998.platform_foundation.utils_vault_api
           vars:
-            utils_vault_api_endpoint: "{{ operator_vault_url }}"
-            utils_vault_api_ca_cert_path: "{{ operator_vault_ca_cert_path }}"
-            utils_vault_api_client_cert: "{{ operator_vault_client_cert | default('', true) }}"
-            utils_vault_api_client_key: "{{ operator_vault_client_key | default('', true) }}"
+            utils_vault_api_endpoint: "{{ platform_spire_parent_vault_operator_url }}"
+            utils_vault_api_ca_cert_path: "{{ platform_spire_parent_vault_operator_ca_cert_path }}"
+            utils_vault_api_client_cert: "{{ platform_spire_parent_vault_operator_client_cert_path | default('', true) }}"
+            utils_vault_api_client_key: "{{ platform_spire_parent_vault_operator_client_key_path | default('', true) }}"
             utils_vault_api_token: "{{ utils_vault_operator_login_token }}"
             utils_vault_api_method: "POST"
             utils_vault_api_path: >-
               {{
-                'auth/' ~ spire_vault_upstream_approle_mount_path ~ '/role/'
-                ~ spire_vault_upstream_role_name ~ '/secret-id/lookup'
+                'auth/' ~ platform_spire_parent_upstream_authority_auth_mount ~ '/role/'
+                ~ platform_spire_parent_upstream_authority_role_name ~ '/secret-id/lookup'
               }}
             utils_vault_api_body:
               secret_id: >-
@@ -215,16 +221,16 @@
           ansible.builtin.include_role:
             name: csning1998.platform_foundation.utils_vault_api
           vars:
-            utils_vault_api_endpoint: "{{ operator_vault_url }}"
-            utils_vault_api_ca_cert_path: "{{ operator_vault_ca_cert_path }}"
-            utils_vault_api_client_cert: "{{ operator_vault_client_cert | default('', true) }}"
-            utils_vault_api_client_key: "{{ operator_vault_client_key | default('', true) }}"
+            utils_vault_api_endpoint: "{{ platform_spire_parent_vault_operator_url }}"
+            utils_vault_api_ca_cert_path: "{{ platform_spire_parent_vault_operator_ca_cert_path }}"
+            utils_vault_api_client_cert: "{{ platform_spire_parent_vault_operator_client_cert_path | default('', true) }}"
+            utils_vault_api_client_key: "{{ platform_spire_parent_vault_operator_client_key_path | default('', true) }}"
             utils_vault_api_token: "{{ utils_vault_operator_login_token }}"
             utils_vault_api_method: "POST"
             utils_vault_api_path: >-
               {{
-                'auth/' ~ spire_vault_upstream_approle_mount_path ~ '/role/'
-                ~ spire_vault_upstream_role_name ~ '/secret-id'
+                'auth/' ~ platform_spire_parent_upstream_authority_auth_mount ~ '/role/'
+                ~ platform_spire_parent_upstream_authority_role_name ~ '/secret-id'
               }}
             utils_vault_api_body: {}
             utils_vault_api_status_codes: [200]

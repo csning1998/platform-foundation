@@ -35,12 +35,12 @@ func operatorEntry(service, component, vault string) map[string]any {
 func writeTenantsOutput(t *testing.T, address, caFile string) string {
 	t.Helper()
 	outputs := map[string]any{
-		"downstream_vault_endpoint":     map[string]any{"value": address},
-		"downstream_vault_ca_cert_path": map[string]any{"value": caFile},
-		"downstream_vault_operators": map[string]any{"value": map[string]any{
+		"vault_downstream_url":          map[string]any{"value": address},
+		"vault_downstream_ca_cert_path": map[string]any{"value": caFile},
+		"vault_downstream_operators": map[string]any{"value": map[string]any{
 			"keycloak":         map[string]any{"frontend": operatorEntry("keycloak", "frontend", "downstream")},
 			"vault-downstream": map[string]any{"frontend": operatorEntry("vault-downstream", "frontend", "bastion")},
-			"harbor-origin":    map[string]any{"frontend": operatorEntry("harbor-origin", "frontend", "bastion")},
+			"harbor-upstream":  map[string]any{"frontend": operatorEntry("harbor-upstream", "frontend", "bastion")},
 		}},
 	}
 	content, err := json.Marshal(outputs)
@@ -160,7 +160,7 @@ func TestOpenSession_FailsWithoutSessionFiles(t *testing.T) {
 	}{
 		{"invalid argument", "keycloak", nil, ErrInvalidTarget},
 		{"unknown target", "gitlab/praefect", nil, ErrUnknownTarget},
-		{"absent leaf", "harbor-origin/frontend", nil, ErrClusterConfigMissing},
+		{"absent leaf", "harbor-upstream/frontend", nil, ErrClusterConfigMissing},
 		{"absent wrapper", "keycloak/frontend", func(f *workstationFixture) { f.ws.Operator.WrapperDir = f.runtime }, operatorops.ErrWrapperMissing},
 		{"no vault proxy environment", "vault-downstream/frontend", func(f *workstationFixture) { delete(f.env, "VAULT_TOKEN") }, ErrProxyEnvironmentMissing},
 	}

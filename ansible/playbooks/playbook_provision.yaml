@@ -1,10 +1,14 @@
 ---
 - name: Harbor OCI Chart Synchronization
-  hosts: "{{ 'harbor_origin_oci' if 'harbor_origin_oci' in groups else [] }}"
+  hosts: >-
+    {{
+      'harbor_upstream_oci' if 'harbor_upstream_oci' in groups
+      else ('harbor_origin_oci' if 'harbor_origin_oci' in groups else [])
+    }}
   gather_facts: false
   become: true
   roles:
-    - role: csning1998.platform_foundation.provision_harbor_origin
+    - role: csning1998.platform_foundation.provision_harbor_upstream
 
 - name: SPIRE Child Registration on the SPIRE Parent
   hosts: "{{ 'spire_child_registration' if 'spire_child_registration' in groups else [] }}"

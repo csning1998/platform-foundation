@@ -18,11 +18,12 @@
         platform_kubeadm_cgroup_driver: "systemd"
         platform_kubeadm_advertise_ip: "10.64.10.200"
         platform_kubeadm_version: "v1.32.0"
-        kubeadm_registry_vip: "10.64.143.250"
-        platform_kubeadm_ha_vip: "10.64.10.250"
+        platform_kubeadm_registry_vip: "10.64.143.250"
+        platform_kubeadm_vip: "10.64.10.250"
         platform_kubeadm_extra_sans: ["kubernetes"]
         platform_kubeadm_master_ips: ["10.64.10.200"]
-        platform_kubeadm_pod_subnet: "10.244.0.0/16"
+        platform_kubeadm_pod_cidr: "10.244.0.0/16"
+        platform_kubeadm_service_cidr: "10.96.0.0/12"
         _kubeadm_tpl: "{{ _collection_root }}/roles/platform_kubeadm/templates/kubeadm-config.yaml.j2"
       ansible.builtin.set_fact:
         _rendered_kubeadm: "{{ lookup('ansible.builtin.template', _kubeadm_tpl) }}"
@@ -32,6 +33,7 @@
         that:
           - "'10.64.143.250/kubernetes-registry-proxy' in _rendered_kubeadm"
           - "'10.64.143.250/kubernetes-registry-proxy/coredns' in _rendered_kubeadm"
+          - "'serviceSubnet: \"10.96.0.0/12\"' in _rendered_kubeadm"
           - "'k8s-proxy' not in _rendered_kubeadm"
 
     - name: "Case 2. Render platform_kubeadm haproxy.cfg.j2 with parameterized frontends"
@@ -40,7 +42,7 @@
         platform_kubeadm_haproxy_timeout_connect: 5000
         platform_kubeadm_haproxy_timeout_client: 50000
         platform_kubeadm_haproxy_timeout_server: 50000
-        platform_kubeadm_ha_vip: "10.64.10.250"
+        platform_kubeadm_vip: "10.64.10.250"
         platform_kubeadm_haproxy_frontends:
           - name: "example_http"
             bind_port: 80
@@ -64,21 +66,21 @@
 
     - name: "Case 3. Render platform_spire_parent server.conf.j2 with telemetry scraper CIDRs"
       vars:
-        spire_parent_node_ip: "10.64.125.200"
-        spire_server_port: 8081
-        spire_trust_domain: "production.example.invalid"
-        spire_oidc_discovery_port: 8443
+        platform_spire_parent_spire_parent_ip: "10.64.125.200"
+        platform_spire_parent_spire_parent_server_port: 8081
+        platform_spire_parent_spire_trust_domain: "production.example.invalid"
+        platform_spire_parent_oidc_discovery_port: 8443
         utils_common_defaults_spire_dir_data: "/var/lib/spire"
         platform_spire_parent_log_level: "INFO"
         platform_spire_parent_ca_ttl: "8760h"
         platform_spire_parent_default_svid_ttl: "1h"
         platform_spire_parent_k8s_psat_clusters: []
         platform_spire_parent_k8s_psat_dir: "/etc/spire/k8s-psat"
-        spire_vault_upstream_addr: "https://vault.example.invalid:8200"
-        spire_vault_upstream_pki_mount_path: "pki-intermediate-spire"
+        platform_spire_parent_upstream_authority_url: "https://vault.example.invalid:8200"
+        platform_spire_parent_upstream_authority_pki_mount: "pki-intermediate-spire"
         platform_spire_parent_upstream_ca_cert_path: "/etc/spire/upstream-ca.pem"
-        platform_spire_parent_upstream_approle_auth_mount_point: "approle"
-        spire_vault_upstream_role_id: "example-role-id"
+        platform_spire_parent_upstream_authority_auth_mount: "approle"
+        platform_spire_parent_upstream_authority_role_id: "example-role-id"
         platform_spire_parent_telemetry_enabled: true
         platform_spire_parent_telemetry_host: "10.64.125.200"
         platform_spire_parent_telemetry_port: 9988
@@ -97,21 +99,21 @@
 
     - name: "Case 4. Render platform_spire_parent server.conf.j2 without scraper CIDRs"
       vars:
-        spire_parent_node_ip: "10.64.125.200"
-        spire_server_port: 8081
-        spire_trust_domain: "production.example.invalid"
-        spire_oidc_discovery_port: 8443
+        platform_spire_parent_spire_parent_ip: "10.64.125.200"
+        platform_spire_parent_spire_parent_server_port: 8081
+        platform_spire_parent_spire_trust_domain: "production.example.invalid"
+        platform_spire_parent_oidc_discovery_port: 8443
         utils_common_defaults_spire_dir_data: "/var/lib/spire"
         platform_spire_parent_log_level: "INFO"
         platform_spire_parent_ca_ttl: "8760h"
         platform_spire_parent_default_svid_ttl: "1h"
         platform_spire_parent_k8s_psat_clusters: []
         platform_spire_parent_k8s_psat_dir: "/etc/spire/k8s-psat"
-        spire_vault_upstream_addr: "https://vault.example.invalid:8200"
-        spire_vault_upstream_pki_mount_path: "pki-intermediate-spire"
+        platform_spire_parent_upstream_authority_url: "https://vault.example.invalid:8200"
+        platform_spire_parent_upstream_authority_pki_mount: "pki-intermediate-spire"
         platform_spire_parent_upstream_ca_cert_path: "/etc/spire/upstream-ca.pem"
-        platform_spire_parent_upstream_approle_auth_mount_point: "approle"
-        spire_vault_upstream_role_id: "example-role-id"
+        platform_spire_parent_upstream_authority_auth_mount: "approle"
+        platform_spire_parent_upstream_authority_role_id: "example-role-id"
         platform_spire_parent_telemetry_enabled: true
         platform_spire_parent_telemetry_host: "10.64.125.200"
         platform_spire_parent_telemetry_port: 9988

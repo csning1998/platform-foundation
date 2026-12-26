@@ -5,19 +5,19 @@ locals {
   # Cross-component KV grants and in-cluster workloads of each component, keyed as the component operators.
   component_workloads = {
     "cilium" = {
-      kv_read_paths             = [local.foundation_kv_paths["harbor-origin"]["frontend"].robot]
+      kv_read_paths             = [local.foundation_kv_paths["harbor-upstream"]["frontend"].robot]
       kv_write_folders          = []
       cluster_issuer            = true
       external_secrets_kv_paths = ["${local.foundation_kv_paths["cilium"]["hubble"].addon}-hubble-ui"]
     }
     "keycloak" = {
-      kv_read_paths             = [local.foundation_kv_paths["harbor-origin"]["frontend"].robot]
-      kv_write_folders          = ["${local.foundation_project_code}/keycloak/oidc/clients"]
+      kv_read_paths             = [local.foundation_kv_paths["harbor-upstream"]["frontend"].robot]
+      kv_write_folders          = ["${local.foundation_owner_code}/keycloak/oidc/clients"]
       cluster_issuer            = true
       external_secrets_kv_paths = [local.foundation_kv_paths["keycloak"]["frontend"].app]
     }
-    "harbor-origin" = {
-      kv_read_paths             = ["${local.foundation_project_code}/keycloak/oidc/clients/harbor-origin-frontend"]
+    "harbor-upstream" = {
+      kv_read_paths             = ["${local.foundation_owner_code}/keycloak/oidc/clients/harbor-upstream-frontend"]
       kv_write_folders          = []
       cluster_issuer            = false
       external_secrets_kv_paths = []

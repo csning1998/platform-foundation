@@ -3,8 +3,9 @@
 utils_vault_operator_login_wrapper: ""
 utils_vault_operator_login_role: ""
 utils_vault_operator_login_auth_mount: ""
-utils_vault_operator_login_endpoint: ""
+utils_vault_operator_login_url: ""
 utils_vault_operator_login_ca_cert_path: ""
+utils_vault_operator_login_owner_code: ""
 
 # Ambient mode routes the calls through the Vault Proxy which vault-proxy-env selects, for the plays of the Bastion layers.
 utils_vault_operator_login_use_ambient: false

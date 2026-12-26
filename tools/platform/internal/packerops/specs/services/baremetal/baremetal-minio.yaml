@@ -3,6 +3,8 @@ env: baremetal
 service: minio
 versions: ["RELEASE.2025-10-15T17-29-55Z"]
 version_var: base_baremetal_minio_version
+distros:
+  - ubuntu
 playbook: ansible/playbooks/provision_base_image.yaml
 common_spec:
   cpus: 2

@@ -20,6 +20,7 @@
       - utils_terraform_operator_identity_name is match('^[a-zA-Z0-9_-]+$')
       - utils_terraform_operator_identity_spiffe_path is defined
       - utils_terraform_operator_identity_spiffe_path is match('^(/[a-zA-Z0-9_-]+)+$')
+      - utils_terraform_operator_identity_spire_trust_domain | default('') | length > 0
     fail_msg: >-
       utils_terraform_operator_identity_operator_user (from the $USER environment variable) and
       utils_terraform_operator_identity_name must both be non-empty and contain only alphanumerics,
@@ -95,13 +96,32 @@
       ansible.builtin.include_role:
         name: csning1998.platform_foundation.utils_spire_workload_entry
       vars:
-        utils_spire_workload_entry_spiffe_id: "{{ 'spiffe://' ~ spire_trust_domain
-          ~ utils_terraform_operator_identity_spiffe_path }}"
+        utils_spire_workload_entry_spiffe_id: >-
+          {{ 'spiffe://' ~ utils_terraform_operator_identity_spire_trust_domain
+          ~ utils_terraform_operator_identity_spiffe_path }}
         utils_spire_workload_entry_selector: >-
           unix:uid:{{ _utils_terraform_operator_identity_service_user.uid }}
         utils_spire_workload_entry_server_kind: "{{ utils_terraform_operator_identity_spire_server_kind }}"
         utils_spire_workload_entry_child_kubeconfig_kv_path: >-
           {{ utils_terraform_operator_identity_child_kubeconfig_kv_path }}
+        utils_spire_workload_entry_spire_trust_domain: "{{ utils_terraform_operator_identity_spire_trust_domain }}"
+        utils_spire_workload_entry_spire_cluster_name: "{{ utils_terraform_operator_identity_spire_cluster_name | default('') }}"
+        utils_spire_workload_entry_spire_parent_ssh_host: "{{ utils_terraform_operator_identity_spire_parent_ssh_host | default('') }}"
+        utils_spire_workload_entry_spire_child_join_token_kv_path: >-
+          {{ utils_terraform_operator_identity_spire_child_join_token_kv_path | default('') }}
+        utils_spire_workload_entry_spire_parent_join_token_kv_path: >-
+          {{ utils_terraform_operator_identity_spire_parent_join_token_kv_path | default('') }}
+        utils_spire_workload_entry_vault_operator_url: "{{ utils_terraform_operator_identity_vault_operator_url | default('') }}"
+        utils_spire_workload_entry_vault_operator_ca_cert_path: >-
+          {{ utils_terraform_operator_identity_vault_operator_ca_cert_path | default('') }}
+        utils_spire_workload_entry_vault_operator_auth_mount: >-
+          {{ utils_terraform_operator_identity_vault_operator_auth_mount | default('') }}
+        utils_spire_workload_entry_vault_operator_role_name: >-
+          {{ utils_terraform_operator_identity_vault_operator_role_name | default('') }}
+        utils_spire_workload_entry_vault_operator_wrapper: >-
+          {{ utils_terraform_operator_identity_vault_operator_wrapper | default('') }}
+        utils_spire_workload_entry_vault_operator_use_ambient_token: >-
+          {{ utils_terraform_operator_identity_vault_operator_use_ambient_token | default(false) | bool }}
         # platform terraform fetches one JWT per terraform run. The SPIRE Server default of
         # 5 minutes expires mid-run on a slow layer such as platform-cilium-hubble.
         utils_spire_workload_entry_jwt_svid_ttl: "1800"

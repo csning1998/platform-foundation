@@ -1,0 +1,6 @@
+---
+- name: "Step 1. Ensure unzip is installed (Debian)"
+  ansible.builtin.apt:
+    name: unzip
+    state: present
+    update_cache: true

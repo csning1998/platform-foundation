@@ -1,7 +1,7 @@
 
 # The project code is the identity of this repository: the GitLab project, the WIF owner code, and the GitHub mirror share the project code.
 locals {
-  project_code = "platform-foundation"
+  owner_code = "platform-foundation"
 }
 
 
@@ -9,7 +9,7 @@ module "provisioner_gitlab_project" {
   source  = "gitlab.com/csning1998-lab/provisioner-gitlab-project/gitlab"
   version = "0.2.0"
 
-  name         = local.project_code
+  name         = local.owner_code
   description  = "Shared platform infrastructure and GitLab group governance for the csning1998-lab group."
   visibility   = "public"
   namespace_id = tonumber(local.gitlab_subgroup_ids["platform-engineering-lab"])
@@ -17,7 +17,7 @@ module "provisioner_gitlab_project" {
   only_allow_merge_if_pipeline_succeeds = true
 }
 
-module "workload_identity_federation" {
+module "provisioner_workload_identity_federation" {
   source  = "gitlab.com/csning1998-lab/provisioner-workload-identity-federation/gitlab"
   version = "0.7.0"
 
@@ -26,7 +26,7 @@ module "workload_identity_federation" {
   gitlab_project = {
     id   = module.provisioner_gitlab_project.project_id
     path = module.provisioner_gitlab_project.full_path
-    code = local.project_code
+    code = local.owner_code
   }
 
   anthropic_federation = {
@@ -62,14 +62,14 @@ removed {
   }
 }
 
-module "github_mirror" {
+module "provisioner_github_mirror" {
   source  = "gitlab.com/csning1998-lab/provisioner-github-mirror/gitlab"
   version = "0.3.1"
 
   gitlab_project_id = module.provisioner_gitlab_project.project_id
 
   github_repository = {
-    name  = local.project_code
+    name  = local.owner_code
     owner = var.github_owner
   }
 }

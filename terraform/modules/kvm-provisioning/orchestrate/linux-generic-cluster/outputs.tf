@@ -50,3 +50,9 @@ output "ssh_config_file_path" {
   description = "The path to the generated SSH configuration file."
   value       = var.ssh_config_path
 }
+
+output "ansible_extra_vars" {
+  description = "Consolidated extra_vars passed to ansible-runner using N-3 shared-value keys."
+  sensitive   = true
+  value       = local.ansible_extra_vars
+}

@@ -1,10 +1,80 @@
 ---
-- name: "C1. Enable and start Redis services"
+- name: "C1a. Check if UFW is installed"
+  ansible.builtin.stat:
+    path: /usr/sbin/ufw
+  register: platform_redis_ufw_stat
+  when: ansible_os_family == 'Debian'
+
+- name: "C1b. Allow Redis and Sentinel TLS ports from client CIDRs (UFW)"
+  community.general.ufw:
+    rule: allow
+    port: "{{ item.0 }}"
+    proto: tcp
+    src: "{{ item.1 }}"
+  with_nested:
+    - "{{ _platform_redis_fw_ports }}"
+    - >-
+      {{
+        platform_redis_client_cidrs.split()
+        if platform_redis_client_cidrs is string
+        else (
+          platform_redis_client_cidrs
+          | map('string')
+          | map('trim')
+          | reject('equalto', '')
+          | list
+        )
+      }}
+  vars:
+    _platform_redis_fw_ports:
+      - "{{ platform_redis_tls_port }}"
+      - "{{ platform_redis_sentinel_tls_port }}"
+  when:
+    - ansible_os_family == 'Debian'
+    - platform_redis_ufw_stat.stat.exists | default(false)
+
+- name: "C1c. Check if firewalld is installed"
+  ansible.builtin.stat:
+    path: /usr/bin/firewall-cmd
+  register: platform_redis_firewalld_stat
+  when: ansible_os_family == 'RedHat'
+
+- name: "C1d. Allow Redis and Sentinel TLS ports from client CIDRs (firewalld)"
+  ansible.posix.firewalld:
+    rich_rule: >-
+      rule family="ipv4" source address="{{ item.1 }}"
+      port port="{{ item.0 }}" protocol="tcp" accept
+    permanent: true
+    immediate: true
+    state: enabled
+  with_nested:
+    - "{{ _platform_redis_fw_ports }}"
+    - >-
+      {{
+        platform_redis_client_cidrs.split()
+        if platform_redis_client_cidrs is string
+        else (
+          platform_redis_client_cidrs
+          | map('string')
+          | map('trim')
+          | reject('equalto', '')
+          | list
+        )
+      }}
+  vars:
+    _platform_redis_fw_ports:
+      - "{{ platform_redis_tls_port }}"
+      - "{{ platform_redis_sentinel_tls_port }}"
+  when:
+    - ansible_os_family == 'RedHat'
+    - platform_redis_firewalld_stat.stat.exists | default(false)
+
+- name: "C2. Enable and start Redis services"
   ansible.builtin.systemd:
     name: "{{ item }}"
     state: started
     enabled: true
     daemon_reload: true
   loop:
-    - redis-server
+    - "{{ 'redis' if ansible_os_family == 'RedHat' else 'redis-server' }}"
     - redis-sentinel

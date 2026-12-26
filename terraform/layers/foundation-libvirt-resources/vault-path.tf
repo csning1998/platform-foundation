@@ -3,7 +3,7 @@
 # Each leaf designates a single writer layer; consumers read centralized paths rather than composing strings.
 # The addon entry serves as a prefix completed by consumers as addon-<name>.
 locals {
-  foundation_project_code = var.project_code
+  foundation_owner_code = var.owner_code
 
   kv_leaf = {
     ssh             = "ssh"

@@ -134,7 +134,13 @@ resource "helm_release" "vault" {
     global   = { tlsDisable = false }
     injector = { enabled = false }
     server = merge({
-      image          = { repository = "hashicorp/vault", tag = var.vault_config.image_tag }
+      image              = { repository = "hashicorp/vault", tag = var.vault_config.image_tag }
+      updateStrategyType = "RollingUpdate"
+      statefulSet = {
+        annotations = {
+          "secret.reloader.stakater.com/reload" = var.vault_config.tls_secret_name
+        }
+      }
       serviceAccount = { create = true, name = var.vault_config.service_account }
       # The CLI inside a server reaches the listener at 127.0.0.1 and verifies the certificate against the Service name.
       extraEnvironmentVars = {

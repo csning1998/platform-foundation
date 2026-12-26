@@ -19,15 +19,8 @@
 - name: "Block A: Install Dependencies"
   become: true
   block:
-    - name: "Step A1. Update apt cache"
-      ansible.builtin.apt:
-        update_cache: true
-        cache_valid_time: 3600
-
-    - name: "Step A2. Ensure unzip is installed"
-      ansible.builtin.apt:
-        name: unzip
-        state: present
+    - name: "Step A1. Ensure OS-family dependencies are installed"
+      ansible.builtin.include_tasks: "prereq-{{ ansible_facts['os_family'] | lower }}.yaml"
 
   rescue:
     - name: "Block A: Install Dependencies failed"

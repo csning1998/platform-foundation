@@ -1,34 +1,6 @@
 ---
-- name: "System: Configure basic apt settings (No Install)"
-  become: true
-  ansible.builtin.copy:
-    dest: /etc/apt/apt.conf.d/99-disable-recommends
-    content: |
-      APT::Install-Recommends "0";
-      APT::Install-Suggests "0";
-    mode: "0644"
-
-- name: "System: Diet execution (Disable Services)"
-  ansible.builtin.include_tasks: diet-os.yaml
-
-- name: "System: Install strictly necessary admin tools"
-  become: true
-  ansible.builtin.apt:
-    name:
-      - ca-certificates
-      - curl
-      - wget
-      - vim
-      - htop
-      - net-tools
-      - gpg
-      - gnupg-agent
-      - bash-completion
-      - python3-pip
-      - jq
-      - ncurses-term
-    state: present
-    update_cache: true
+- name: "System: Apply OS-family specific baseline"
+  ansible.builtin.include_tasks: "system-baseline-{{ ansible_facts['os_family'] | lower }}.yaml"
 
 - name: "System: Configure Ghostty xterm-ghostty TERM fallback"
   become: true

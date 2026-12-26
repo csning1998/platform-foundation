@@ -11,8 +11,8 @@ locals {
 }
 
 locals {
-  network_baseline    = local.state.foundation_libvirt_resources.foundation_network_global.network_baseline
-  node_pki_mount_path = "pki-spire-node"
+  network_baseline = local.state.foundation_libvirt_resources.foundation_network_global.network_baseline
+  node_pki_mount   = "pki-spire-node"
 
   external_owners = {
     for owner, o in local._external_owners : owner => {
@@ -36,7 +36,7 @@ locals {
 locals {
   # merge drops a duplicate code across the owner files, hence the codes come from each file separately.
   owner_codes = concat(
-    [local.foundation_project_code],
+    [local.foundation_owner_code],
     keys(local._external_owners_platform_engineering_lab),
     keys(local._external_owners_personal),
   )
@@ -108,8 +108,8 @@ locals {
           }
         }
 
-        "${o.pki_mount_path}/issue/${owner}"          = { capabilities = ["create", "update"] }
-        "${local.node_pki_mount_path}/issue/${owner}" = { capabilities = ["create", "update"] }
+        "${o.pki_mount_path}/issue/${owner}"     = { capabilities = ["create", "update"] }
+        "${local.node_pki_mount}/issue/${owner}" = { capabilities = ["create", "update"] }
       }
 
       workload = {

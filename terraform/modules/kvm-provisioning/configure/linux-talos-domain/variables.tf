@@ -90,3 +90,13 @@ variable "talos_cluster_service_segments" {
     tags        = optional(list(string))
   }))
 }
+
+variable "node_trust_config" {
+  description = "Optional UEFI SecureBoot, persistent vTPM 2.0, and swtpm encryption secret UUID settings. Note dmacvicar/libvirt 0.9.7 exposes domain uuid as read-only."
+  type = object({
+    enable_secure_boot = optional(bool, false)
+    enable_vtpm        = optional(bool, false)
+    swtpm_secret_uuid  = optional(string)
+  })
+  default = {}
+}

@@ -22,7 +22,7 @@
     group: root
     mode: "0644"
   vars:
-    docker_executable: "{{ platform_keycloak_docker_exec.stdout }}"
+    platform_keycloak_docker_executable: "{{ platform_keycloak_docker_exec.stdout }}"
   notify: Restart Keycloak
 
 - name: "C4. Enable and Start Keycloak Service"

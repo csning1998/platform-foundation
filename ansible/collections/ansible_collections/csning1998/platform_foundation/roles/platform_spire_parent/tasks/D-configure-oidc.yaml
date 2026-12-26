@@ -12,7 +12,7 @@
 
     - name: "D1b. Write the CA chain of the listener, the Bastion root and the pki-leaf-platform intermediate"
       ansible.builtin.copy:
-        content: "{{ spire_oidc_ca_chain_b64 | b64decode }}"
+        content: "{{ platform_spire_parent_oidc_issuer_chain_b64 | b64decode }}"
         dest: "{{ platform_spire_parent_oidc_ca_path }}"
         owner: "{{ utils_common_defaults_spire_owner }}"
         group: "{{ utils_common_defaults_spire_group }}"
@@ -50,7 +50,7 @@
     - name: "D1e. Issue the listener certificate from pki-leaf-platform"
       when: _platform_spire_parent_oidc_cert_chain.rc != 0 or _platform_spire_parent_oidc_cert_expiry.rc != 0
       block:
-        - name: "D1e-i. Take the Vault Proxy route of identity {{ project_code }}"
+        - name: "D1e-i. Take the Vault Proxy route of identity {{ platform_spire_parent_owner_code }}"
           ansible.builtin.include_role:
             name: csning1998.platform_foundation.utils_vault_operator_login
           vars:
@@ -60,17 +60,21 @@
           ansible.builtin.include_role:
             name: csning1998.platform_foundation.utils_vault_api
           vars:
-            utils_vault_api_endpoint: "{{ operator_vault_url }}"
-            utils_vault_api_ca_cert_path: "{{ operator_vault_ca_cert_path }}"
-            utils_vault_api_client_cert: "{{ operator_vault_client_cert | default('', true) }}"
-            utils_vault_api_client_key: "{{ operator_vault_client_key | default('', true) }}"
+            utils_vault_api_endpoint: "{{ platform_spire_parent_vault_operator_url }}"
+            utils_vault_api_ca_cert_path: "{{ platform_spire_parent_vault_operator_ca_cert_path }}"
+            utils_vault_api_client_cert: "{{ platform_spire_parent_vault_operator_client_cert_path | default('', true) }}"
+            utils_vault_api_client_key: "{{ platform_spire_parent_vault_operator_client_key_path | default('', true) }}"
             utils_vault_api_token: "{{ utils_vault_operator_login_token }}"
             utils_vault_api_method: "POST"
-            utils_vault_api_path: "{{ spire_oidc_pki_mount_path ~ '/issue/' ~ spire_oidc_pki_role_name }}"
+            utils_vault_api_path: >-
+              {{
+                platform_spire_parent_oidc_pki_mount ~ '/issue/'
+                ~ platform_spire_parent_oidc_pki_role_name
+              }}
             utils_vault_api_body:
-              common_name: "{{ spire_oidc_common_name }}"
-              alt_names: "{{ spire_oidc_common_name }}"
-              ip_sans: "{{ spire_oidc_ip_sans }}"
+              common_name: "{{ platform_spire_parent_oidc_common_name }}"
+              alt_names: "{{ platform_spire_parent_oidc_common_name }}"
+              ip_sans: "{{ platform_spire_parent_oidc_ip_sans }}"
               ttl: "{{ platform_spire_parent_oidc_cert_ttl }}"
             utils_vault_api_status_codes: [200]
 

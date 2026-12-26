@@ -1,0 +1,193 @@
+---
+- name: Verify hypervisor_baseline and utils_* role contracts, upfront asserts, and N-3 prefixing
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    collection_root: "{{ playbook_dir | dirname }}"
+    roles_dir: "{{ collection_root }}/roles"
+    role_contracts:
+      - role: hypervisor_baseline
+        required_options:
+          - hypervisor_baseline_mss_clamp_cidr
+        spec_files:
+          - tasks/mss-clamp.yaml
+      - role: utils_asymmetric_routing
+        required_options:
+          - utils_asymmetric_routing_static_routes
+          - utils_asymmetric_routing_mss
+        spec_files:
+          - tasks/main.yaml
+          - templates/asymmetric-routing-netplan.yaml.j2
+      - role: utils_common_defaults
+        required_options: []
+        spec_files: []
+      - role: utils_spire_agent
+        required_options:
+          - utils_spire_agent_vault_operator_url
+          - utils_spire_agent_vault_operator_ca_cert_path
+          - utils_spire_agent_spire_trust_domain
+          - utils_spire_agent_spire_cluster_name
+          - utils_spire_agent_spire_parent_ip
+          - utils_spire_agent_spire_parent_server_port
+        spec_files:
+          - tasks/main.yaml
+          - tasks/invalidate-stale-attestation.yaml
+          - templates/agent.conf.j2
+      - role: utils_spire_server_command
+        required_options:
+          - utils_spire_server_command_arguments
+        spec_files:
+          - tasks/main.yaml
+      - role: utils_spire_workload_entry
+        required_options:
+          - utils_spire_workload_entry_spiffe_id
+          - utils_spire_workload_entry_selector
+          - utils_spire_workload_entry_vault_operator_url
+          - utils_spire_workload_entry_vault_operator_ca_cert_path
+          - utils_spire_workload_entry_spire_trust_domain
+          - utils_spire_workload_entry_spire_cluster_name
+        spec_files:
+          - tasks/main.yaml
+      - role: utils_terraform_operator_identity
+        required_options:
+          - utils_terraform_operator_identity_spiffe_path
+          - utils_terraform_operator_identity_spire_trust_domain
+        spec_files:
+          - tasks/main.yaml
+          - tasks/reconcile.yaml
+      - role: utils_vault_kv2_read
+        required_options:
+          - utils_vault_kv2_read_secrets
+        spec_files:
+          - tasks/main.yaml
+          - tasks/read-one.yaml
+      - role: utils_vault_operator_login
+        required_options: []
+        spec_files:
+          - tasks/main.yaml
+    legacy_patterns:
+      - role: hypervisor_baseline
+        file: tasks/mss-clamp.yaml
+        pattern: "(?<!baseline_)hypervisor_mss_clamp_"
+      - role: utils_asymmetric_routing
+        file: tasks/main.yaml
+        pattern: "(?<!utils_asymmetric_)routing_static_routes"
+      - role: utils_asymmetric_routing
+        file: templates/asymmetric-routing-netplan.yaml.j2
+        pattern: "(?<![A-Za-z0-9_])global_mss"
+      - role: utils_spire_agent
+        file: defaults/main.yaml
+        pattern: "utils_spire_agent_server_address"
+      - role: utils_spire_agent
+        file: templates/agent.conf.j2
+        pattern: "utils_spire_agent_server_address|(?<![A-Za-z0-9_])spire_trust_domain"
+      - role: utils_spire_agent
+        file: tasks/main.yaml
+        pattern: "(?<![A-Za-z0-9_])operator_vault_(url|ca_cert_path|client_cert|client_key|auth_mount|role|wrapper|use_ambient_token)"
+      - role: utils_spire_server_command
+        file: defaults/main.yaml
+        pattern: "utils_spire_server_command_operator_vault_endpoint"
+      - role: utils_spire_workload_entry
+        file: tasks/main.yaml
+        pattern: "(?<![A-Za-z0-9_])operator_vault_(url|ca_cert_path|auth_mount|role|wrapper|use_ambient_token)"
+      - role: utils_terraform_operator_identity
+        file: tasks/main.yaml
+        pattern: "(?<![A-Za-z0-9_])spire_trust_domain"
+      - role: utils_vault_kv2_read
+        file: tasks/read-one.yaml
+        pattern: "(?<![A-Za-z0-9_])operator_vault_client_(cert|key)"
+      - role: utils_vault_operator_login
+        file: defaults/main.yaml
+        pattern: "utils_vault_operator_login_endpoint"
+      - role: utils_vault_operator_login
+        file: tasks/main.yaml
+        pattern: "(?<![A-Za-z0-9_])project_code"
+    caller_legacy_files:
+      - file: roles/platform_harbor_upstream/tasks/main.yaml
+        pattern: "utils_spire_agent_server_address"
+      - file: roles/platform_keycloak/tasks/main.yaml
+        pattern: "utils_spire_agent_server_address"
+      - file: roles/platform_kubeadm/tasks/G-kubeconfig.yaml
+        pattern: "utils_vault_operator_login_endpoint"
+      - file: roles/platform_microk8s/tasks/F-kubeconfig.yaml
+        pattern: "utils_vault_operator_login_endpoint"
+  tasks:
+    - name: Verify meta/argument_specs.yml exists for all 9 roles
+      ansible.builtin.stat:
+        path: "{{ roles_dir }}/{{ item.role }}/meta/argument_specs.yml"
+      loop: "{{ role_contracts }}"
+      loop_control:
+        label: "{{ item.role }}"
+      register: _spec_stats
+
+    - name: Assert meta/argument_specs.yml files are present
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+        fail_msg: "Missing meta/argument_specs.yml for {{ item.item.role }}"
+      loop: "{{ _spec_stats.results }}"
+      loop_control:
+        label: "{{ item.item.role }}"
+
+    - name: Read argument_specs.yml for all 9 roles
+      ansible.builtin.slurp:
+        src: "{{ roles_dir }}/{{ item.role }}/meta/argument_specs.yml"
+      loop: "{{ role_contracts }}"
+      loop_control:
+        label: "{{ item.role }}"
+      register: _spec_contents
+
+    - name: Assert required options appear in meta/argument_specs.yml
+      vars:
+        _spec_doc: "{{ item.content | b64decode | from_yaml }}"
+        _options: "{{ _spec_doc.argument_specs.main.options | default({}) }}"
+      ansible.builtin.assert:
+        that:
+          - "item.item.required_options | difference(_options.keys() | list) | length == 0"
+        fail_msg: >-
+          {{ item.item.role }} meta/argument_specs.yml missing required options:
+          {{ item.item.required_options | difference(_options.keys() | list) }}
+      loop: "{{ _spec_contents.results }}"
+      loop_control:
+        label: "{{ item.item.role }}"
+
+    - name: Read target role files for legacy variable scan
+      ansible.builtin.slurp:
+        src: "{{ roles_dir }}/{{ item.role }}/{{ item.file }}"
+      loop: "{{ legacy_patterns }}"
+      loop_control:
+        label: "{{ item.role }}/{{ item.file }}"
+      register: _legacy_scans
+
+    - name: Assert no legacy unprefixed or deprecated variable names remain
+      vars:
+        _text: "{{ item.content | b64decode }}"
+      ansible.builtin.assert:
+        that:
+          - "not (_text is regex(item.item.pattern))"
+        fail_msg: >-
+          Legacy pattern '{{ item.item.pattern }}' still matched in
+          {{ item.item.role }}/{{ item.item.file }}
+      loop: "{{ _legacy_scans.results }}"
+      loop_control:
+        label: "{{ item.item.role }}/{{ item.item.file }}"
+
+    - name: Read caller files for legacy utils_* argument scan
+      ansible.builtin.slurp:
+        src: "{{ collection_root }}/{{ item.file }}"
+      loop: "{{ caller_legacy_files }}"
+      loop_control:
+        label: "{{ item.file }}"
+      register: _caller_scans
+
+    - name: Assert callers pass renamed utils_* parameters
+      vars:
+        _text: "{{ item.content | b64decode }}"
+      ansible.builtin.assert:
+        that:
+          - "not (_text is regex(item.item.pattern))"
+        fail_msg: "Caller {{ item.item.file }} still matches legacy pattern '{{ item.item.pattern }}'"
+      loop: "{{ _caller_scans.results }}"
+      loop_control:
+        label: "{{ item.item.file }}"

@@ -1,0 +1,43 @@
+---
+argument_specs:
+  main:
+    short_description: Read one or more KV v2 secrets from Vault into memory using an ephemeral operator token.
+    description: >-
+      Authenticates via utils_vault_operator_login, fetches each requested KV v2 path via
+      utils_vault_api, validates required fields without logging secret values, and exposes
+      utils_vault_kv2_read_result keyed by alias.
+    options:
+      utils_vault_kv2_read_secrets:
+        type: list
+        elements: dict
+        required: true
+        description: List of secret descriptors with path, as, and optional mount and fields.
+      utils_vault_kv2_read_target:
+        type: str
+        required: false
+        default: ""
+        description: Target Vault key selected from vault_access when access mapping is omitted.
+      utils_vault_kv2_read_access:
+        type: dict
+        required: false
+        description: Vault operator coordinates containing endpoint, ca_cert_path, auth_mount, role, and wrapper.
+      utils_vault_kv2_read_engine_mount:
+        type: str
+        required: false
+        default: secret
+        description: Default KV v2 engine mount name.
+      utils_vault_kv2_read_use_ambient:
+        type: bool
+        required: false
+        default: false
+        description: Whether to authenticate with ambient VAULT_TOKEN via the Vault Proxy.
+      utils_vault_kv2_read_vault_operator_client_cert_path:
+        type: str
+        required: false
+        default: ""
+        description: Optional mTLS client certificate path used with ambient Vault Proxy mode.
+      utils_vault_kv2_read_vault_operator_client_key_path:
+        type: str
+        required: false
+        default: ""
+        description: Optional mTLS client private key path used with ambient Vault Proxy mode.

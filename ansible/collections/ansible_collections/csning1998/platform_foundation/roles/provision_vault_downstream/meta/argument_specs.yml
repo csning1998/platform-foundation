@@ -1,0 +1,101 @@
+---
+argument_specs:
+  main:
+    short_description: Initialize and optionally unseal Downstream Vault on Kubernetes.
+    description: >-
+      Reads the target cluster kubeconfig from Bastion Vault, waits for Vault pods to run,
+      initializes the first pod, persists root token and recovery or unseal keys to Bastion
+      Vault, unseals pods under shamir seal, and waits for the health endpoint.
+    options:
+      provision_vault_downstream_vault_operator_url:
+        type: str
+        required: true
+        description: Operator Vault API base URL for reading kubeconfig and persisting init secrets.
+      provision_vault_downstream_vault_operator_ca_cert_path:
+        type: str
+        required: true
+        description: Local CA certificate path used when connecting to the operator Vault.
+      provision_vault_downstream_owner_code:
+        type: str
+        required: true
+        description: Owner identifier used for Bastion Vault Proxy logging.
+      provision_vault_downstream_kubeconfig_kv_path:
+        type: str
+        required: true
+        description: Bastion Vault KV v2 path containing the Kubernetes kubeconfig.
+      provision_vault_downstream_init_kv_path:
+        type: str
+        required: true
+        description: Bastion Vault KV v2 path storing root token and recovery or unseal keys.
+      provision_vault_downstream_namespace:
+        type: str
+        required: true
+        description: Kubernetes namespace running the Downstream Vault pods.
+      provision_vault_downstream_pods:
+        type: raw
+        required: true
+        description: Ordered list or JSON string of Downstream Vault pod names.
+      provision_vault_downstream_container:
+        type: str
+        required: true
+        description: Container name inside each Vault pod executing vault CLI commands.
+      provision_vault_downstream_health_url:
+        type: str
+        required: true
+        description: HTTPS health endpoint URL polled after initialization and unseal.
+      provision_vault_downstream_ca_cert_path:
+        type: str
+        required: true
+        description: CA certificate path verifying the Downstream Vault health endpoint.
+      provision_vault_downstream_vault_operator_client_cert_path:
+        type: str
+        required: false
+        default: ""
+        description: Optional mTLS client certificate path for the operator Vault Proxy.
+      provision_vault_downstream_vault_operator_client_key_path:
+        type: str
+        required: false
+        default: ""
+        description: Optional mTLS client private key path for the operator Vault Proxy.
+      provision_vault_downstream_seal:
+        type: str
+        required: false
+        default: "transit"
+        choices:
+          - transit
+          - shamir
+        description: Seal mode determining whether initialization creates recovery or unseal keys.
+      provision_vault_downstream_init_key_shares:
+        type: int
+        required: false
+        default: 1
+        description: Number of recovery or unseal key shares created during initialization.
+      provision_vault_downstream_init_key_threshold:
+        type: int
+        required: false
+        default: 1
+        description: Threshold of recovery or unseal keys created during initialization.
+      provision_vault_downstream_pod_wait_retries:
+        type: int
+        required: false
+        default: 60
+        description: Retry count waiting for Vault pods to reach Running phase.
+      provision_vault_downstream_pod_wait_delay_seconds:
+        type: int
+        required: false
+        default: 10
+        description: Delay in seconds between pod phase checks.
+      provision_vault_downstream_unseal_retries:
+        type: int
+        required: false
+        default: 24
+        description: Retry count waiting for pod unseal and health checks.
+      provision_vault_downstream_unseal_delay_seconds:
+        type: int
+        required: false
+        default: 5
+        description: Delay in seconds between unseal and health checks.
+      provision_vault_downstream_emergency_init_path:
+        type: str
+        required: false
+        description: Local fallback file path if Bastion Vault persistence fails after init.

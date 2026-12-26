@@ -28,7 +28,7 @@ provider "vault" {
 provider "vault" {
   alias        = "downstream"
   address      = local.downstream_vault.endpoint
-  ca_cert_file = local.state.platform_vault_downstream_frontend.vault_endpoint.ca_cert_path
+  ca_cert_file = local.state.platform_vault_downstream_frontend.vault_downstream_endpoint.ca_cert_path
 
   # The JWT-SVID arrives through TERRAFORM_VAULT_AUTH_JWT from platform terraform and is excluded from the state.
   auth_login_jwt {

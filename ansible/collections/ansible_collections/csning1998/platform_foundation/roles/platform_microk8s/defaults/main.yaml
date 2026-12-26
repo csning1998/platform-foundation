@@ -1,6 +1,23 @@
 ---
-# 33-microk8s-addons Defaults
+# MicroK8s Defaults (pod and service CIDRs are required inputs with no defaults per ADR-156)
 platform_microk8s_addons:
   - dns
   - hostpath-storage
   - helm3
+platform_microk8s_calico_nat_outgoing: true
+platform_microk8s_metallb_ip_range: ""
+platform_microk8s_static_routes: []
+platform_microk8s_registry_host: ""
+platform_microk8s_registry_vip: ""
+platform_microk8s_node_extra_hosts: []
+platform_microk8s_docker_registry_proxy: ""
+platform_microk8s_kubernetes_registry_proxy: ""
+platform_microk8s_quay_registry_proxy: ""
+platform_microk8s_vault_operator_url: ""
+platform_microk8s_vault_operator_ca_cert_path: ""
+platform_microk8s_vault_operator_client_cert_path: ""
+platform_microk8s_vault_operator_client_key_path: ""
+platform_microk8s_vault_operator_auth_mount: ""
+platform_microk8s_vault_operator_role_name: ""
+platform_microk8s_vault_operator_wrapper: ""
+platform_microk8s_vault_operator_use_ambient_token: false

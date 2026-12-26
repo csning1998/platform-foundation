@@ -10,6 +10,16 @@ argument_specs:
         type: dict
         required: false
         description: Structured Prometheus Node Exporter package and service configuration.
+      foundation_common_node_exporter_version:
+        type: str
+        required: false
+        default: "1.13.1"
+        description: Prometheus Node Exporter release version installed from upstream archive on RedHat hosts.
+      foundation_common_node_exporter_sha256:
+        type: str
+        required: false
+        default: "5c00c5234f1ee45900b25539a5a0ab82146a098c15c16a4ec3bc855b597a6477"
+        description: Expected SHA-256 digest of the Prometheus Node Exporter linux-amd64 archive.
       foundation_common_alloy_agent_version:
         type: str
         required: false

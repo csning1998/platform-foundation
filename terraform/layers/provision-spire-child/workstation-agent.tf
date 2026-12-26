@@ -48,7 +48,7 @@ locals {
   workstation_agent_extra_vars = {
     spire_cluster_name             = local.workstation_cluster_name
     spire_trust_domain             = local.spiffe_trust_domain
-    spire_child_agent_address      = local.spire_child_agent_vip
+    spire_child_agent_ip           = local.spire_child_agent_vip
     spire_child_agent_port         = tostring(local.spire_child_agent_port)
     spire_child_kubeconfig_kv_path = local.spire_child_kv_paths.registrar
     spire_child_join_token_kv_path = local.state.platform_spire_child.foundation_vault_path.kv_paths["spire"]["child"].join_token
@@ -62,14 +62,14 @@ locals {
     utils_terraform_operator_identity_names                    = jsonencode(sort(keys(local.spire_child_jwt_auth.operators)))
     utils_terraform_operator_identity_spiffe_paths             = jsonencode({ for name, operator in local.spire_child_jwt_auth.operators : name => operator.spiffe_path })
 
-    operator_vault_url          = local.state.security_vault_downstream_tenants.downstream_vault_endpoint
-    operator_vault_ca_cert_path = local.state.security_vault_downstream_tenants.downstream_vault_ca_cert_path
+    vault_operator_url          = local.state.security_vault_downstream_tenants.vault_downstream_url
+    vault_operator_ca_cert_path = local.state.security_vault_downstream_tenants.vault_downstream_ca_cert_path
     # The Downstream Vault takes no Proxy client certificate.
-    operator_vault_client_cert = ""
-    operator_vault_client_key  = ""
-    operator_vault_wrapper     = local.terraform_operator.wrapper_name
-    operator_vault_role        = local.terraform_operator.role_name
-    operator_vault_auth_mount  = local.terraform_operator.auth_mount
+    vault_operator_client_cert_path = ""
+    vault_operator_client_key_path  = ""
+    vault_operator_wrapper          = local.terraform_operator.wrapper_name
+    vault_operator_role_name        = local.terraform_operator.role_name
+    vault_operator_auth_mount       = local.terraform_operator.auth_mount
   }
 
   # A change of the agent endpoint, the registrar kubeconfig, or the operator list reruns the installation.

@@ -1,0 +1,181 @@
+---
+argument_specs:
+  main:
+    short_description: Deploy and verify Harbor Upstream registry on a VM host.
+    description: >-
+      Reads Harbor credentials from Downstream Vault, mounts optional data storage, configures
+      OS and Harbor trust stores, optionally deploys SPIRE Agent and Vault Agent for TLS
+      renewal, runs the Harbor installer, and verifies HTTPS health.
+    options:
+      platform_harbor_upstream_credential_kv_path:
+        type: str
+        required: true
+        description: Downstream Vault KV v2 path containing Harbor admin and database passwords.
+      platform_harbor_upstream_fqdn:
+        type: str
+        required: true
+        description: External FQDN served by Harbor Upstream.
+      platform_harbor_upstream_listen_ip:
+        type: str
+        required: true
+        description: Local IP pinned to the external hostname for self health checks.
+      platform_harbor_upstream_metrics_port:
+        type: int
+        required: true
+        description: Port exposing Harbor Prometheus metrics.
+      platform_harbor_upstream_vip:
+        type: str
+        required: true
+        description: Service VIP included in Vault Agent certificate IP SANs.
+      platform_harbor_upstream_advertise_ip:
+        type: str
+        required: true
+        description: Node advertise IP included in Vault Agent certificate IP SANs.
+      platform_harbor_upstream_attached_volumes:
+        type: list
+        elements: dict
+        required: false
+        default: []
+        description: Optional attached data volumes; the first volume is mounted at the Harbor data dir.
+      platform_harbor_upstream_docker_executable:
+        type: str
+        required: false
+        default: "/usr/bin/docker"
+        description: Fallback Docker binary path rendered into the systemd unit.
+      platform_harbor_upstream_spire_trust_domain:
+        type: str
+        required: false
+        default: ""
+        description: Optional SPIRE trust domain enabling SPIRE Agent provisioning.
+      platform_harbor_upstream_spire_cluster_name:
+        type: str
+        required: false
+        default: ""
+        description: Optional SPIRE cluster name used for workload selector and spiffe-helper labels.
+      platform_harbor_upstream_spire_child_agent_ip:
+        type: str
+        required: false
+        default: ""
+        description: Optional SPIRE Child server IP enabling SPIRE Agent and workload registration.
+      platform_harbor_upstream_spire_child_agent_port:
+        type: int
+        required: false
+        default: 8081
+        description: SPIRE Child server port.
+      platform_harbor_upstream_spire_child_kubeconfig_kv_path:
+        type: str
+        required: false
+        default: ""
+        description: Downstream Vault KV v2 path holding the SPIRE Child kubeconfig.
+      platform_harbor_upstream_spire_workload_spiffe_id:
+        type: str
+        required: false
+        default: ""
+        description: SPIFFE ID registered for the Harbor Upstream workload entry.
+      platform_harbor_upstream_vault_downstream_url:
+        type: str
+        required: false
+        default: ""
+        description: Downstream Vault API base URL passed to Vault Agent.
+      platform_harbor_upstream_vault_downstream_auth_mount:
+        type: str
+        required: false
+        default: ""
+        description: Downstream Vault JWT auth mount enabling Vault Agent configuration.
+      platform_harbor_upstream_vault_downstream_ca_cert_b64:
+        type: str
+        required: false
+        default: ""
+        description: Base64-encoded Downstream Vault listener CA certificate.
+      platform_harbor_upstream_vault_downstream_pki_mount:
+        type: str
+        required: false
+        default: ""
+        description: Downstream Vault PKI mount path used by Vault Agent.
+      platform_harbor_upstream_vault_downstream_role_name:
+        type: str
+        required: false
+        default: ""
+        description: Downstream Vault PKI role name used by Vault Agent.
+      platform_harbor_upstream_vault_downstream_issuer_cert_b64:
+        type: str
+        required: false
+        default: ""
+        description: Base64-encoded Downstream Vault intermediate issuer CA certificate.
+      platform_harbor_upstream_vault_agent_role_name:
+        type: str
+        required: false
+        default: ""
+        description: Downstream Vault JWT auth role name enabling Vault Agent configuration.
+      platform_harbor_upstream_vault_agent_common_name:
+        type: str
+        required: false
+        default: ""
+        description: Certificate Common Name requested by Vault Agent.
+      platform_harbor_upstream_vault_agent_jwt_audience:
+        type: str
+        required: false
+        default: "vault"
+        description: JWT-SVID audience requested by Vault Agent.
+      platform_harbor_upstream_harbor_install_dir:
+        type: str
+        required: false
+        default: "/opt/harbor-install"
+        description: Directory containing the unpacked Harbor installer and harbor.yml.
+      platform_harbor_upstream_harbor_data_dir:
+        type: str
+        required: false
+        default: "/data/harbor"
+        description: Persistent data directory mounted by Harbor.
+      platform_harbor_upstream_harbor_uid:
+        type: int
+        required: false
+        default: 10000
+        description: Default UID for Harbor certificate files.
+      platform_harbor_upstream_harbor_gid:
+        type: int
+        required: false
+        default: 10000
+        description: Default GID for Harbor certificate files.
+      platform_harbor_upstream_harbor_pki_dir:
+        type: str
+        required: false
+        description: Host directory holding Harbor TLS certificate files.
+      platform_harbor_upstream_harbor_cert_path:
+        type: str
+        required: false
+        description: Host path to the Harbor leaf TLS certificate.
+      platform_harbor_upstream_harbor_key_path:
+        type: str
+        required: false
+        description: Host path to the Harbor TLS private key.
+      platform_harbor_upstream_harbor_ca_path:
+        type: str
+        required: false
+        description: Host path to the Harbor CA certificate.
+      platform_harbor_upstream_harbor_config_cert_dir:
+        type: str
+        required: false
+        description: Harbor internal nginx certificate directory.
+      platform_harbor_upstream_external_hostname:
+        type: str
+        required: false
+        description: Derived external hostname defaulting to platform_harbor_upstream_fqdn.
+      platform_harbor_upstream_helm_version:
+        type: str
+        required: false
+        default: "v3.14.3"
+        description: Helm CLI version installed during verification.
+      platform_harbor_upstream_helm_install_script_url:
+        type: str
+        required: false
+        description: URL to the Helm installation script.
+      platform_harbor_upstream_helm_install_script_checksum:
+        type: str
+        required: false
+        description: SHA256 checksum verifying the Helm installation script.
+      platform_harbor_upstream_harbor_installer_flags:
+        type: str
+        required: false
+        default: "--with-trivy"
+        description: Flags passed to Harbor install.sh and prepare scripts.

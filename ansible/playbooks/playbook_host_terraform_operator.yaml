@@ -22,6 +22,20 @@
     - role: csning1998.platform_foundation.utils_spire_agent
       vars:
         utils_spire_agent_instance: parent
+        utils_spire_agent_vault_operator_url: "{{ vault_operator_url }}"
+        utils_spire_agent_vault_operator_ca_cert_path: "{{ vault_operator_ca_cert_path }}"
+        utils_spire_agent_vault_operator_client_cert_path: "{{ vault_operator_client_cert_path | default('') }}"
+        utils_spire_agent_vault_operator_client_key_path: "{{ vault_operator_client_key_path | default('') }}"
+        utils_spire_agent_vault_operator_auth_mount: "{{ vault_operator_auth_mount | default('') }}"
+        utils_spire_agent_vault_operator_role_name: "{{ vault_operator_role_name | default('') }}"
+        utils_spire_agent_vault_operator_wrapper: "{{ vault_operator_wrapper | default('') }}"
+        utils_spire_agent_vault_operator_use_ambient_token: "{{ vault_operator_use_ambient_token | default(false) | bool }}"
+        utils_spire_agent_spire_trust_domain: "{{ spire_trust_domain }}"
+        utils_spire_agent_spire_cluster_name: "{{ spire_cluster_name }}"
+        utils_spire_agent_spire_parent_ip: "{{ spire_parent_ip }}"
+        utils_spire_agent_spire_parent_server_port: "{{ spire_parent_server_port }}"
+        utils_spire_agent_spire_parent_ssh_host: "{{ spire_parent_ssh_host | default('') }}"
+        utils_spire_agent_spire_parent_join_token_kv_path: "{{ spire_parent_join_token_kv_path | default('') }}"
 
 # Deploys the second workstation SPIRE Agent, which attests to the SPIRE Child through the static agent VIP.
 - name: "Play [SPIRE Child Agent]: Provision the SPIRE Agent of this host for the SPIRE Child"
@@ -34,8 +48,17 @@
       vars:
         utils_spire_agent_instance: child
         utils_spire_agent_server_kind: child
-        utils_spire_agent_server_address: "{{ spire_child_agent_address }}"
-        utils_spire_agent_server_port: "{{ spire_child_agent_port }}"
+        utils_spire_agent_spire_parent_ip: "{{ spire_child_agent_ip }}"
+        utils_spire_agent_spire_parent_server_port: "{{ spire_child_agent_port }}"
+        utils_spire_agent_spire_trust_domain: "{{ spire_trust_domain }}"
+        utils_spire_agent_spire_cluster_name: "{{ spire_cluster_name }}"
+        utils_spire_agent_spire_child_join_token_kv_path: "{{ spire_child_join_token_kv_path | default('') }}"
+        utils_spire_agent_vault_operator_url: "{{ vault_operator_url }}"
+        utils_spire_agent_vault_operator_ca_cert_path: "{{ vault_operator_ca_cert_path }}"
+        utils_spire_agent_vault_operator_auth_mount: "{{ vault_operator_auth_mount | default('') }}"
+        utils_spire_agent_vault_operator_role_name: "{{ vault_operator_role_name | default('') }}"
+        utils_spire_agent_vault_operator_wrapper: "{{ vault_operator_wrapper | default('') }}"
+        utils_spire_agent_vault_operator_use_ambient_token: "{{ vault_operator_use_ambient_token | default(false) | bool }}"
         utils_spire_agent_child_kubeconfig_kv_path: "{{ spire_child_kubeconfig_kv_path }}"
 
 # Registers per-component Terraform operator workload identities consumed by downstream external data sources.
@@ -74,6 +97,17 @@
         utils_terraform_operator_identity_name: "{{ _operator_identity_name }}"
         utils_terraform_operator_identity_spiffe_path: >-
           {{ _utils_terraform_operator_identity_spiffe_paths[_operator_identity_name] }}
+        utils_terraform_operator_identity_spire_trust_domain: "{{ spire_trust_domain }}"
+        utils_terraform_operator_identity_spire_cluster_name: "{{ spire_cluster_name }}"
+        utils_terraform_operator_identity_spire_parent_ssh_host: "{{ spire_parent_ssh_host | default('') }}"
+        utils_terraform_operator_identity_spire_child_join_token_kv_path: "{{ spire_child_join_token_kv_path | default('') }}"
+        utils_terraform_operator_identity_spire_parent_join_token_kv_path: "{{ spire_parent_join_token_kv_path | default('') }}"
+        utils_terraform_operator_identity_vault_operator_url: "{{ vault_operator_url }}"
+        utils_terraform_operator_identity_vault_operator_ca_cert_path: "{{ vault_operator_ca_cert_path }}"
+        utils_terraform_operator_identity_vault_operator_auth_mount: "{{ vault_operator_auth_mount | default('') }}"
+        utils_terraform_operator_identity_vault_operator_role_name: "{{ vault_operator_role_name | default('') }}"
+        utils_terraform_operator_identity_vault_operator_wrapper: "{{ vault_operator_wrapper | default('') }}"
+        utils_terraform_operator_identity_vault_operator_use_ambient_token: "{{ vault_operator_use_ambient_token | default(false) | bool }}"
         # The platform CLI calls spire-fetch-<identity> on both SPIRE servers.
         # The wrapper name therefore omits the instance suffix.
         utils_terraform_operator_identity_wrapper_name: "spire-fetch-{{ _operator_identity_name }}"
@@ -87,6 +121,12 @@
         tasks_from: reconcile.yaml
       vars:
         utils_terraform_operator_identity_reconcile_identities: "{{ _utils_terraform_operator_identity_spiffe_paths }}"
+        utils_terraform_operator_identity_spire_parent_ssh_host: "{{ spire_parent_ssh_host | default('') }}"
+        utils_terraform_operator_identity_vault_operator_url: "{{ vault_operator_url }}"
+        utils_terraform_operator_identity_vault_operator_ca_cert_path: "{{ vault_operator_ca_cert_path }}"
+        utils_terraform_operator_identity_vault_operator_auth_mount: "{{ vault_operator_auth_mount | default('') }}"
+        utils_terraform_operator_identity_vault_operator_role_name: "{{ vault_operator_role_name | default('') }}"
+        utils_terraform_operator_identity_vault_operator_wrapper: "{{ vault_operator_wrapper | default('') }}"
 
 # Validates the wrappers without privilege escalation to verify drop-in sudoers permissions.
 # The Vault login with each JWT-SVID belongs to security-vault-downstream-tenants.

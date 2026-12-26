@@ -1,4 +1,69 @@
 ---
+- name: "Assert required platform_keycloak inputs are valid"
+  ansible.builtin.assert:
+    that:
+      - platform_keycloak_credential_kv_path is defined
+      - platform_keycloak_credential_kv_path is string
+      - (platform_keycloak_credential_kv_path | trim | length) > 0
+      - platform_keycloak_fqdn is defined
+      - platform_keycloak_fqdn is string
+      - (platform_keycloak_fqdn | trim | length) > 0
+      - platform_keycloak_service_domain is defined
+      - platform_keycloak_service_domain is string
+      - (platform_keycloak_service_domain | trim | length) > 0
+      - platform_keycloak_vip is defined
+      - platform_keycloak_vip is string
+      - (platform_keycloak_vip | trim | length) > 0
+      - platform_keycloak_advertise_ip is defined
+      - platform_keycloak_advertise_ip is string
+      - (platform_keycloak_advertise_ip | trim | length) > 0
+      - platform_keycloak_spire_cluster_name is defined
+      - platform_keycloak_spire_cluster_name is string
+      - (platform_keycloak_spire_cluster_name | trim | length) > 0
+      - platform_keycloak_spire_child_agent_ip is defined
+      - platform_keycloak_spire_child_agent_ip is string
+      - (platform_keycloak_spire_child_agent_ip | trim | length) > 0
+      - platform_keycloak_spire_child_agent_port is defined
+      - (platform_keycloak_spire_child_agent_port | int) > 0
+      - platform_keycloak_spire_child_kubeconfig_kv_path is defined
+      - platform_keycloak_spire_child_kubeconfig_kv_path is string
+      - (platform_keycloak_spire_child_kubeconfig_kv_path | trim | length) > 0
+      - platform_keycloak_spire_workload_spiffe_id is defined
+      - platform_keycloak_spire_workload_spiffe_id is string
+      - (platform_keycloak_spire_workload_spiffe_id | trim | length) > 0
+      - platform_keycloak_vault_downstream_url is defined
+      - platform_keycloak_vault_downstream_url is string
+      - (platform_keycloak_vault_downstream_url | trim | length) > 0
+      - platform_keycloak_vault_downstream_auth_mount is defined
+      - platform_keycloak_vault_downstream_auth_mount is string
+      - (platform_keycloak_vault_downstream_auth_mount | trim | length) > 0
+      - platform_keycloak_vault_downstream_ca_cert_b64 is defined
+      - platform_keycloak_vault_downstream_ca_cert_b64 is string
+      - (platform_keycloak_vault_downstream_ca_cert_b64 | trim | length) > 0
+      - platform_keycloak_vault_downstream_pki_mount is defined
+      - platform_keycloak_vault_downstream_pki_mount is string
+      - (platform_keycloak_vault_downstream_pki_mount | trim | length) > 0
+      - platform_keycloak_vault_downstream_role_name is defined
+      - platform_keycloak_vault_downstream_role_name is string
+      - (platform_keycloak_vault_downstream_role_name | trim | length) > 0
+      - platform_keycloak_vault_downstream_issuer_cert_b64 is defined
+      - platform_keycloak_vault_downstream_issuer_cert_b64 is string
+      - (platform_keycloak_vault_downstream_issuer_cert_b64 | trim | length) > 0
+      - platform_keycloak_vault_agent_role_name is defined
+      - platform_keycloak_vault_agent_role_name is string
+      - (platform_keycloak_vault_agent_role_name | trim | length) > 0
+      - platform_keycloak_vault_agent_common_name is defined
+      - platform_keycloak_vault_agent_common_name is string
+      - (platform_keycloak_vault_agent_common_name | trim | length) > 0
+      - platform_keycloak_vault_agent_jwt_audience is defined
+      - platform_keycloak_vault_agent_jwt_audience is string
+      - (platform_keycloak_vault_agent_jwt_audience | trim | length) > 0
+    fail_msg: >-
+      platform_keycloak requires non-empty values for platform_keycloak_credential_kv_path,
+      platform_keycloak_fqdn, platform_keycloak_service_domain, platform_keycloak_vip,
+      platform_keycloak_advertise_ip, platform_keycloak_spire_*, platform_keycloak_vault_downstream_*,
+      and platform_keycloak_vault_agent_*.
+
 # Read Keycloak credentials from Downstream Vault to exclude secrets from Terraform state.
 - name: "Section 0. Read the Keycloak credentials from the Downstream Vault"
   ansible.builtin.include_role:
@@ -6,7 +71,7 @@
   vars:
     utils_vault_kv2_read_target: downstream
     utils_vault_kv2_read_secrets:
-      - path: "{{ keycloak_credential_kv_path }}"
+      - path: "{{ platform_keycloak_credential_kv_path }}"
         as: keycloak
         fields: [keycloak_admin_user, keycloak_admin_password, keycloak_db_user, keycloak_db_password]
 
@@ -22,8 +87,8 @@
   ansible.builtin.include_role:
     name: csning1998.platform_foundation.utils_asymmetric_routing
   vars:
-    utils_asymmetric_routing_static_routes: "{{ keycloak_static_routes }}"
-  when: keycloak_static_routes is defined
+    utils_asymmetric_routing_static_routes: "{{ platform_keycloak_static_routes }}"
+  when: platform_keycloak_static_routes | length > 0
 
 - name: "Section A. Setup Keycloak Environment"
   ansible.builtin.include_tasks: A-setup.yaml
@@ -36,9 +101,10 @@
     name: csning1998.platform_foundation.utils_spire_agent
   vars:
     utils_spire_agent_server_kind: child
-    utils_spire_agent_server_address: "{{ spire_child_agent_address }}"
-    utils_spire_agent_server_port: "{{ spire_child_agent_port }}"
-    utils_spire_agent_child_kubeconfig_kv_path: "{{ spire_child_kubeconfig_kv_path }}"
+    utils_spire_agent_spire_parent_ip: "{{ platform_keycloak_spire_child_agent_ip }}"
+    utils_spire_agent_spire_parent_server_port: "{{ platform_keycloak_spire_child_agent_port }}"
+    utils_spire_agent_spire_cluster_name: "{{ platform_keycloak_spire_cluster_name }}"
+    utils_spire_agent_child_kubeconfig_kv_path: "{{ platform_keycloak_spire_child_kubeconfig_kv_path }}"
 
 # Ensures local availability of the spiffe-helper container image required for workload SVID retrieval.
 - name: "Role 84: Ensure the spiffe-helper Image"
@@ -49,16 +115,17 @@
   ansible.builtin.include_role:
     name: csning1998.platform_foundation.utils_spire_workload_entry
   vars:
-    utils_spire_workload_entry_spiffe_id: "{{ spire_workload_spiffe_id }}"
-    utils_spire_workload_entry_selector: "docker:label:spiffe-workload:{{ spire_cluster_name }}"
+    utils_spire_workload_entry_spiffe_id: "{{ platform_keycloak_spire_workload_spiffe_id }}"
+    utils_spire_workload_entry_selector: "docker:label:spiffe-workload:{{ platform_keycloak_spire_cluster_name }}"
     utils_spire_workload_entry_server_kind: child
-    utils_spire_workload_entry_child_kubeconfig_kv_path: "{{ spire_child_kubeconfig_kv_path }}"
+    utils_spire_workload_entry_spire_cluster_name: "{{ platform_keycloak_spire_cluster_name }}"
+    utils_spire_workload_entry_child_kubeconfig_kv_path: "{{ platform_keycloak_spire_child_kubeconfig_kv_path }}"
 
 - name: "Role 82: Prepare Environment for Vault Agent (OIDC/Certificates)"
   ansible.builtin.include_role:
     name: csning1998.platform_foundation.utils_vault_agent
   vars:
-    utils_vault_agent_ip_sans: "{{ advertise_ip }}"
+    utils_vault_agent_ip_sans: "{{ platform_keycloak_advertise_ip }}"
     utils_vault_agent_owner: "1000"
     utils_vault_agent_group: "1000"
     utils_vault_agent_cert_dirs:
@@ -66,16 +133,16 @@
     utils_vault_agent_cert_base_dir: "/opt/keycloak/certs"
     utils_vault_agent_cert_mode: "0750"
     utils_vault_agent_post_command: "systemctl restart keycloak || true"
-    utils_vault_agent_vault_downstream_url: "{{ vault_endpoint }}"
-    utils_vault_agent_spire_cluster_name: "{{ spire_cluster_name }}"
-    utils_vault_agent_vault_downstream_issuer_cert_b64: "{{ vault_intermediate_ca_b64 }}"
-    utils_vault_agent_auth_mount: "{{ vault_auth_path }}"
-    utils_vault_agent_jwt_audience: "{{ vault_agent_jwt_audience }}"
-    utils_vault_agent_auth_role_name: "{{ vault_agent_auth_role_name }}"
-    utils_vault_agent_pki_role_name: "{{ vault_role_name }}"
-    utils_vault_agent_pki_mount: "{{ vault_pki_mount_path }}"
-    utils_vault_agent_vault_listener_ca_cert_b64: "{{ vault_ca_cert_b64 }}"
-    utils_vault_agent_common_name: "{{ vault_agent_common_name }}"
+    utils_vault_agent_vault_downstream_url: "{{ platform_keycloak_vault_downstream_url }}"
+    utils_vault_agent_spire_cluster_name: "{{ platform_keycloak_spire_cluster_name }}"
+    utils_vault_agent_vault_downstream_issuer_cert_b64: "{{ platform_keycloak_vault_downstream_issuer_cert_b64 }}"
+    utils_vault_agent_auth_mount: "{{ platform_keycloak_vault_downstream_auth_mount }}"
+    utils_vault_agent_jwt_audience: "{{ platform_keycloak_vault_agent_jwt_audience }}"
+    utils_vault_agent_auth_role_name: "{{ platform_keycloak_vault_agent_role_name }}"
+    utils_vault_agent_pki_role_name: "{{ platform_keycloak_vault_downstream_role_name }}"
+    utils_vault_agent_pki_mount: "{{ platform_keycloak_vault_downstream_pki_mount }}"
+    utils_vault_agent_vault_listener_ca_cert_b64: "{{ platform_keycloak_vault_downstream_ca_cert_b64 }}"
+    utils_vault_agent_common_name: "{{ platform_keycloak_vault_agent_common_name }}"
 
 - name: "Section C. Deploy Keycloak Stack"
   ansible.builtin.include_tasks: C-deploy.yaml

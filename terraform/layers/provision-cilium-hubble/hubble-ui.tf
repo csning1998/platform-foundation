@@ -30,7 +30,7 @@ module "manifest_cilium_hubble" {
   gateway_config = {
     class_name        = kubernetes_manifest.gateway_class.manifest.metadata.name
     secret_store_name = kubernetes_manifest.downstream_vault_store.manifest.metadata.name
-    lb_policy_name    = "${local.foundation_project_code}-hubble-ui"
+    lb_policy_name    = "${local.foundation_owner_code}-hubble-ui"
     issuer_ref        = module.manifest_cluster_issuer.cluster_issuer
   }
 }

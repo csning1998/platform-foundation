@@ -1,0 +1,258 @@
+---
+argument_specs:
+  main:
+    short_description: Bootstrap and join a HA kubeadm Kubernetes cluster.
+    description: >-
+      Configures asymmetric routing, OS-family CA trust and containerd registry mirrors,
+      Vault Agent TLS renewal, kubeadm control-plane initialization with explicit pod and
+      service CIDRs, secondary master and worker joins, and JWT-SVID kubeconfig archival.
+    options:
+      platform_kubeadm_cluster_name:
+        type: str
+        required: true
+        description: Cluster identifier used for local fetched kubeconfig path and Downstream Vault KV key.
+      platform_kubeadm_pod_cidr:
+        type: str
+        required: true
+        description: Explicit pod network CIDR written to ClusterConfiguration networking.podSubnet (no default).
+      platform_kubeadm_service_cidr:
+        type: str
+        required: true
+        description: Explicit service network CIDR written to ClusterConfiguration networking.serviceSubnet (no default).
+      platform_kubeadm_vip:
+        type: str
+        required: true
+        description: Control-plane virtual IP used for controlPlaneEndpoint, certSANs, and Vault Agent SANs.
+      platform_kubeadm_registry_vip:
+        type: str
+        required: true
+        description: Registry mirror VIP used for kubeadm imageRepository and containerd hosts.toml.
+      platform_kubeadm_vault_downstream_url:
+        type: str
+        required: true
+        description: Downstream Vault API base URL passed to utils_vault_agent.
+      platform_kubeadm_spire_cluster_name:
+        type: str
+        required: true
+        description: SPIRE cluster identifier passed to utils_vault_agent.
+      platform_kubeadm_vault_downstream_issuer_cert_b64:
+        type: str
+        required: true
+        description: Base64-encoded Downstream Vault intermediate issuer CA passed to utils_vault_agent.
+      platform_kubeadm_vault_downstream_ca_cert_b64:
+        type: str
+        required: true
+        description: Base64-encoded Downstream Vault listener CA certificate trusted by OS and containerd.
+      platform_kubeadm_vault_downstream_auth_mount:
+        type: str
+        required: true
+        description: Downstream Vault auth mount path passed to utils_vault_agent.
+      platform_kubeadm_vault_agent_role_name:
+        type: str
+        required: true
+        description: Downstream Vault auth role name passed to utils_vault_agent.
+      platform_kubeadm_vault_downstream_pki_mount:
+        type: str
+        required: true
+        description: Downstream Vault PKI mount path passed to utils_vault_agent.
+      platform_kubeadm_vault_downstream_role_name:
+        type: str
+        required: true
+        description: Downstream Vault PKI role name passed to utils_vault_agent.
+      platform_kubeadm_vault_agent_common_name:
+        type: str
+        required: true
+        description: TLS certificate Common Name passed to utils_vault_agent.
+      platform_kubeadm_vault_downstream_kv_path:
+        type: str
+        required: true
+        description: Downstream Vault KV namespace prefix under which kubeconfig is stored.
+      platform_kubeadm_vault_operator_url:
+        type: str
+        required: false
+        default: ""
+        description: Downstream Vault URL used by the operator login when uploading kubeconfig.
+      platform_kubeadm_vault_operator_ca_cert_path:
+        type: str
+        required: false
+        default: ""
+        description: CA bundle path used by the operator login when uploading kubeconfig.
+      platform_kubeadm_vault_operator_client_cert_path:
+        type: str
+        required: false
+        default: ""
+        description: Optional client certificate path passed to utils_vault_api.
+      platform_kubeadm_vault_operator_client_key_path:
+        type: str
+        required: false
+        default: ""
+        description: Optional client key path passed to utils_vault_api.
+      platform_kubeadm_vault_operator_auth_mount:
+        type: str
+        required: false
+        default: ""
+        description: Optional JWT auth mount passed to utils_vault_operator_login.
+      platform_kubeadm_vault_operator_role_name:
+        type: str
+        required: false
+        default: ""
+        description: Optional JWT auth role passed to utils_vault_operator_login.
+      platform_kubeadm_vault_operator_wrapper:
+        type: str
+        required: false
+        default: ""
+        description: Optional SPIRE helper wrapper path passed to utils_vault_operator_login.
+      platform_kubeadm_vault_operator_use_ambient_token:
+        type: bool
+        required: false
+        default: false
+        description: Whether to reuse an ambient Vault token during operator login.
+      platform_kubeadm_registry_host:
+        type: str
+        required: false
+        default: ""
+        description: Hostname of the central registry mirror configured in containerd.
+      platform_kubeadm_node_extra_hosts:
+        type: list
+        elements: dict
+        required: false
+        default: []
+        description: Extra registry host entries appended to containerd mirror configs.
+      platform_kubeadm_docker_registry_proxy:
+        type: str
+        required: false
+        default: ""
+        description: Harbor proxy project path mirroring docker.io.
+      platform_kubeadm_kubernetes_registry_proxy:
+        type: str
+        required: false
+        default: ""
+        description: Harbor proxy project path mirroring registry.k8s.io.
+      platform_kubeadm_quay_registry_proxy:
+        type: str
+        required: false
+        default: ""
+        description: Harbor proxy project path mirroring quay.io.
+      platform_kubeadm_image_repository:
+        type: str
+        required: false
+        default: ""
+        description: Optional image repository override rendered in secondary master join configuration.
+      platform_kubeadm_dns_image_repository:
+        type: str
+        required: false
+        default: ""
+        description: Optional CoreDNS image repository override rendered in secondary master join configuration.
+      platform_kubeadm_nat_ip_prefix:
+        type: str
+        required: false
+        default: "10.0.2"
+        description: IP prefix excluded when discovering the host-only advertise interface.
+      platform_kubeadm_advertise_ip:
+        type: str
+        required: false
+        description: Optional node advertise IP; discovered dynamically from host facts when omitted.
+      platform_kubeadm_master_ips:
+        type: list
+        elements: str
+        required: false
+        default: []
+        description: Control-plane IP addresses added to API server and etcd certificate SANs.
+      platform_kubeadm_static_routes:
+        type: list
+        elements: dict
+        required: false
+        default: []
+        description: Asymmetric static route entries passed to utils_asymmetric_routing.
+      platform_kubeadm_routing_mss:
+        type: int
+        required: false
+        description: Optional TCP MSS clamping value passed to utils_asymmetric_routing.
+      platform_kubeadm_http_nodeport:
+        type: int
+        required: false
+        description: Optional HTTP NodePort exposed by callers via HAProxy frontends.
+      platform_kubeadm_https_nodeport:
+        type: int
+        required: false
+        description: Optional HTTPS NodePort exposed by callers via HAProxy frontends.
+      platform_kubeadm_haproxy_maxconn:
+        type: int
+        required: false
+        default: 4096
+        description: HAProxy global maxconn setting.
+      platform_kubeadm_haproxy_timeout_connect:
+        type: int
+        required: false
+        default: 5000
+        description: HAProxy connect timeout in milliseconds.
+      platform_kubeadm_haproxy_timeout_client:
+        type: int
+        required: false
+        default: 50000
+        description: HAProxy client timeout in milliseconds.
+      platform_kubeadm_haproxy_timeout_server:
+        type: int
+        required: false
+        default: 50000
+        description: HAProxy server timeout in milliseconds.
+      platform_kubeadm_haproxy_frontends:
+        type: list
+        elements: dict
+        required: false
+        default: []
+        description: Parameterized TCP frontend definitions rendered in haproxy.cfg.j2.
+      platform_kubeadm_keepalived_router_id:
+        type: str
+        required: false
+        default: "k8s_master"
+        description: Keepalived router_id setting.
+      platform_kubeadm_keepalived_vrrp_id:
+        type: int
+        required: false
+        default: 51
+        description: Keepalived virtual_router_id setting.
+      platform_kubeadm_keepalived_advert_int:
+        type: int
+        required: false
+        default: 1
+        description: Keepalived advertisement interval in seconds.
+      platform_kubeadm_version:
+        type: str
+        required: false
+        default: "v1.32.0"
+        description: Kubernetes version passed to ClusterConfiguration.
+      platform_kubeadm_cri_socket:
+        type: str
+        required: false
+        default: "unix:///var/run/containerd/containerd.sock"
+        description: Container runtime socket path for kubelet.
+      platform_kubeadm_cgroup_driver:
+        type: str
+        required: false
+        default: "systemd"
+        description: Cgroup driver passed to InitConfiguration kubeletExtraArgs.
+      platform_kubeadm_k8s_cgroup_driver:
+        type: str
+        required: false
+        default: "systemd"
+        description: Cgroup driver passed to JoinConfiguration kubeletExtraArgs.
+      platform_kubeadm_extra_sans:
+        type: list
+        elements: str
+        required: false
+        description: Additional API server certificate SAN entries.
+      platform_kubeadm_fetched_kubeconfig_path:
+        type: str
+        required: false
+        description: Local destination path for fetched admin.conf.
+      platform_kubeadm_k8s_join_skip_ca_verification:
+        type: bool
+        required: false
+        default: false
+        description: Whether kubeadm join skips discovery CA hash verification.
+      platform_kubeadm_k8s_join_ignore_preflight_errors:
+        type: list
+        elements: str
+        required: false
+        description: Preflight error names ignored during secondary master join.

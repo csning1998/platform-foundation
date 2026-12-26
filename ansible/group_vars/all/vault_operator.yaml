@@ -1,0 +1,7 @@
+---
+# The operator Vault defaults to the Vault Proxy which vault-proxy-env selects. A layer which targets another Vault
+# passes the URL and the CA path, and the Proxy client certificate remains empty there.
+vault_operator_url: "{{ lookup('ansible.builtin.env', 'VAULT_ADDR') }}"
+vault_operator_ca_cert_path: "{{ lookup('ansible.builtin.env', 'VAULT_CACERT') }}"
+vault_operator_client_cert_path: "{{ lookup('ansible.builtin.env', 'VAULT_CLIENT_CERT') }}"
+vault_operator_client_key_path: "{{ lookup('ansible.builtin.env', 'VAULT_CLIENT_KEY') }}"

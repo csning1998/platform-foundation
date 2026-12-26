@@ -1,4 +1,51 @@
 ---
+- name: "Assert required platform_vault inputs are valid"
+  tags: [always]
+  ansible.builtin.assert:
+    that:
+      - platform_vault_vip is defined
+      - platform_vault_vip is string
+      - (platform_vault_vip | trim | length) > 0
+      - platform_vault_node_id is defined
+      - platform_vault_node_id is string
+      - (platform_vault_node_id | trim | length) > 0
+      - platform_vault_advertise_ip is defined
+      - platform_vault_advertise_ip is string
+      - (platform_vault_advertise_ip | trim | length) > 0
+      - platform_vault_issuer_chain_b64 is defined
+      - platform_vault_issuer_chain_b64 is string
+      - (platform_vault_issuer_chain_b64 | trim | length) > 0
+      - platform_vault_pki_mount is defined
+      - platform_vault_pki_mount is string
+      - (platform_vault_pki_mount | trim | length) > 0
+      - platform_vault_pki_role_name is defined
+      - platform_vault_pki_role_name is string
+      - (platform_vault_pki_role_name | trim | length) > 0
+      - platform_vault_common_name is defined
+      - platform_vault_common_name is string
+      - (platform_vault_common_name | trim | length) > 0
+      - platform_vault_init_kv_path is defined
+      - platform_vault_init_kv_path is string
+      - (platform_vault_init_kv_path | trim | length) > 0
+      - platform_vault_tls_server_name is defined
+      - platform_vault_tls_server_name is string
+      - (platform_vault_tls_server_name | trim | length) > 0
+      - platform_vault_vault_operator_url is defined
+      - platform_vault_vault_operator_url is string
+      - (platform_vault_vault_operator_url | trim | length) > 0
+      - platform_vault_vault_operator_ca_cert_path is defined
+      - platform_vault_vault_operator_ca_cert_path is string
+      - (platform_vault_vault_operator_ca_cert_path | trim | length) > 0
+      - platform_vault_owner_code is defined
+      - platform_vault_owner_code is string
+      - (platform_vault_owner_code | trim | length) > 0
+    fail_msg: >-
+      platform_vault requires non-empty values for platform_vault_vip, platform_vault_node_id,
+      platform_vault_advertise_ip, platform_vault_issuer_chain_b64, platform_vault_pki_mount,
+      platform_vault_pki_role_name, platform_vault_common_name, platform_vault_init_kv_path,
+      platform_vault_tls_server_name, platform_vault_vault_operator_url,
+      platform_vault_vault_operator_ca_cert_path, and platform_vault_owner_code.
+
 - name: "Section A. Setup Vault Environment"
   ansible.builtin.include_tasks: A-setup.yaml
 

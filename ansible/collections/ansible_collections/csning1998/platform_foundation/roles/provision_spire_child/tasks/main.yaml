@@ -4,21 +4,50 @@
 - name: "Assert caller supplied required coordinates"
   ansible.builtin.assert:
     that:
-      - operator_vault_url | default('') | length > 0
-      - operator_vault_ca_cert_path | default('') | length > 0
-      - provision_spire_child_cluster_name | default('') | length > 0
-      - provision_spire_child_kubeconfig_vault_path | default('') | length > 0
-      - provision_spire_child_upstream_agent_alias | default('') | length > 0
-      - provision_spire_child_server_spiffe_id | default('') | length > 0
-      - provision_spire_child_upstream_agent_namespace | default('') | length > 0
-      - provision_spire_child_upstream_agent_sa | default('') | length > 0
-      - provision_spire_child_server_namespace | default('') | length > 0
-      - provision_spire_child_server_sa | default('') | length > 0
-      - provision_spire_child_operator_wrapper | default('') | length > 0
-      - provision_spire_child_operator_role | default('') | length > 0
-      - provision_spire_child_operator_auth_mount | default('') | length > 0
+      - provision_spire_child_vault_operator_url is defined
+      - provision_spire_child_vault_operator_url is string
+      - (provision_spire_child_vault_operator_url | trim | length) > 0
+      - provision_spire_child_vault_operator_ca_cert_path is defined
+      - provision_spire_child_vault_operator_ca_cert_path is string
+      - (provision_spire_child_vault_operator_ca_cert_path | trim | length) > 0
+      - provision_spire_child_cluster_name is defined
+      - provision_spire_child_cluster_name is string
+      - (provision_spire_child_cluster_name | trim | length) > 0
+      - provision_spire_child_kubeconfig_vault_path is defined
+      - provision_spire_child_kubeconfig_vault_path is string
+      - (provision_spire_child_kubeconfig_vault_path | trim | length) > 0
+      - provision_spire_child_upstream_agent_alias is defined
+      - provision_spire_child_upstream_agent_alias is string
+      - (provision_spire_child_upstream_agent_alias | trim | length) > 0
+      - provision_spire_child_server_spiffe_id is defined
+      - provision_spire_child_server_spiffe_id is string
+      - (provision_spire_child_server_spiffe_id | trim | length) > 0
+      - provision_spire_child_upstream_agent_namespace is defined
+      - provision_spire_child_upstream_agent_namespace is string
+      - (provision_spire_child_upstream_agent_namespace | trim | length) > 0
+      - provision_spire_child_upstream_agent_sa is defined
+      - provision_spire_child_upstream_agent_sa is string
+      - (provision_spire_child_upstream_agent_sa | trim | length) > 0
+      - provision_spire_child_server_namespace is defined
+      - provision_spire_child_server_namespace is string
+      - (provision_spire_child_server_namespace | trim | length) > 0
+      - provision_spire_child_server_sa is defined
+      - provision_spire_child_server_sa is string
+      - (provision_spire_child_server_sa | trim | length) > 0
+      - provision_spire_child_operator_wrapper is defined
+      - provision_spire_child_operator_wrapper is string
+      - (provision_spire_child_operator_wrapper | trim | length) > 0
+      - provision_spire_child_operator_role is defined
+      - provision_spire_child_operator_role is string
+      - (provision_spire_child_operator_role | trim | length) > 0
+      - provision_spire_child_operator_auth_mount is defined
+      - provision_spire_child_operator_auth_mount is string
+      - (provision_spire_child_operator_auth_mount | trim | length) > 0
     fail_msg: >-
-      provision-spire-child MUST supply the Downstream Vault coordinates, the Child cluster name,
+      provision_spire_child requires non-empty values for
+      provision_spire_child_vault_operator_url,
+      provision_spire_child_vault_operator_ca_cert_path,
+      the Child cluster name, kubeconfig KV path, operator coordinates,
       and every SPIFFE ID and selector.
 
 - name: "Deliver k8s_psat kubeconfig"
@@ -28,8 +57,8 @@
         name: csning1998.platform_foundation.utils_vault_kv2_read
       vars:
         utils_vault_kv2_read_access:
-          endpoint: "{{ operator_vault_url }}"
-          ca_cert_path: "{{ operator_vault_ca_cert_path }}"
+          endpoint: "{{ provision_spire_child_vault_operator_url }}"
+          ca_cert_path: "{{ provision_spire_child_vault_operator_ca_cert_path }}"
           auth_mount: "{{ provision_spire_child_operator_auth_mount }}"
           role: "{{ provision_spire_child_operator_role }}"
           wrapper: "{{ provision_spire_child_operator_wrapper }}"

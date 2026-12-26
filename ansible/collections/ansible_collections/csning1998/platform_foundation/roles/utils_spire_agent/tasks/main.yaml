@@ -1,4 +1,19 @@
 ---
+- name: "Block 0: Assert Required Inputs"
+  ansible.builtin.assert:
+    that:
+      - utils_spire_agent_vault_operator_url | default('') | length > 0
+      - utils_spire_agent_vault_operator_ca_cert_path | default('') | length > 0
+      - utils_spire_agent_spire_trust_domain | default('') | length > 0
+      - utils_spire_agent_spire_cluster_name | default('') | length > 0
+      - utils_spire_agent_spire_parent_ip | default('') | length > 0
+      - (utils_spire_agent_spire_parent_server_port | default(0) | int) > 0
+    fail_msg: >-
+      utils_spire_agent requires utils_spire_agent_vault_operator_url,
+      utils_spire_agent_vault_operator_ca_cert_path, utils_spire_agent_spire_trust_domain,
+      utils_spire_agent_spire_cluster_name, utils_spire_agent_spire_parent_ip,
+      and utils_spire_agent_spire_parent_server_port.
+
 - name: "Block A: Install SPIRE Agent Binary"
   become: true
   block:
@@ -199,14 +214,14 @@
             # The anchor contains the coordinates shared by every call, and each call adds its own arguments.
             <<: &server_command_vars
               utils_spire_server_command_kind: "{{ utils_spire_agent_server_kind }}"
-              utils_spire_server_command_parent_ssh_host: "{{ spire_parent_ssh_host | default('') }}"
+              utils_spire_server_command_parent_ssh_host: "{{ utils_spire_agent_spire_parent_ssh_host }}"
               utils_spire_server_command_parent_socket_path: "{{ _utils_spire_agent_parent_socket_path }}"
               utils_spire_server_command_child_kubeconfig_kv_path: "{{ utils_spire_agent_child_kubeconfig_kv_path }}"
-              utils_spire_server_command_terraform_operator_jwt_command: "{{ operator_vault_wrapper | default('') }}"
-              utils_spire_server_command_terraform_operator_vault_role: "{{ operator_vault_role | default('') }}"
-              utils_spire_server_command_terraform_operator_vault_auth_mount: "{{ operator_vault_auth_mount | default('') }}"
-              utils_spire_server_command_operator_vault_endpoint: "{{ operator_vault_url | default('') }}"
-              utils_spire_server_command_operator_vault_ca_cert_path: "{{ operator_vault_ca_cert_path | default('') }}"
+              utils_spire_server_command_vault_operator_wrapper: "{{ utils_spire_agent_vault_operator_wrapper }}"
+              utils_spire_server_command_vault_operator_role_name: "{{ utils_spire_agent_vault_operator_role_name }}"
+              utils_spire_server_command_vault_operator_auth_mount: "{{ utils_spire_agent_vault_operator_auth_mount }}"
+              utils_spire_server_command_vault_operator_url: "{{ utils_spire_agent_vault_operator_url }}"
+              utils_spire_server_command_vault_operator_ca_cert_path: "{{ utils_spire_agent_vault_operator_ca_cert_path }}"
             utils_spire_server_command_arguments: "bundle show"
             utils_spire_server_command_tolerate_failure: true
 
@@ -266,22 +281,22 @@
     - name: "Step E0. Assert that the caller supplies the operator Vault coordinates"
       ansible.builtin.assert:
         that:
-          - operator_vault_url | default('') | length > 0
-          - operator_vault_ca_cert_path | default('') | length > 0
+          - utils_spire_agent_vault_operator_url | default('') | length > 0
+          - utils_spire_agent_vault_operator_ca_cert_path | default('') | length > 0
         fail_msg: >-
-          operator_vault_url and operator_vault_ca_cert_path MUST name the operator Vault and the CA file of its listener.
-          vault-proxy-env exports both values, and a layer which targets another Vault passes both values.
+          utils_spire_agent_vault_operator_url and utils_spire_agent_vault_operator_ca_cert_path MUST name the operator Vault
+          and the CA file of its listener.
 
     - name: "Step E0a. Log in to the operator Vault"
       ansible.builtin.include_role:
         name: csning1998.platform_foundation.utils_vault_operator_login
       vars:
-        utils_vault_operator_login_wrapper: "{{ operator_vault_wrapper | default('') }}"
-        utils_vault_operator_login_role: "{{ operator_vault_role | default('') }}"
-        utils_vault_operator_login_auth_mount: "{{ operator_vault_auth_mount | default('') }}"
-        utils_vault_operator_login_endpoint: "{{ operator_vault_url }}"
-        utils_vault_operator_login_ca_cert_path: "{{ operator_vault_ca_cert_path }}"
-        utils_vault_operator_login_use_ambient: "{{ operator_vault_use_ambient_token | default(false) | bool }}"
+        utils_vault_operator_login_wrapper: "{{ utils_spire_agent_vault_operator_wrapper }}"
+        utils_vault_operator_login_role: "{{ utils_spire_agent_vault_operator_role_name }}"
+        utils_vault_operator_login_auth_mount: "{{ utils_spire_agent_vault_operator_auth_mount }}"
+        utils_vault_operator_login_url: "{{ utils_spire_agent_vault_operator_url }}"
+        utils_vault_operator_login_ca_cert_path: "{{ utils_spire_agent_vault_operator_ca_cert_path }}"
+        utils_vault_operator_login_use_ambient: "{{ utils_spire_agent_vault_operator_use_ambient_token | bool }}"
 
     - name: "Step E1. Generate join_token on the SPIRE server"
       ansible.builtin.include_role:
@@ -300,10 +315,10 @@
       ansible.builtin.include_role:
         name: csning1998.platform_foundation.utils_vault_api
       vars:
-        utils_vault_api_endpoint: "{{ operator_vault_url }}"
-        utils_vault_api_ca_cert_path: "{{ operator_vault_ca_cert_path }}"
-        utils_vault_api_client_cert: "{{ operator_vault_client_cert | default('', true) }}"
-        utils_vault_api_client_key: "{{ operator_vault_client_key | default('', true) }}"
+        utils_vault_api_endpoint: "{{ utils_spire_agent_vault_operator_url }}"
+        utils_vault_api_ca_cert_path: "{{ utils_spire_agent_vault_operator_ca_cert_path }}"
+        utils_vault_api_client_cert: "{{ utils_spire_agent_vault_operator_client_cert_path }}"
+        utils_vault_api_client_key: "{{ utils_spire_agent_vault_operator_client_key_path }}"
         utils_vault_api_token: "{{ utils_vault_operator_login_token }}"
         utils_vault_api_method: "POST"
         utils_vault_api_path: "secret/data/{{ utils_spire_agent_join_token_vault_path }}"
@@ -316,10 +331,10 @@
       ansible.builtin.include_role:
         name: csning1998.platform_foundation.utils_vault_api
       vars:
-        utils_vault_api_endpoint: "{{ operator_vault_url }}"
-        utils_vault_api_ca_cert_path: "{{ operator_vault_ca_cert_path }}"
-        utils_vault_api_client_cert: "{{ operator_vault_client_cert | default('', true) }}"
-        utils_vault_api_client_key: "{{ operator_vault_client_key | default('', true) }}"
+        utils_vault_api_endpoint: "{{ utils_spire_agent_vault_operator_url }}"
+        utils_vault_api_ca_cert_path: "{{ utils_spire_agent_vault_operator_ca_cert_path }}"
+        utils_vault_api_client_cert: "{{ utils_spire_agent_vault_operator_client_cert_path }}"
+        utils_vault_api_client_key: "{{ utils_spire_agent_vault_operator_client_key_path }}"
         utils_vault_api_token: "{{ utils_vault_operator_login_token }}"
         utils_vault_api_method: "POST"
         utils_vault_api_path: "secret/metadata/{{ utils_spire_agent_join_token_vault_path }}"

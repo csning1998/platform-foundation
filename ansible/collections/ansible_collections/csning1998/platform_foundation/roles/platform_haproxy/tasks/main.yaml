@@ -1,18 +1,64 @@
 ---
-- name: "Task 0a. Assert lb_service_segments was supplied by the caller"
+- name: "Task 0a. Assert required platform_haproxy inputs are valid"
   ansible.builtin.assert:
     that:
-      - lb_service_segments is defined
-      - haproxy_credential_kv_path is defined
-    fail_msg: "lb_service_segments and haproxy_credential_kv_path must be supplied by the caller (Terraform extra_vars)."
+      - platform_haproxy_service_segments is defined
+      - >-
+        (platform_haproxy_service_segments is string
+         and (platform_haproxy_service_segments | trim | length) > 0)
+        or (platform_haproxy_service_segments is sequence
+            and platform_haproxy_service_segments is not mapping
+            and platform_haproxy_service_segments | length > 0)
+      - platform_haproxy_credential_kv_path is defined
+      - platform_haproxy_credential_kv_path is string
+      - (platform_haproxy_credential_kv_path | trim | length) > 0
+      - platform_haproxy_listen_ip is defined
+      - platform_haproxy_listen_ip is string
+      - (platform_haproxy_listen_ip | trim | length) > 0
+      - platform_haproxy_stats_port is defined
+      - (platform_haproxy_stats_port | int) > 0
+      - platform_haproxy_cluster_name is defined
+      - platform_haproxy_cluster_name is string
+      - (platform_haproxy_cluster_name | trim | length) > 0
+      - platform_haproxy_owner_code is defined
+      - platform_haproxy_owner_code is string
+      - (platform_haproxy_owner_code | trim | length) > 0
+      - platform_haproxy_vault_operator_url is defined
+      - platform_haproxy_vault_operator_url is string
+      - (platform_haproxy_vault_operator_url | trim | length) > 0
+      - platform_haproxy_vault_operator_ca_cert_path is defined
+      - platform_haproxy_vault_operator_ca_cert_path is string
+      - (platform_haproxy_vault_operator_ca_cert_path | trim | length) > 0
+      - platform_haproxy_ca_bundle_b64 is defined
+      - platform_haproxy_ca_bundle_b64 is string
+      - (platform_haproxy_ca_bundle_b64 | trim | length) > 0
+      - platform_haproxy_pki_mount is defined
+      - platform_haproxy_pki_mount is string
+      - (platform_haproxy_pki_mount | trim | length) > 0
+      - platform_haproxy_pki_role is defined
+      - platform_haproxy_pki_role is string
+      - (platform_haproxy_pki_role | trim | length) > 0
+      - platform_haproxy_common_name is defined
+      - platform_haproxy_common_name is string
+      - (platform_haproxy_common_name | trim | length) > 0
+    fail_msg: >-
+      platform_haproxy requires non-empty values for platform_haproxy_service_segments,
+      platform_haproxy_credential_kv_path, platform_haproxy_listen_ip, platform_haproxy_stats_port,
+      platform_haproxy_cluster_name, platform_haproxy_owner_code,
+      platform_haproxy_vault_operator_url, platform_haproxy_vault_operator_ca_cert_path,
+      platform_haproxy_ca_bundle_b64, platform_haproxy_pki_mount, platform_haproxy_pki_role,
+      and platform_haproxy_common_name.
 
-# extra-vars precedence outranks set_fact: a decoded value cannot reuse the lb_service_segments
+# extra-vars precedence outranks set_fact: a decoded value cannot reuse the input variable
 # name itself. Terraform sends that variable JSON-encoded (ansible-runner extra_vars requires
-# string values). platform_haproxy_lb_service_segments contains the decoded native list.
-- name: "Task 0b. Decode lb_service_segments into a native list"
+# string values). _platform_haproxy_service_segments contains the decoded native list.
+- name: "Task 0b. Decode platform_haproxy_service_segments into a native list"
   ansible.builtin.set_fact:
-    platform_haproxy_lb_service_segments: >-
-      {{ (lb_service_segments is string) | ternary(lb_service_segments | from_json, lb_service_segments) }}
+    _platform_haproxy_service_segments: >-
+      {{
+        (platform_haproxy_service_segments is string)
+        | ternary(platform_haproxy_service_segments | from_json, platform_haproxy_service_segments)
+      }}
 
 # The play is the only owner of the HAProxy credentials, which outlive the VMs in the Bastion KV
 # and never enter a Terraform state.

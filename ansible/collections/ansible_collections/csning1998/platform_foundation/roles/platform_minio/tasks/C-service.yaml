@@ -1,5 +1,75 @@
 ---
-- name: "C1. Enable and start MinIO service"
+- name: "C1a. Check if UFW is installed"
+  ansible.builtin.stat:
+    path: /usr/sbin/ufw
+  register: platform_minio_ufw_stat
+  when: ansible_os_family == 'Debian'
+
+- name: "C1b. Allow MinIO API and console ports from client CIDRs (UFW)"
+  community.general.ufw:
+    rule: allow
+    port: "{{ item.0 }}"
+    proto: tcp
+    src: "{{ item.1 }}"
+  with_nested:
+    - "{{ _platform_minio_fw_ports }}"
+    - >-
+      {{
+        platform_minio_client_cidrs.split()
+        if platform_minio_client_cidrs is string
+        else (
+          platform_minio_client_cidrs
+          | map('string')
+          | map('trim')
+          | reject('equalto', '')
+          | list
+        )
+      }}
+  vars:
+    _platform_minio_fw_ports:
+      - "{{ platform_minio_api_port }}"
+      - "{{ platform_minio_console_port }}"
+  when:
+    - ansible_os_family == 'Debian'
+    - platform_minio_ufw_stat.stat.exists | default(false)
+
+- name: "C1c. Check if firewalld is installed"
+  ansible.builtin.stat:
+    path: /usr/bin/firewall-cmd
+  register: platform_minio_firewalld_stat
+  when: ansible_os_family == 'RedHat'
+
+- name: "C1d. Allow MinIO API and console ports from client CIDRs (firewalld)"
+  ansible.posix.firewalld:
+    rich_rule: >-
+      rule family="ipv4" source address="{{ item.1 }}"
+      port port="{{ item.0 }}" protocol="tcp" accept
+    permanent: true
+    immediate: true
+    state: enabled
+  with_nested:
+    - "{{ _platform_minio_fw_ports }}"
+    - >-
+      {{
+        platform_minio_client_cidrs.split()
+        if platform_minio_client_cidrs is string
+        else (
+          platform_minio_client_cidrs
+          | map('string')
+          | map('trim')
+          | reject('equalto', '')
+          | list
+        )
+      }}
+  vars:
+    _platform_minio_fw_ports:
+      - "{{ platform_minio_api_port }}"
+      - "{{ platform_minio_console_port }}"
+  when:
+    - ansible_os_family == 'RedHat'
+    - platform_minio_firewalld_stat.stat.exists | default(false)
+
+- name: "C2. Enable and start MinIO service"
   ansible.builtin.systemd:
     name: minio
     state: started

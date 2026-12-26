@@ -1,0 +1,107 @@
+---
+argument_specs:
+  main:
+    short_description: Configure and start a TLS-enabled distributed MinIO cluster node.
+    description: >-
+      Formats and mounts XFS data drives, configures asymmetric routing, renders MinIO
+      environment settings, configures Vault Agent TLS certificate renewal, enforces
+      client-CIDR firewall restrictions across Debian and RedHat families, and verifies cluster health.
+    options:
+      platform_minio_client_cidrs:
+        type: raw
+        required: true
+        description: Client CIDR list or whitespace-delimited CIDR string permitted on MinIO API and console ports.
+      platform_minio_cluster_ips:
+        type: list
+        elements: str
+        required: true
+        description: Ordered list of MinIO cluster node IP addresses used to construct MINIO_VOLUMES.
+      platform_minio_advertise_ip:
+        type: str
+        required: true
+        description: Node IP address included in Vault Agent certificate SANs.
+      platform_minio_vip:
+        type: str
+        required: true
+        description: Cluster virtual IP address used for MINIO_SERVER_URL, verification, and SANs.
+      platform_minio_root_user:
+        type: str
+        required: true
+        no_log: true
+        description: Administrator username written to MINIO_ROOT_USER.
+      platform_minio_root_password:
+        type: str
+        required: true
+        no_log: true
+        description: Administrator password written to MINIO_ROOT_PASSWORD.
+      platform_minio_vault_downstream_url:
+        type: str
+        required: true
+        description: Downstream Vault API base URL passed to utils_vault_agent.
+      platform_minio_spire_cluster_name:
+        type: str
+        required: true
+        description: SPIRE cluster identifier passed to utils_vault_agent.
+      platform_minio_vault_downstream_issuer_cert_b64:
+        type: str
+        required: true
+        description: Base64-encoded Downstream Vault intermediate issuer CA passed to utils_vault_agent.
+      platform_minio_vault_downstream_ca_cert_b64:
+        type: str
+        required: true
+        description: Base64-encoded Downstream Vault listener CA certificate passed to utils_vault_agent.
+      platform_minio_vault_downstream_auth_mount:
+        type: str
+        required: true
+        description: Downstream Vault auth mount path passed to utils_vault_agent.
+      platform_minio_vault_agent_role_name:
+        type: str
+        required: true
+        description: Downstream Vault auth role name passed to utils_vault_agent.
+      platform_minio_vault_downstream_pki_mount:
+        type: str
+        required: true
+        description: Downstream Vault PKI mount path passed to utils_vault_agent.
+      platform_minio_vault_downstream_role_name:
+        type: str
+        required: true
+        description: Downstream Vault PKI role name passed to utils_vault_agent.
+      platform_minio_vault_agent_common_name:
+        type: str
+        required: true
+        description: TLS certificate Common Name passed to utils_vault_agent.
+      platform_minio_user:
+        type: str
+        required: false
+        default: "minio-user"
+        description: System user owning MinIO drives and certificates.
+      platform_minio_group:
+        type: str
+        required: false
+        default: "minio-user"
+        description: System group owning MinIO drives and certificates.
+      platform_minio_api_port:
+        type: int
+        required: false
+        default: 9000
+        description: TCP port on which the MinIO S3 API listens.
+      platform_minio_console_port:
+        type: int
+        required: false
+        default: 9001
+        description: TCP port on which the MinIO console listens.
+      platform_minio_data_drives:
+        type: list
+        elements: dict
+        required: false
+        description: List of {device, mount_point} entries formatted as XFS and mounted for MinIO.
+      platform_minio_static_routes:
+        type: list
+        elements: dict
+        required: false
+        default: []
+        description: Asymmetric static route entries passed to utils_asymmetric_routing.
+      platform_minio_routing_mss:
+        type: int
+        required: false
+        description: Optional TCP MSS clamping value passed to utils_asymmetric_routing.

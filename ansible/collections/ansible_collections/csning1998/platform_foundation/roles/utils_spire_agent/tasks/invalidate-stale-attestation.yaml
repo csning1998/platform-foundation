@@ -9,12 +9,14 @@
         name: csning1998.platform_foundation.utils_vault_kv2_read
       vars:
         utils_vault_kv2_read_access:
-          endpoint: "{{ operator_vault_url }}"
-          ca_cert_path: "{{ operator_vault_ca_cert_path }}"
-          auth_mount: "{{ operator_vault_auth_mount | default('') }}"
-          role: "{{ operator_vault_role | default('') }}"
-          wrapper: "{{ operator_vault_wrapper | default('') }}"
-        utils_vault_kv2_read_use_ambient: "{{ operator_vault_use_ambient_token | default(false) | bool }}"
+          endpoint: "{{ utils_spire_agent_vault_operator_url }}"
+          ca_cert_path: "{{ utils_spire_agent_vault_operator_ca_cert_path }}"
+          auth_mount: "{{ utils_spire_agent_vault_operator_auth_mount }}"
+          role: "{{ utils_spire_agent_vault_operator_role_name }}"
+          wrapper: "{{ utils_spire_agent_vault_operator_wrapper }}"
+        utils_vault_kv2_read_use_ambient: "{{ utils_spire_agent_vault_operator_use_ambient_token | bool }}"
+        utils_vault_kv2_read_vault_operator_client_cert_path: "{{ utils_spire_agent_vault_operator_client_cert_path }}"
+        utils_vault_kv2_read_vault_operator_client_key_path: "{{ utils_spire_agent_vault_operator_client_key_path }}"
         utils_vault_kv2_read_secrets:
           - path: "{{ utils_spire_agent_join_token_vault_path }}"
             as: recorded
