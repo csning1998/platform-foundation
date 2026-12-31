@@ -88,7 +88,8 @@
     utils_spire_workload_entry_spire_cluster_name: "{{ platform_harbor_upstream_spire_cluster_name }}"
     utils_spire_workload_entry_child_kubeconfig_kv_path: "{{ platform_harbor_upstream_spire_child_kubeconfig_kv_path }}"
     utils_spire_workload_entry_child_api_server_url: "{{ platform_harbor_upstream_spire_child_api_server_url }}"
-    utils_spire_workload_entry_child_api_server_ca_cert_b64: "{{ platform_harbor_upstream_spire_child_api_server_ca_cert_b64 }}"
+    utils_spire_workload_entry_child_api_server_ca_cert_b64: >-
+      {{ platform_harbor_upstream_spire_child_api_server_ca_cert_b64 }}
     utils_spire_workload_entry_child_jwt_audience: "{{ platform_harbor_upstream_spire_child_jwt_audience }}"
     utils_spire_workload_entry_child_jwt_spiffe_id: "{{ platform_harbor_upstream_spire_child_jwt_spiffe_id }}"
     utils_spire_workload_entry_node_attestor: "{{ platform_harbor_upstream_spire_attestation_mode }}"
