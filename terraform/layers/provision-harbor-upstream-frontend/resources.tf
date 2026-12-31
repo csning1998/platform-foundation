@@ -18,7 +18,7 @@ resource "harbor_project" "proxy_projects" {
 resource "harbor_project" "proxy_oci" {
   for_each      = local.proxy_oci
   name          = each.value.name
-  public        = false
+  public        = each.value.public
   force_destroy = true
 }
 
@@ -87,7 +87,7 @@ resource "harbor_robot_account" "helm_pusher" {
 resource "vault_kv_secret_v2" "robot_helm_creds" {
   provider = vault.downstream
   mount    = "secret"
-  name     = local.downstream_kv_paths["harbor-origin"]["frontend"].robot
+  name     = local.downstream_kv_paths["harbor-upstream"]["frontend"].robot
   data_json_wo = jsonencode({
     username_puller = "robot$helm-puller"
     password_puller = ephemeral.random_password.robot_secret["helm_puller"].result
@@ -95,4 +95,21 @@ resource "vault_kv_secret_v2" "robot_helm_creds" {
     password_pusher = ephemeral.random_password.robot_secret["helm_pusher"].result
   })
   data_json_wo_version = local.robot_secret_version
+}
+
+resource "vault_kv_secret_v2" "registry_harbor_mirror" {
+  provider   = vault.downstream
+  depends_on = [harbor_project.proxy_projects, harbor_project.proxy_oci, harbor_project.flux_projects]
+
+  mount = local.state.security_vault_downstream_tenants.vault_downstream_tenants.registry_mount
+  name  = "platform/harbor-upstream/registry-mirror"
+  data_json = jsonencode({
+    host             = local.state.platform_harbor_upstream_frontend.harbor_upstream_endpoint.fqdn
+    service_vip      = local.state.platform_harbor_upstream_frontend.harbor_upstream_endpoint.service_vip
+    metrics_port     = 9090
+    node_ips         = local.harbor_node_ips
+    mirrors          = { for key, cache in local.proxy_caches : cache.upstream_domain => cache.project_name }
+    chart_repository = "oci://${local.state.platform_harbor_upstream_frontend.harbor_upstream_endpoint.fqdn}/${local.proxy_oci["helm_charts"].name}"
+    flux_projects    = local.flux_projects
+  })
 }

@@ -53,6 +53,10 @@ locals {
       registry_key  = "ghcr_io"
       resource_name = "external-secrets/charts/external-secrets"
     }
+    flux2 = {
+      registry_key  = "ghcr_io"
+      resource_name = "fluxcd-community/charts/flux2"
+    }
     harbor = {
       registry_key  = "docker_hub"
       resource_name = "bitnamicharts/harbor"
