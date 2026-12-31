@@ -1,0 +1,347 @@
+---
+# Locations marked sensitive by a provider while the value is public or non-confidential metadata.
+# Confidential values and gitleaks detections MUST NOT be added here.
+ignores:
+  administration-gitlab-project:
+    - address: data.vault_generic_secret.registry_platform_ai_provider["anthropic"]
+      paths:
+        - data.issuer_id
+        - data.organization_id
+      reason: The registry publishes the federation issuer and organization identifiers without any credential.
+
+    - address: data.vault_generic_secret.registry_platform_ai_provider["azure"]
+      paths:
+        - data.cognitive_account_id
+        - data.openai_endpoint
+        - data.subscription_id
+        - data.tenant_id
+      reason: The registry publishes the tenant, subscription, and account identifiers and endpoint without any credential.
+
+    - address: data.vault_generic_secret.registry_platform_ai_provider["google-cloud"]
+      paths:
+        - data.pool_id
+        - data.project_id
+        - data.project_number
+        - data.provider_id
+      reason: The registry publishes the project and workload identity pool identifiers without any credential.
+
+    - address: data.vault_generic_secret.registry_platform_gitlab_group_subgroups
+      path: data.subgroup_ids
+      reason: The registry publishes public GitLab subgroup identifiers without any credential.
+
+    - address: module.provisioner_github_mirror.gitlab_project_push_mirror.this
+      path: url
+      reason: The mirror URL uses the SSH scheme and omits any password or token.
+
+  foundation-libvirt-resources:
+    - address: data.vault_generic_secret.registry_platform_network_allocation
+      paths:
+        - data.bastion_publish_cidr
+        - data.domain_suffix
+        - data.host_log_rendezvous_cidr
+        - data.host_log_rendezvous_ip
+        - data.host_log_rendezvous_server_names
+        - data.host_telemetry_scrape_cidr
+        - data.host_telemetry_scrape_ip
+        - data.host_telemetry_scrape_ports
+        - data.network_baseline
+        - data.network_cidr
+        - data.pod_network_cidr
+        - data.service_network_cidr
+        - data.stage_domains
+      reason: The network allocation registry contains public CIDRs, domain suffixes, host segments, and baselines.
+
+  platform-cilium-hubble:
+    - address: module.credential_cilium_hubble.vault_kv_secret_v2.this
+      paths:
+        - data_json.talos_ca_certificate_b64
+        - data_json.talos_client_certificate_b64
+        - mount
+        - name
+      reason: Vault KV mount/path names and public X.509 certificates contain no private key material.
+
+    - address: vault_kv_secret_v2.registry_obs_target_cilium_hubble
+      path: data_json.node_ips.0
+      reason: The observability target registry publishes internal node IP addresses without any credential.
+
+  platform-haproxy-frontend:
+    - address: data.vault_generic_secret.registry_bastion
+      paths:
+        - data.assignable_policies
+        - data.pki
+        - data.transit_unseal
+        - data.vault
+      reason: The Bastion registry contains endpoints, mount paths, policy names, and public certificates.
+
+    - address: >-
+        module.establish_platform_haproxy_generic_cluster.module.linux_generic_domain.data.local_file.ssh_public_key
+      path: filename
+      reason: The attribute records the filesystem path of the SSH public key without any private key material.
+
+  platform-harbor-upstream-addons:
+    - address: module.manifest_cluster_issuer.kubernetes_secret_v1.issuer_token
+      paths:
+        - data.ca.crt
+        - data.namespace
+      reason: The cluster CA certificate and namespace name are public metadata; data.token remains audited.
+
+  platform-harbor-upstream-frontend:
+    - address: >-
+        module.establish_platform_harbor_upstream_generic_cluster[0].module.linux_generic_domain.data.local_file.ssh_public_key
+      path: filename
+      reason: The attribute records the filesystem path of the SSH public key without any private key material.
+
+  platform-keycloak-frontend:
+    - address: module.credential_keycloak_talos[0].vault_kv_secret_v2.this
+      paths:
+        - data_json.talos_ca_certificate_b64
+        - data_json.talos_client_certificate_b64
+        - mount
+        - name
+      reason: Vault KV mount/path names and public X.509 certificates contain no private key material.
+
+    - address: vault_kv_secret_v2.registry_obs_target_keycloak_frontend
+      path: data_json.node_ips.0
+      reason: The observability target registry publishes internal node IP addresses without any credential.
+
+  platform-spire-child:
+    - address: module.credential_spire_child.vault_kv_secret_v2.this
+      paths:
+        - data_json.talos_ca_certificate_b64
+        - data_json.talos_client_certificate_b64
+        - mount
+        - name
+      reason: Vault KV mount/path names and public X.509 certificates contain no private key material.
+
+  platform-spire-parent:
+    - address: data.vault_generic_secret.registry_bastion
+      paths:
+        - data.assignable_policies
+        - data.pki
+        - data.transit_unseal
+        - data.vault
+      reason: The Bastion registry contains endpoints, mount paths, policy names, and public certificates.
+
+    - address: data.vault_generic_secret.registry_platform_network_allocation
+      paths:
+        - data.bastion_publish_cidr
+        - data.domain_suffix
+        - data.host_log_rendezvous_cidr
+        - data.host_log_rendezvous_ip
+        - data.host_log_rendezvous_server_names
+        - data.host_telemetry_scrape_cidr
+        - data.host_telemetry_scrape_ip
+        - data.host_telemetry_scrape_ports
+        - data.network_baseline
+        - data.network_cidr
+        - data.pod_network_cidr
+        - data.service_network_cidr
+        - data.stage_domains
+      reason: The network allocation registry contains public CIDRs, domain suffixes, host segments, and baselines.
+
+    - address: >-
+        module.establish_platform_spire_parent_generic_cluster.module.linux_generic_domain.data.local_file.ssh_public_key
+      path: filename
+      reason: The attribute records the filesystem path of the SSH public key without any private key material.
+
+  platform-vault-downstream-frontend:
+    - address: data.vault_generic_secret.registry_bastion
+      paths:
+        - data.assignable_policies
+        - data.pki
+        - data.transit_unseal
+        - data.vault
+      reason: The Bastion registry contains endpoints, mount paths, policy names, and public certificates.
+
+    - address: module.credential_vault_talos[0].vault_kv_secret_v2.this
+      paths:
+        - data_json.talos_ca_certificate_b64
+        - data_json.talos_client_certificate_b64
+        - mount
+        - name
+      reason: Vault KV mount/path names and public X.509 certificates contain no private key material.
+
+  provision-cilium-hubble:
+    - address: kubernetes_secret_v1.flux_oci_ca[0]
+      path: data.ca.crt
+      reason: The OCI registry CA certificate is public trust anchor material.
+
+    - addresses:
+        - module.manifest_cluster_issuer.kubernetes_secret_v1.issuer_token
+        - module.manifest_mesh_cluster_issuer.kubernetes_secret_v1.issuer_token
+      paths:
+        - data.ca.crt
+        - data.namespace
+      reason: The cluster CA certificate and namespace name are public metadata; data.token remains audited.
+
+  provision-harbor-upstream-frontend:
+    - address: vault_kv_secret_v2.registry_harbor_mirror
+      paths:
+        - data_json.chart_repository
+        - data_json.flux_projects.opgitlab.project_name
+        - data_json.flux_projects.opgitlab.project_url
+        - data_json.flux_projects.opgitlab.services.gitlab
+        - data_json.flux_projects.opgitlab.services.harbor
+        - data_json.flux_projects.platform-foundation.project_name
+        - data_json.flux_projects.platform-foundation.project_url
+        - data_json.flux_projects.platform-foundation.services.cilium/hubble
+        - data_json.flux_projects.platform-foundation.services.keycloak/frontend
+        - data_json.flux_projects.platform-observability.project_name
+        - data_json.flux_projects.platform-observability.project_url
+        - data_json.flux_projects.platform-observability.services.host-log-rendezvous
+        - data_json.flux_projects.platform-observability.services.observability
+        - data_json.flux_projects.second-brain.project_name
+        - data_json.flux_projects.second-brain.project_url
+        - data_json.flux_projects.second-brain.services.second-brain-app
+        - data_json.flux_projects.second-brain.services.second-brain-db
+        - data_json.host
+        - data_json.mirrors.docker.io
+        - data_json.mirrors.gcr.io
+        - data_json.mirrors.ghcr.io
+        - data_json.mirrors.quay.io
+        - data_json.mirrors.registry.gitlab.com
+        - data_json.mirrors.registry.k8s.io
+        - data_json.node_ips.0
+        - data_json.service_vip
+      reason: The Harbor mirror registry publishes public hostnames, mirror paths, VIPs, and Flux project metadata.
+
+  provision-spire-child:
+    - addresses:
+        - kubernetes_secret_v1.parent_attestor_token
+        - module.manifest_cluster_issuer.kubernetes_secret_v1.issuer_token
+      paths:
+        - data.ca.crt
+        - data.namespace
+      reason: The cluster CA certificate and namespace name are public metadata; data.token remains audited.
+
+    - address: vault_kv_secret_v2.registry_spire_child_endpoints
+      paths:
+        - data_json.agent_vip
+        - data_json.api_server_ca_cert_b64
+        - data_json.api_server_jwt_audience
+        - data_json.api_server_url
+        - data_json.controller_manager_class_name
+        - data_json.jwt_audience
+        - data_json.jwt_auth_mount
+        - data_json.kubernetes_operator_group
+        - data_json.metrics_vip
+        - data_json.oidc_issuer
+        - data_json.oidc_vip
+        - data_json.server_spiffe_id
+        - data_json.trust_bundle_pem
+        - data_json.trust_domain
+      reason: The SPIRE Child registry publishes endpoints, VIPs, audiences, mount paths, and public trust bundles.
+
+  provision-vault-downstream-frontend:
+    - address: data.vault_generic_secret.registry_bastion[0]
+      paths:
+        - data.assignable_policies
+        - data.pki
+        - data.transit_unseal
+        - data.vault
+      reason: The Bastion registry contains endpoints, mount paths, policy names, and public certificates.
+
+    - address: module.manifest_cluster_issuer[0].kubernetes_secret_v1.issuer_token
+      paths:
+        - data.ca.crt
+        - data.namespace
+      reason: The cluster CA certificate and namespace name are public metadata; data.token remains audited.
+
+  security-keycloak-oidc:
+    - address: kubernetes_secret_v1.flux_oci_ca[0]
+      path: data.ca.crt
+      reason: The OCI registry CA certificate is public trust anchor material.
+
+    - address: module.manifest_cluster_issuer[0].kubernetes_secret_v1.issuer_token
+      paths:
+        - data.ca.crt
+        - data.namespace
+      reason: The cluster CA certificate and namespace name are public metadata; data.token remains audited.
+
+  security-vault-downstream-credentials:
+    - addresses:
+        - module.credential_cilium_hubble_ui.vault_kv_secret_v2.this
+        - module.credential_harbor_upstream_frontend.vault_kv_secret_v2.this
+        - module.credential_keycloak_frontend.vault_kv_secret_v2.this
+        - module.credential_keycloak_oidc_users.vault_kv_secret_v2.this
+      paths:
+        - mount
+        - name
+      reason: Vault KV mount and secret path identifiers contain no credential values.
+
+    - address: module.credential_keycloak_frontend.vault_kv_secret_v2.this
+      paths:
+        - data_json.keycloak_admin_user
+        - data_json.keycloak_db_user
+      reason: Service usernames are non-secret identifiers; password fields remain audited.
+
+  security-vault-downstream-pki:
+    - address: data.vault_generic_secret.registry_bastion
+      paths:
+        - data.assignable_policies
+        - data.pki
+        - data.transit_unseal
+        - data.vault
+      reason: The Bastion registry contains endpoints, mount paths, policy names, and public certificates.
+
+    - address: data.vault_generic_secret.registry_platform_network_allocation
+      paths:
+        - data.bastion_publish_cidr
+        - data.domain_suffix
+        - data.host_log_rendezvous_cidr
+        - data.host_log_rendezvous_ip
+        - data.host_log_rendezvous_server_names
+        - data.host_telemetry_scrape_cidr
+        - data.host_telemetry_scrape_ip
+        - data.host_telemetry_scrape_ports
+        - data.network_baseline
+        - data.network_cidr
+        - data.pod_network_cidr
+        - data.service_network_cidr
+        - data.stage_domains
+      reason: The network allocation registry contains public CIDRs, domain suffixes, host segments, and baselines.
+
+    - address: vault_kv_secret_v2.registry_pki_ca_chain
+      paths:
+        - data_json.downstream_issuer_chain_pem
+        - data_json.owner_issuer_chains.opgitlab
+        - data_json.owner_issuer_chains.platform-observability
+        - data_json.owner_issuer_chains.second-brain
+        - data_json.spire_node_ca_cert_pem
+        - data_json.trust_bundle_pem
+      reason: The PKI registry contains public CA certificate chains and trust bundles without any private key.
+
+  security-vault-downstream-tenants:
+    - addresses:
+        - vault_kv_secret_v2.registry_obs_target_haproxy_frontend
+        - vault_kv_secret_v2.registry_obs_target_spire_parent
+      path: data_json.node_ips.0
+      reason: The observability target registry publishes internal node IP addresses without any credential.
+
+    - addresses:
+        - vault_kv_secret_v2.registry_platform_owner["opgitlab"]
+        - vault_kv_secret_v2.registry_platform_owner["platform-observability"]
+        - vault_kv_secret_v2.registry_platform_owner["second-brain"]
+      paths:
+        - data_json.node_pki_mount
+        - data_json.node_pki_role
+        - data_json.operator_role
+        - data_json.pki_mount
+        - data_json.pki_role
+        - data_json.registrar_kv_path
+        - data_json.workload_role
+      reason: The owner registry publishes PKI mount paths, role names, and KV prefixes without any credential.
+
+    - address: vault_kv_secret_v2.registry_vault_downstream_endpoints
+      paths:
+        - data_json.endpoint
+        - data_json.fqdn
+        - data_json.jwt_audience
+        - data_json.jwt_auth_mount
+        - data_json.kv_mount
+        - data_json.node_ips.0
+        - data_json.node_pki_mount_path
+        - data_json.pki_mount_path
+        - data_json.registry_mount
+        - data_json.service_vip
+      reason: The Downstream Vault endpoint registry publishes URLs, VIPs, mount paths, and audiences without secrets.
