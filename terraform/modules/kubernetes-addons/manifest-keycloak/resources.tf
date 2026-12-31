@@ -1,6 +1,5 @@
 
-# Plain Kubernetes manifests of Keycloak and of the PostgreSQL which stores its database, with neither a Helm chart
-# nor the Keycloak Operator. Upstream publishes no chart of the server, and the chart of the Operator is experimental.
+# This module uses plain Kubernetes manifests because upstream publishes no server chart and the Operator chart is experimental.
 locals {
   database_name   = "keycloak"
   database_labels = { "app.kubernetes.io/name" = "keycloak-db" }
@@ -9,8 +8,7 @@ locals {
   home_copy_mount = "/mnt/keycloak-home"
   tls_mount       = "/opt/keycloak/certs"
 
-  # The build-time options of Keycloak 26.6, which kc.sh build --help-all lists.
-  # The build persists the options, and start --optimized reads the persisted options.
+  # Build-time Keycloak options persisted by kc.sh build and consumed by start --optimized.
   build_env = {
     KC_DB              = "postgres"
     KC_HEALTH_ENABLED  = "true"
@@ -101,7 +99,7 @@ resource "kubernetes_stateful_set_v1" "database" {
             period_seconds = 10
           }
 
-          # The image of PostgreSQL 18 keeps PGDATA in a versioned directory below this mount point.
+          # PostgreSQL 18 stores PGDATA inside a versioned subdirectory below this mount point.
           volume_mount {
             name       = "data"
             mount_path = "/var/lib/postgresql"
@@ -130,7 +128,7 @@ resource "kubernetes_stateful_set_v1" "database" {
   }
 }
 
-# A single replica keeps the local cache. Several replicas would need a cache discovery stack, which this module omits.
+# This deployment runs a single replica with local cache to omit distributed cache discovery dependencies.
 resource "kubernetes_deployment_v1" "keycloak" {
   depends_on = [kubernetes_stateful_set_v1.database]
 
@@ -152,9 +150,7 @@ resource "kubernetes_deployment_v1" "keycloak" {
       }
 
       spec {
-        # The root filesystem of every container is read-only, hence the Keycloak home resides in an emptyDir.
-        # The first init container copies the home of the image into the emptyDir.
-        # The copy omits -a, because the non-root user cannot change the times of the emptyDir root, which root owns.
+        # This init container copies Keycloak home into emptyDir without -a because non-root cannot chmod/utime the root-owned mount root.
         init_container {
           name    = "copy-home"
           image   = var.keycloak_config.image
@@ -183,7 +179,7 @@ resource "kubernetes_deployment_v1" "keycloak" {
           }
         }
 
-        # The second init container builds in place at the path which the server reads.
+        # This init container runs kc.sh build in place at the path read by the Keycloak server container.
         init_container {
           name    = "build"
           image   = var.keycloak_config.image
@@ -273,7 +269,7 @@ resource "kubernetes_deployment_v1" "keycloak" {
             container_port = var.keycloak_config.management_port
           }
 
-          # The init container already built the server, and the threshold covers schema migration on a small node.
+          # This probe allows time for initial schema migration on small nodes after build completes in init.
           startup_probe {
             http_get {
               path   = "/health/started"
@@ -334,7 +330,7 @@ resource "kubernetes_deployment_v1" "keycloak" {
           }
         }
 
-        # The size limits bound the node disk which the copied home and the temporary files consume.
+        # These size limits bound node disk usage for copied Keycloak home and temporary build files.
         volume {
           name = "home"
           empty_dir {
