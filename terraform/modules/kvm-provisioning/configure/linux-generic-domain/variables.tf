@@ -28,16 +28,37 @@ variable "guest_config" {
 variable "domain_config" {
   description = "Domain provisioning switches and OS disk image format for linux-generic-domain."
   type = object({
-    create_networks = optional(bool, true)
-    start_domains   = optional(bool, true)
-    os_disk_format  = optional(string, "qcow2")
+    create_networks = optional(bool)
+    start_domains   = optional(bool)
+    os_disk_format  = optional(string)
   })
   default = {}
 
   validation {
-    condition     = contains(["raw", "qcow2"], var.domain_config.os_disk_format)
+    condition     = contains(["raw", "qcow2"], coalesce(var.domain_config.os_disk_format, var.os_disk_format, "qcow2"))
     error_message = "domain_config.os_disk_format must be 'raw' or 'qcow2'."
   }
+}
+
+# Transitional Expand-Contract shim; removed after orchestrate callers migrate.
+variable "create_networks" {
+  description = "Deprecated flat network creation flag superseded by domain_config.create_networks."
+  type        = bool
+  default     = null
+}
+
+# Transitional Expand-Contract shim; removed after orchestrate callers migrate.
+variable "start_domains" {
+  description = "Deprecated flat domain startup flag superseded by domain_config.start_domains."
+  type        = bool
+  default     = null
+}
+
+# Transitional Expand-Contract shim; removed after orchestrate callers migrate.
+variable "os_disk_format" {
+  description = "Deprecated flat OS disk format superseded by domain_config.os_disk_format."
+  type        = string
+  default     = null
 }
 
 variable "credentials" {

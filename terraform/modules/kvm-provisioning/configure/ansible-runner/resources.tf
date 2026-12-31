@@ -23,6 +23,10 @@ locals {
     } : {},
   )
 
+  playbook_paths    = length(var.ansible_config.playbook_paths) > 0 ? var.ansible_config.playbook_paths : var.playbook_paths
+  ansible_tags      = length(var.ansible_config.tags) > 0 ? var.ansible_config.tags : var.ansible_tags
+  ansible_skip_tags = length(var.ansible_config.skip_tags) > 0 ? var.ansible_config.skip_tags : var.ansible_skip_tags
+
   inventory_data = merge(var.inventory_data, {
     all = merge(var.inventory_data.all, {
       vars = merge(local.connection_vars, try(var.inventory_data.all.vars, {}))
@@ -52,12 +56,12 @@ resource "local_file" "inventory" {
 
 action "ansible_playbook_run" "run_playbook" {
   config {
-    playbooks               = var.ansible_config.playbook_paths
+    playbooks               = local.playbook_paths
     inventory_files         = [caller.filename]
     extra_vars              = var.extra_vars
     verbosity               = var.ansible_config.verbosity
     ansible_playbook_binary = "ansible-playbook"
-    tags                    = var.ansible_config.tags
-    skip_tags               = var.ansible_config.skip_tags
+    tags                    = local.ansible_tags
+    skip_tags               = local.ansible_skip_tags
   }
 }

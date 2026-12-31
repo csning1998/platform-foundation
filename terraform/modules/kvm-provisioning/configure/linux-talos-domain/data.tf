@@ -1,5 +1,10 @@
 
 locals {
+  domain_config = {
+    create_networks = coalesce(var.domain_config.create_networks, var.create_networks, true)
+    talos_iso_path  = coalesce(var.domain_config.talos_iso_path, var.talos_iso_path)
+    os_disk_format  = coalesce(var.domain_config.os_disk_format, var.os_disk_format, "raw")
+  }
   sorted_node_keys         = sort(keys(var.talos_cluster_vm_config.nodes))
   bootstrap_node_keys      = length(local.sorted_node_keys) > 0 ? toset([local.sorted_node_keys[0]]) : toset([])
   secondary_0_node_keys    = length(local.sorted_node_keys) > 1 ? toset([local.sorted_node_keys[1]]) : toset([])

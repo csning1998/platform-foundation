@@ -4,7 +4,7 @@ variable "ansible_config" {
   type = object({
     root_path         = string
     inventory_file    = string
-    playbook_paths    = list(string)
+    playbook_paths    = optional(list(string), [])
     identity_key_path = optional(string)
     known_hosts_path  = optional(string)
     verbosity         = optional(number, 4)
@@ -18,9 +18,30 @@ variable "ansible_config" {
   }
 
   validation {
-    condition     = length(var.ansible_config.playbook_paths) > 0
+    condition     = length(var.ansible_config.playbook_paths) > 0 || length(var.playbook_paths) > 0
     error_message = "ansible_config.playbook_paths must contain at least one path."
   }
+}
+
+# Transitional Expand-Contract shim; removed after layer callers migrate.
+variable "playbook_paths" {
+  description = "Deprecated flat playbook path list superseded by ansible_config.playbook_paths."
+  type        = list(string)
+  default     = []
+}
+
+# Transitional Expand-Contract shim; removed after layer callers migrate.
+variable "ansible_tags" {
+  description = "Deprecated flat Ansible tags list superseded by ansible_config.tags."
+  type        = list(string)
+  default     = []
+}
+
+# Transitional Expand-Contract shim; removed after layer callers migrate.
+variable "ansible_skip_tags" {
+  description = "Deprecated flat Ansible skip-tags list superseded by ansible_config.skip_tags."
+  type        = list(string)
+  default     = []
 }
 
 # Dynamic Ansible inventory YAML schema varies per consuming role.

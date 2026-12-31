@@ -1,6 +1,6 @@
 
 resource "libvirt_network" "nat_networks" {
-  for_each = var.domain_config.create_networks ? var.network_infrastructure : {}
+  for_each = local.domain_config.create_networks ? var.network_infrastructure : {}
 
   name      = each.value.nat.name
   autostart = true
@@ -20,7 +20,7 @@ resource "libvirt_network" "nat_networks" {
 }
 
 resource "libvirt_network" "hostonly_networks" {
-  for_each = var.domain_config.create_networks ? var.network_infrastructure : {}
+  for_each = local.domain_config.create_networks ? var.network_infrastructure : {}
 
   name      = each.value.hostonly.name
   autostart = true
@@ -34,7 +34,7 @@ resource "libvirt_network" "hostonly_networks" {
 }
 
 resource "libvirt_network" "service_networks" {
-  for_each = var.domain_config.create_networks ? { for seg in var.talos_cluster_service_segments : seg.name => seg } : {}
+  for_each = local.domain_config.create_networks ? { for seg in var.talos_cluster_service_segments : seg.name => seg } : {}
 
   name      = each.value.name
   autostart = true
@@ -49,7 +49,7 @@ resource "libvirt_network" "service_networks" {
 
 # Read-only boot media attached across boots while Talos installs over network machine configuration.
 resource "libvirt_volume" "talos_iso" {
-  name = "talos-metal-amd64-${basename(dirname(var.domain_config.talos_iso_path))}.iso"
+  name = "talos-metal-amd64-${basename(dirname(local.domain_config.talos_iso_path))}.iso"
   pool = var.talos_cluster_vm_config.storage_pool_name
 
   target = {
@@ -60,7 +60,7 @@ resource "libvirt_volume" "talos_iso" {
 
   create = {
     content = {
-      url = abspath(var.domain_config.talos_iso_path)
+      url = abspath(local.domain_config.talos_iso_path)
     }
   }
 }
@@ -70,12 +70,12 @@ resource "libvirt_volume" "os_disk" {
   for_each = var.talos_cluster_vm_config.nodes
 
   pool     = var.talos_cluster_vm_config.storage_pool_name
-  name     = "${each.key}-os.${var.domain_config.os_disk_format}"
+  name     = "${each.key}-os.${local.domain_config.os_disk_format}"
   capacity = each.value.os_disk_capacity_gib * 1024 * 1024 * 1024
 
   target = {
     format = {
-      type = var.domain_config.os_disk_format
+      type = local.domain_config.os_disk_format
     }
   }
 }
@@ -121,7 +121,7 @@ resource "libvirt_domain" "nodes" {
       {
         device = "disk"
         target = { dev = "vda", bus = "virtio" }
-        driver = { type = var.domain_config.os_disk_format }
+        driver = { type = local.domain_config.os_disk_format }
         boot   = { order = 1 }
         source = {
           volume = {

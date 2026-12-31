@@ -1,5 +1,20 @@
 
 locals {
+  effective_target_clusters = var.target_config.clusters != null ? var.target_config.clusters : (var.target_clusters != null ? var.target_clusters : {})
+  effective_primary_role_input = (
+    var.target_config.primary_role != null ? var.target_config.primary_role : var.primary_role
+  )
+  effective_guest_usernames = var.host_config.guest_usernames != null ? var.host_config.guest_usernames : (var.guest_usernames != null ? var.guest_usernames : {})
+  effective_packer_output_root = (
+    var.host_config.packer_output_root != null ? var.host_config.packer_output_root : var.packer_output_root
+  )
+  effective_vault_downstream_service_vip = (
+    var.vault_downstream_config.service_vip != null ? var.vault_downstream_config.service_vip : var.vault_downstream_service_vip
+  )
+  effective_vault_downstream_pki_outputs = (
+    var.vault_downstream_config.pki_outputs != null ? var.vault_downstream_config.pki_outputs : var.vault_downstream_pki_outputs
+  )
+
   segments_map = merge([
     for s_name, components in var.global_topology_identity : {
       for c_name, identity in components : identity.cluster_name => {
@@ -13,11 +28,11 @@ locals {
   ]...)
 
   components_context = {
-    for role, cluster_name in var.target_config.clusters : role => local.segments_map[cluster_name]
+    for role, cluster_name in local.effective_target_clusters : role => local.segments_map[cluster_name]
   }
 
   primary_role_candidates = [for role, cfg in var.service_config : role if try(cfg.primary, false)]
-  effective_primary_role = var.target_config.primary_role != null ? var.target_config.primary_role : (
+  effective_primary_role = local.effective_primary_role_input != null ? local.effective_primary_role_input : (
     length(local.primary_role_candidates) > 0 ? local.primary_role_candidates[0] : one(keys(var.service_config))
   )
 
@@ -54,11 +69,11 @@ locals {
 }
 
 locals {
-  vault_downstream_url = var.vault_downstream_config.service_vip != null ? "https://${var.vault_downstream_config.service_vip}:443" : null
+  vault_downstream_url = local.effective_vault_downstream_service_vip != null ? "https://${local.effective_vault_downstream_service_vip}:443" : null
 
   # A cluster without SSH, such as a Talos cluster, lacks a guest username.
   guest_vm_credentials = {
-    username = lookup(var.host_config.guest_usernames, local.cluster_identity.cluster_name, null)
+    username = lookup(local.effective_guest_usernames, local.cluster_identity.cluster_name, null)
   }
 }
 
@@ -69,7 +84,7 @@ locals {
     var.image_config.path_override,
     format(
       "%s/services/%s-%s/%s%s.qcow2",
-      var.host_config.packer_output_root,
+      local.effective_packer_output_root,
       var.image_config.distro,
       var.image_config.version,
       var.image_config.service,
@@ -98,14 +113,14 @@ locals {
 
 # Constructs partial Vault Agent identity maps augmented downstream with tenant JWT credentials.
 locals {
-  all_vault_agent_identity_bases = var.vault_downstream_config.pki_outputs != null ? {
+  all_vault_agent_identity_bases = local.effective_vault_downstream_pki_outputs != null ? {
     for role, ctx in local.components_context : role => {
       vault_endpoint = local.vault_downstream_url
-      role_name      = var.vault_downstream_config.pki_outputs.vault_downstream_pki_configuration.leaf_roles[var.global_pki_map[ctx.pki_key].key].name
-      ca_cert_b64    = var.vault_downstream_config.pki_outputs.vault_bastion_pki_trust_anchors.content_b64
-      issuer_ca_b64  = var.vault_downstream_config.pki_outputs.vault_downstream_pki_issuer_cert_b64
+      role_name      = local.effective_vault_downstream_pki_outputs.vault_downstream_pki_configuration.leaf_roles[var.global_pki_map[ctx.pki_key].key].name
+      ca_cert_b64    = local.effective_vault_downstream_pki_outputs.vault_bastion_pki_trust_anchors.content_b64
+      issuer_ca_b64  = local.effective_vault_downstream_pki_outputs.vault_downstream_pki_issuer_cert_b64
       common_name    = var.global_pki_map[ctx.pki_key].dns_san[0]
-      pki_mount_path = var.vault_downstream_config.pki_outputs.vault_downstream_pki_configuration.path
+      pki_mount_path = local.effective_vault_downstream_pki_outputs.vault_downstream_pki_configuration.path
     }
   } : {}
 

@@ -111,7 +111,7 @@ variable "infrastructure_map" {
         })
       })
     })
-    service_vip_config = object({
+    service_vip_config = optional(object({
       vip  = string
       tags = list(string)
       ports = map(object({
@@ -125,7 +125,23 @@ variable "infrastructure_map" {
         health_check_port        = optional(number)
         send_proxy_v2            = bool
       }))
-    })
+    }))
+    # Transitional Expand-Contract shim; removed after layer callers migrate.
+    lb_config = optional(object({
+      vip  = string
+      tags = list(string)
+      ports = map(object({
+        frontend_port            = number
+        backend_port             = number
+        health_check_type        = string
+        health_check_http_path   = string
+        health_check_http_expect = string
+        health_check_ssl         = bool
+        health_check_sni         = optional(string)
+        health_check_port        = optional(number)
+        send_proxy_v2            = bool
+      }))
+    }))
     backend_servers = list(object({
       ip   = string
       name = string
@@ -160,12 +176,13 @@ variable "vault_downstream_config" {
 variable "target_config" {
   description = "Role-to-cluster SSoT mapping and optional explicit primary role override."
   type = object({
-    clusters     = map(string)
+    clusters     = optional(map(string))
     primary_role = optional(string)
   })
+  default = {}
 
   validation {
-    condition     = length(var.target_config.clusters) > 0
+    condition     = length(var.target_config.clusters != null ? var.target_config.clusters : (var.target_clusters != null ? var.target_clusters : {})) > 0
     error_message = "target_config.clusters must contain at least one entry."
   }
 }
@@ -173,9 +190,66 @@ variable "target_config" {
 variable "host_config" {
   description = "Guest VM login usernames keyed by cluster_name and optional Packer output root directory."
   type = object({
-    guest_usernames    = map(string)
+    guest_usernames    = optional(map(string))
     packer_output_root = optional(string)
   })
+  default = {}
+}
+
+# Transitional Expand-Contract shim; removed after layer callers migrate.
+variable "vault_downstream_service_vip" {
+  description = "Deprecated flat Downstream Vault VIP superseded by vault_downstream_config.service_vip."
+  type        = string
+  default     = null
+}
+
+# Transitional Expand-Contract shim; removed after layer callers migrate.
+variable "vault_downstream_pki_outputs" {
+  description = "Deprecated flat Downstream Vault PKI outputs superseded by vault_downstream_config.pki_outputs."
+  type = object({
+    vault_downstream_pki_configuration = object({
+      path = string
+      leaf_roles = map(object({
+        id              = string
+        name            = string
+        allowed_domains = list(string)
+      }))
+    })
+    vault_bastion_pki_trust_anchors = object({
+      path        = string
+      content_b64 = string
+    })
+    vault_downstream_pki_issuer_cert_b64 = string
+  })
+  default = null
+}
+
+# Transitional Expand-Contract shim; removed after layer callers migrate.
+variable "target_clusters" {
+  description = "Deprecated flat role-to-cluster map superseded by target_config.clusters."
+  type        = map(string)
+  default     = null
+}
+
+# Transitional Expand-Contract shim; removed after layer callers migrate.
+variable "primary_role" {
+  description = "Deprecated flat primary role key superseded by target_config.primary_role."
+  type        = string
+  default     = null
+}
+
+# Transitional Expand-Contract shim; removed after layer callers migrate.
+variable "packer_output_root" {
+  description = "Deprecated flat Packer output root superseded by host_config.packer_output_root."
+  type        = string
+  default     = null
+}
+
+# Transitional Expand-Contract shim; removed after layer callers migrate.
+variable "guest_usernames" {
+  description = "Deprecated flat guest VM usernames map superseded by host_config.guest_usernames."
+  type        = map(string)
+  default     = null
 }
 
 variable "image_config" {
@@ -218,7 +292,7 @@ variable "service_config" {
   }))
 
   validation {
-    condition     = var.target_config.primary_role != null || length([for _, cfg in var.service_config : 1 if cfg.primary]) <= 1
+    condition     = var.target_config.primary_role != null || var.primary_role != null || length([for _, cfg in var.service_config : 1 if cfg.primary]) <= 1
     error_message = "At most one role in service_config may set primary = true when target_config.primary_role is unset."
   }
 }

@@ -1,5 +1,13 @@
 
 locals {
+  planner_config = {
+    storage_pool_name = coalesce(var.planner_config.storage_pool_name, var.storage_pool_name)
+    service_segment_names = (
+      var.planner_config.service_segment_names != null
+      ? var.planner_config.service_segment_names
+      : (var.service_segment_names != null ? var.service_segment_names : [])
+    )
+  }
   cluster_sorted_node_keys = sort(keys(var.node_config))
   network_mac_parts        = split(":", var.cluster_network.mac_address)
 }
@@ -44,7 +52,7 @@ locals {
       # Interface 3..N: One per service segment [ens5+]
       # deterministic_mac seeds each peer interface from the owning cluster CIDR to avoid colliding with segment owners.
       [
-        for seg_name in var.planner_config.service_segment_names : {
+        for seg_name in local.planner_config.service_segment_names : {
           network_name = seg_name
           alias        = var.cluster_network_map[seg_name].interface_alias
           mac          = module.deterministic_mac.macs["${node_name}/service/${seg_name}"]
@@ -71,7 +79,7 @@ locals {
 
 locals {
   cluster_vm_config = {
-    storage_pool_name = var.planner_config.storage_pool_name
+    storage_pool_name = local.planner_config.storage_pool_name
     nodes = {
       for node_name, node_spec in var.node_config : node_name => {
         vcpu                 = node_spec.vcpu

@@ -17,6 +17,13 @@ output "topology" {
           tags  = seg.tags
         }
 
+        # Transitional Expand-Contract shim; removed after layer callers migrate.
+        lb_config = {
+          vip   = seg.vip
+          ports = seg.ports
+          tags  = seg.tags
+        }
+
         # Consumers use runtime to split VIP ownership between Cilium and HAProxy.
         runtime = seg.runtime
 

@@ -18,9 +18,29 @@ variable "node_config" {
 variable "planner_config" {
   description = "Storage pool name and ordered service segment names attached as additional node interfaces."
   type = object({
-    storage_pool_name     = string
-    service_segment_names = optional(list(string), [])
+    storage_pool_name     = optional(string)
+    service_segment_names = optional(list(string))
   })
+  default = {}
+
+  validation {
+    condition     = try(coalesce(var.planner_config.storage_pool_name, var.storage_pool_name), "") != ""
+    error_message = "planner_config.storage_pool_name must be a non-empty string."
+  }
+}
+
+# Transitional Expand-Contract shim; removed after orchestrate callers migrate.
+variable "storage_pool_name" {
+  description = "Deprecated flat storage pool name superseded by planner_config.storage_pool_name."
+  type        = string
+  default     = null
+}
+
+# Transitional Expand-Contract shim; removed after orchestrate callers migrate.
+variable "service_segment_names" {
+  description = "Deprecated flat service segment names superseded by planner_config.service_segment_names."
+  type        = list(string)
+  default     = null
 }
 
 variable "cluster_network" {

@@ -1,5 +1,11 @@
 
 locals {
+  domain_config = {
+    create_networks = coalesce(var.domain_config.create_networks, var.create_networks, true)
+    start_domains   = coalesce(var.domain_config.start_domains, var.start_domains, true)
+    os_disk_format  = coalesce(var.domain_config.os_disk_format, var.os_disk_format, "qcow2")
+  }
+
   # Deduplicates base image paths while preserving the distro directory in the volume key.
   unique_base_images = toset([for k, v in var.guest_config.all_nodes_map : abspath(v.base_image_path)])
 

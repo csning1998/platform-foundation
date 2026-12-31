@@ -2,15 +2,42 @@
 variable "domain_config" {
   description = "Network creation flag, Talos Metal ISO path, and OS disk image format."
   type = object({
-    create_networks = optional(bool, true)
-    talos_iso_path  = string
-    os_disk_format  = optional(string, "raw")
+    create_networks = optional(bool)
+    talos_iso_path  = optional(string)
+    os_disk_format  = optional(string)
   })
+  default = {}
 
   validation {
-    condition     = contains(["raw", "qcow2"], var.domain_config.os_disk_format)
+    condition     = contains(["raw", "qcow2"], coalesce(var.domain_config.os_disk_format, var.os_disk_format, "raw"))
     error_message = "domain_config.os_disk_format must be 'raw' or 'qcow2'."
   }
+
+  validation {
+    condition     = try(coalesce(var.domain_config.talos_iso_path, var.talos_iso_path), "") != ""
+    error_message = "domain_config.talos_iso_path must be a non-empty string."
+  }
+}
+
+# Transitional Expand-Contract shim; removed after orchestrate callers migrate.
+variable "create_networks" {
+  description = "Deprecated flat network creation flag superseded by domain_config.create_networks."
+  type        = bool
+  default     = null
+}
+
+# Transitional Expand-Contract shim; removed after orchestrate callers migrate.
+variable "talos_iso_path" {
+  description = "Deprecated flat Talos Metal ISO path superseded by domain_config.talos_iso_path."
+  type        = string
+  default     = null
+}
+
+# Transitional Expand-Contract shim; removed after orchestrate callers migrate.
+variable "os_disk_format" {
+  description = "Deprecated flat OS disk format superseded by domain_config.os_disk_format."
+  type        = string
+  default     = null
 }
 
 variable "talos_cluster_vm_config" {
