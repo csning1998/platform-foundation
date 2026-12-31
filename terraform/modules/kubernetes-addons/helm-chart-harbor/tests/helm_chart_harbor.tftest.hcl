@@ -147,7 +147,7 @@ run "uses_existing_secrets_without_inline_credentials_in_values" {
     harbor_config = {
       hostname                       = "harbor-upstream.example.invalid"
       notary_prefix                  = "notary"
-      existing_secret_admin_password = "harbor-admin-secret"  # gitleaks:allow
+      existing_secret_admin_password = "harbor-admin-secret" # gitleaks:allow
       existing_secret_secret_key     = "harbor-secret-key"
       dns_sans                       = ["harbor-upstream.example.invalid"]
     }
