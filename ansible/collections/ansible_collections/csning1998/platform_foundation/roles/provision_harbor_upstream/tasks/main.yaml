@@ -91,9 +91,17 @@
     _provision_harbor_upstream_flux_artifacts: >-
       {{
         (provision_harbor_upstream_flux_oci_artifacts | from_json)
-        if (provision_harbor_upstream_flux_oci_artifacts is string)
-        else (provision_harbor_upstream_flux_oci_artifacts | default([]))
+        if (
+          provision_harbor_upstream_flux_oci_artifacts is string and
+          (provision_harbor_upstream_flux_oci_artifacts | trim | length) > 0
+        )
+        else (
+          [] if provision_harbor_upstream_flux_oci_artifacts is string
+          else (provision_harbor_upstream_flux_oci_artifacts | default([]))
+        )
       }}
+    _provision_harbor_upstream_flux_kv_paths: >-
+      {{ _provision_harbor_upstream_flux_artifacts | map(attribute='kv_path') | unique | list }}
   when: _provision_harbor_upstream_flux_artifacts | length > 0
   block:
     - name: Step 4a. Read Flux pusher credentials from Downstream Vault
@@ -107,12 +115,20 @@
           role: "{{ provision_harbor_upstream_vault_operator_role_name }}"
           wrapper: "{{ provision_harbor_upstream_vault_operator_wrapper }}"
           spiffe_id: "{{ provision_harbor_upstream_vault_operator_spiffe_id | default('') }}"
-        utils_vault_kv2_read_secrets:
-          - path: "{{ _provision_harbor_upstream_flux_artifacts[0].kv_path }}"
-            as: flux_pusher
-            fields: [username_pusher, password_pusher]
+        utils_vault_kv2_read_secrets: >-
+          {%- set reqs = [] -%}
+          {%- for kv_path in _provision_harbor_upstream_flux_kv_paths -%}
+            {%- set _ = reqs.append({
+              'path': kv_path,
+              'as': 'flux_pusher_' ~ loop.index0,
+              'fields': ['username_pusher', 'password_pusher']
+            }) -%}
+          {%- endfor -%}
+          {{ reqs }}
 
     - name: Step 4b. Push each Flux OCI artifact to Harbor Upstream
+      vars:
+        _flux_cred_key: "{{ 'flux_pusher_' ~ _provision_harbor_upstream_flux_kv_paths.index(item.kv_path) }}"
       ansible.builtin.command:
         argv:
           - "{{ lookup('ansible.builtin.env', 'HOME') }}/.local/bin/flux"
@@ -123,8 +139,8 @@
           - "--source=local://platform-foundation/{{ item.service }}"
           - "--revision={{ item.revision }}"
           - >-
-            --creds={{ utils_vault_kv2_read_result.flux_pusher.username_pusher }}:{{
-              utils_vault_kv2_read_result.flux_pusher.password_pusher
+            --creds={{ utils_vault_kv2_read_result[_flux_cred_key].username_pusher }}:{{
+              utils_vault_kv2_read_result[_flux_cred_key].password_pusher
             }}
       loop: "{{ _provision_harbor_upstream_flux_artifacts }}"
       loop_control:
