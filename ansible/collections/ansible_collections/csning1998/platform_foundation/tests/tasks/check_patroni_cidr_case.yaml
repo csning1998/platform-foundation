@@ -7,15 +7,15 @@
   vars:
     platform_postgres_cluster_name: "example-pg-cluster"
     platform_postgres_client_cidrs: "{{ patroni_case.input }}"
-    advertise_ip: "10.64.20.10"
+    platform_postgres_advertise_ip: "10.64.20.10"
     platform_postgres_patroni_restapi_port: 8008
     platform_postgres_port: 5432
     platform_postgres_version: "16"
     platform_postgres_password_encryption: "scram-sha-256"
-    platform_postgres_mtls_pod_subnet: "10.244.0.0/16"
-    pg_replication_password: "example-repl-password"
-    pg_superuser_password: "example-super-password"
-    praefect_db_password: "example-praefect-password"
+    platform_postgres_terraform_runner_cidr: "10.64.137.0/24"
+    platform_postgres_replication_password: "example-repl-password"
+    platform_postgres_superuser_password: "example-super-password"
+    platform_postgres_praefect_db_password: "example-praefect-password"
 
 - name: Read rendered patroni.yml for current CIDR case
   ansible.builtin.slurp:
@@ -67,7 +67,7 @@
       {%- if (_praefect_count | int) != (_expected | length) -%}
         {%- set _ = errs.append('case7/' ~ patroni_case.label ~ ': praefect count ' ~ _praefect_count) -%}
       {%- endif -%}
-      {%- if (_mtls_count | int) != ((_expected | length) + 1) -%}
+      {%- if (_mtls_count | int) != (_expected | length) -%}
         {%- set _ = errs.append('case7/' ~ patroni_case.label ~ ': mtls count ' ~ _mtls_count) -%}
       {%- endif -%}
       {{ errs }}
