@@ -173,6 +173,22 @@
         - platform_spire_parent_telemetry_enabled | bool
         - _telemetry_sources | length > 0
 
+    - name: "B1g-pre. Assert at least one non-empty SSH CIDR before enabling UFW"
+      ansible.builtin.assert:
+        that:
+          - >-
+            (
+              platform_spire_parent_ufw_ssh_source_cidrs | default([]) |
+              map('string') | map('trim') | reject('equalto', '') | list | length
+            ) > 0
+        fail_msg: >-
+          platform_spire_parent_ufw_ssh_source_cidrs MUST contain at least one non-empty CIDR
+          before enabling UFW default incoming deny policy.
+      when:
+        - ansible_facts['os_family'] == 'Debian'
+        - _platform_spire_parent_ufw_stat.stat.exists | default(false)
+        - platform_spire_parent_ufw_enabled | bool
+
     - name: "B1g. Allow SSH management access before enabling UFW"
       community.general.ufw:
         rule: allow

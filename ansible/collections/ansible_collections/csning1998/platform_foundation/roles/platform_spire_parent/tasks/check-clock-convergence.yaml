@@ -4,15 +4,6 @@
   community.general.timezone:
     name: UTC
 
-- name: "Clock: Persist ptp_kvm kernel module across reboots"
-  become: true
-  ansible.builtin.copy:
-    content: "ptp_kvm\n"
-    dest: /etc/modules-load.d/ptp_kvm.conf
-    owner: root
-    group: root
-    mode: "0644"
-
 - name: "Clock: Load ptp_kvm kernel module when supported"
   become: true
   community.general.modprobe:
@@ -24,6 +15,16 @@
   ansible.builtin.stat:
     path: /dev/ptp_kvm
   register: _platform_spire_parent_ptp_kvm_stat
+
+- name: "Clock: Persist ptp_kvm kernel module across reboots"
+  become: true
+  when: _platform_spire_parent_ptp_kvm_stat.stat.exists
+  ansible.builtin.copy:
+    content: "ptp_kvm\n"
+    dest: /etc/modules-load.d/ptp_kvm.conf
+    owner: root
+    group: root
+    mode: "0644"
 
 - name: "Clock: Configure chrony PHC refclock using /dev/ptp_kvm"
   become: true
