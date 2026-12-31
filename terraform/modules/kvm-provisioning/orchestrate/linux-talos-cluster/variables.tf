@@ -54,16 +54,44 @@ variable "bootstrap_config" {
     inline_manifests     = optional(map(string), {})
     platform_route_cidrs = optional(list(string), ["172.16.0.0/16"])
   })
+  default = null
 
   validation {
-    condition     = var.talos_config.skip_kubernetes_checks || contains(keys(var.bootstrap_config.inline_manifests), "cilium")
+    condition     = var.bootstrap_config != null || var.talos_iso_path != null
+    error_message = "Either bootstrap_config or deprecated talos_iso_path must be set."
+  }
+
+  validation {
+    condition = (
+      var.talos_config.skip_kubernetes_checks ||
+      contains(keys(var.bootstrap_config != null ? var.bootstrap_config.inline_manifests : (var.inline_manifests != null ? var.inline_manifests : {})), "cilium")
+    )
     error_message = "bootstrap_config.inline_manifests must contain the cilium entry unless talos_config.skip_kubernetes_checks is true."
   }
 
   validation {
-    condition     = alltrue([for cidr in var.bootstrap_config.platform_route_cidrs : can(cidrnetmask(cidr))])
+    condition     = alltrue([for cidr in(var.bootstrap_config != null ? var.bootstrap_config.platform_route_cidrs : (var.platform_route_cidrs != null ? var.platform_route_cidrs : ["172.16.0.0/16"])) : can(cidrnetmask(cidr))])
     error_message = "Every bootstrap_config.platform_route_cidrs entry must be an IPv4 CIDR."
   }
+}
+
+# Deprecated Expand-Contract shims kept until Wave 4 layers migrate to bootstrap_config.
+variable "talos_iso_path" {
+  description = "Deprecated Expand-Contract shim for bootstrap_config.iso_path."
+  type        = string
+  default     = null
+}
+
+variable "inline_manifests" {
+  description = "Deprecated Expand-Contract shim for bootstrap_config.inline_manifests."
+  type        = map(string)
+  default     = null
+}
+
+variable "platform_route_cidrs" {
+  description = "Deprecated Expand-Contract shim for bootstrap_config.platform_route_cidrs."
+  type        = list(string)
+  default     = null
 }
 
 variable "network_infrastructure_map" {
@@ -150,7 +178,7 @@ variable "talos_config" {
     bootstrap_timeout                  = optional(string, "10m")
     health_timeout                     = optional(string, "15m")
     secureboot                         = optional(bool, false)
-    installer_registry                 = string
+    installer_registry                 = optional(string, "factory.talos.dev")
     installer_schematic_id             = optional(string, "376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba")
   })
 

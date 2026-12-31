@@ -141,3 +141,35 @@ run "emits_n3_vault_downstream_and_agent_extra_vars" {
     error_message = "Legacy vault_intermediate_ca_b64 must not be emitted."
   }
 }
+
+run "accepts_deprecated_flat_paths_and_vault_identity_shims" {
+  command = plan
+
+  variables {
+    paths_config         = null
+    vault_agent_identity = null
+    ansible_root_path    = "/example/ansible"
+    scripts_root_path    = "/example/scripts"
+    ssh_config_path      = "/example/.ssh/config"
+    security_vault_agent_identity = {
+      vault_endpoint = "https://vault.example.internal:8200"
+      auth_role_name = "example-owner-app-agent"
+      role_name      = "example-owner-app-cert"
+      ca_cert_b64    = "Q0E="
+      issuer_ca_b64  = "SVNTVUVS"
+      common_name    = "app.example.internal"
+      auth_path      = "jwt-spire-child"
+      pki_mount_path = "pki-owner-example-owner"
+    }
+  }
+
+  assert {
+    condition     = output.ssh_config_file_path == "/example/.ssh/config" && output.ssh_config.file_path == "/example/.ssh/config"
+    error_message = "Deprecated ssh_config_file_path and ssh_config.file_path must match shim ssh_config_path."
+  }
+
+  assert {
+    condition     = nonsensitive(output.ansible_extra_vars).vault_downstream_issuer_cert_b64 == "SVNTVUVS" && nonsensitive(output.ansible_extra_vars).vault_downstream_auth_mount == "jwt-spire-child" && nonsensitive(output.ansible_extra_vars).vault_downstream_pki_mount == "pki-owner-example-owner"
+    error_message = "Deprecated security_vault_agent_identity shim must map onto N-3 extra_vars."
+  }
+}

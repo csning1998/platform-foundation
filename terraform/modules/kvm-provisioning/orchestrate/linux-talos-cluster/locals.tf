@@ -123,10 +123,16 @@ locals {
     }
   })]
 
+  effective_bootstrap_config = var.bootstrap_config != null ? var.bootstrap_config : {
+    iso_path             = var.talos_iso_path != null ? var.talos_iso_path : ""
+    inline_manifests     = var.inline_manifests != null ? var.inline_manifests : {}
+    platform_route_cidrs = var.platform_route_cidrs != null ? var.platform_route_cidrs : ["172.16.0.0/16"]
+  }
+
   # config_inline_manifests places cilium first before remaining manifests in sorted key order.
   config_inline_manifests = concat(
-    contains(keys(var.bootstrap_config.inline_manifests), "cilium") ? [{ name = "cilium", contents = var.bootstrap_config.inline_manifests["cilium"] }] : [],
-    [for name in sort(keys(var.bootstrap_config.inline_manifests)) : { name = name, contents = var.bootstrap_config.inline_manifests[name] } if name != "cilium"]
+    contains(keys(local.effective_bootstrap_config.inline_manifests), "cilium") ? [{ name = "cilium", contents = local.effective_bootstrap_config.inline_manifests["cilium"] }] : [],
+    [for name in sort(keys(local.effective_bootstrap_config.inline_manifests)) : { name = name, contents = local.effective_bootstrap_config.inline_manifests[name] } if name != "cilium"]
   )
 }
 
@@ -152,8 +158,8 @@ locals {
 
 check "talos_iso_present" {
   assert {
-    condition     = fileexists(var.bootstrap_config.iso_path)
-    error_message = "Talos ISO missing at ${var.bootstrap_config.iso_path}. Build it via packer before applying this layer."
+    condition     = fileexists(local.effective_bootstrap_config.iso_path)
+    error_message = "Talos ISO missing at ${local.effective_bootstrap_config.iso_path}. Build it via packer before applying this layer."
   }
 }
 

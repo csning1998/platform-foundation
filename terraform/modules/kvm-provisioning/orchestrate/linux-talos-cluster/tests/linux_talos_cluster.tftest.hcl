@@ -147,3 +147,25 @@ run "rejects_missing_cilium_inline_manifest_when_kubernetes_checks_enabled" {
 
   expect_failures = [var.bootstrap_config]
 }
+
+run "accepts_deprecated_flat_bootstrap_shims_and_exposes_legacy_outputs" {
+  command = plan
+
+  variables {
+    bootstrap_config = null
+    talos_iso_path   = "./providers.tf"
+    inline_manifests = {
+      cilium = "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: kube-system\n"
+    }
+    platform_route_cidrs = ["172.16.0.0/16"]
+    talos_config = {
+      talos_version      = "v1.13.8"
+      kubernetes_version = "v1.36.5"
+    }
+  }
+
+  assert {
+    condition     = output.bootstrap_node_key == output.topology.bootstrap_node_key && output.volume_mount_path == output.topology.volume_mount_path
+    error_message = "Deprecated Expand-Contract outputs must mirror grouped topology outputs."
+  }
+}

@@ -49,8 +49,14 @@ output "ansible_inventory" {
 output "ssh_config" {
   description = "Generated SSH configuration file metadata."
   value = {
-    file_path = var.paths_config.ssh_config
+    file_path = local.effective_paths_config.ssh_config
   }
+}
+
+# Deprecated Expand-Contract alias kept until Wave 4 layers migrate to ssh_config.
+output "ssh_config_file_path" {
+  description = "Deprecated Expand-Contract alias for ssh_config.file_path."
+  value       = local.effective_paths_config.ssh_config
 }
 
 output "ansible_extra_vars" {

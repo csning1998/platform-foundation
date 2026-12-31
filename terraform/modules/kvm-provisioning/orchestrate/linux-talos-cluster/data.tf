@@ -103,7 +103,7 @@ data "talos_machine_configuration" "this" {
         mtu        = local.network_infrastructure.hostonly.mtu
         addresses  = [for address in each.value.interfaces[1].addresses : { address = address }]
         routes = concat(
-          [for cidr in var.bootstrap_config.platform_route_cidrs : { destination = cidr, gateway = local.network_infrastructure.hostonly.gateway, metric = 100 }],
+          [for cidr in local.effective_bootstrap_config.platform_route_cidrs : { destination = cidr, gateway = local.network_infrastructure.hostonly.gateway, metric = 100 }],
           [
             { destination = local.network_primary.cidr_block, table = local.network_hostonly_link.route_table },
             { gateway = local.network_infrastructure.hostonly.gateway, table = local.network_hostonly_link.route_table },
@@ -113,7 +113,7 @@ data "talos_machine_configuration" "this" {
     ],
     # A rule without a destination prefix would also catch replies to pods, whose routes live in the main table alone.
     [
-      for idx, cidr in var.bootstrap_config.platform_route_cidrs : yamlencode({
+      for idx, cidr in local.effective_bootstrap_config.platform_route_cidrs : yamlencode({
         apiVersion = "v1alpha1"
         kind       = "RoutingRuleConfig"
         name       = tostring(local.network_hostonly_link.rule_priority + idx)

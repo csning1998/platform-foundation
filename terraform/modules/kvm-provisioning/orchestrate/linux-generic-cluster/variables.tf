@@ -6,6 +6,34 @@ variable "paths_config" {
     scripts_root = string
     ssh_config   = string
   })
+  default = null
+
+  validation {
+    condition = (
+      var.paths_config != null ||
+      (var.ansible_root_path != null && var.scripts_root_path != null && var.ssh_config_path != null)
+    )
+    error_message = "Either paths_config or all deprecated path shims (ansible_root_path, scripts_root_path, ssh_config_path) must be set."
+  }
+}
+
+# Deprecated Expand-Contract shims kept until Wave 4 layers migrate to paths_config.
+variable "ansible_root_path" {
+  description = "Deprecated Expand-Contract shim for paths_config.ansible_root."
+  type        = string
+  default     = null
+}
+
+variable "scripts_root_path" {
+  description = "Deprecated Expand-Contract shim for paths_config.scripts_root."
+  type        = string
+  default     = null
+}
+
+variable "ssh_config_path" {
+  description = "Deprecated Expand-Contract shim for paths_config.ssh_config."
+  type        = string
+  default     = null
 }
 
 variable "cluster_identity" {
@@ -97,6 +125,7 @@ variable "network_infrastructure_map" {
         send_proxy_v2            = optional(bool)
       })))
     }))
+    lb_config = optional(any)
   }))
 
   validation {
@@ -144,6 +173,23 @@ variable "vault_agent_identity" {
     common_name     = string
     auth_mount      = string
     pki_mount       = string
+  })
+  sensitive = true
+  default   = null
+}
+
+# Deprecated Expand-Contract shim kept until Wave 4 layers migrate to vault_agent_identity.
+variable "security_vault_agent_identity" {
+  description = "Deprecated Expand-Contract shim for vault_agent_identity."
+  type = object({
+    vault_endpoint = string
+    auth_role_name = string
+    role_name      = string
+    ca_cert_b64    = string
+    issuer_ca_b64  = string
+    common_name    = string
+    auth_path      = string
+    pki_mount_path = string
   })
   sensitive = true
   default   = null

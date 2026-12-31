@@ -17,7 +17,7 @@ module "linux_talos_domain" {
 
   domain_config = {
     create_networks = false
-    talos_iso_path  = var.bootstrap_config.iso_path
+    talos_iso_path  = local.effective_bootstrap_config.iso_path
     os_disk_format  = var.talos_config.os_disk_format
   }
   talos_cluster_vm_config        = local.cluster_vm_config
