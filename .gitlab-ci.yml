@@ -103,3 +103,15 @@ lint:go:
     - >-
       git config --global
       url."https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/".insteadOf "https://${CI_SERVER_HOST}/"
+
+# Stages ansible-galaxy extraction inside the s0 builds volume to prevent extracted files
+# from inheriting overlayfs /tmp random MCS categories that block git clean in later jobs.
+test:ansible:
+  variables:
+    TMPDIR: '${CI_PROJECT_DIR}/.ci-cache/tmp'
+    ANSIBLE_LOCAL_TEMP: '${CI_PROJECT_DIR}/.ci-cache/tmp'
+  before_script:
+    - mkdir -p "${TMPDIR}"
+    - pip install "ansible-core==${ANSIBLE_CORE_VERSION}"
+  after_script:
+    - rm -rf "${CI_PROJECT_DIR}/.ci-cache/tmp"
