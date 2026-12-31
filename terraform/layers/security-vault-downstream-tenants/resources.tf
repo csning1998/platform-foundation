@@ -6,8 +6,81 @@ resource "vault_mount" "kv" {
   type = "kv-v2"
 }
 
-# The SPIRE Parent precedes the Downstream Vault, hence every workstation operator logs in through this mount.
-# The JWT-SVIDs of the SPIRE Parent contain the issuer which the server configuration of the SPIRE Parent sets.
+resource "vault_mount" "registry" {
+  provider = vault.downstream
+
+  path        = "registry"
+  type        = "kv-v2"
+  description = "Cross-owner non-secret platform runtime facts published by platform-foundation"
+}
+
+resource "vault_kv_secret_v2" "registry_vault_downstream_endpoints" {
+  provider = vault.downstream
+
+  mount = vault_mount.registry.path
+  name  = "platform/vault-downstream/endpoints"
+  data_json = jsonencode({
+    endpoint    = local.downstream_vault_config.endpoint
+    fqdn        = local.state.platform_vault_downstream_frontend.listener_identity.common_name
+    service_vip = local.state.platform_vault_downstream_frontend.vault_downstream_endpoint.service_vip
+    api_port    = local.state.platform_vault_downstream_frontend.vault_downstream_endpoint.api_port
+    node_ips = (
+      local.state.platform_vault_downstream_frontend.talos_cluster.enabled
+      ? [
+        for k in sort(keys(local.state.platform_vault_downstream_frontend.talos_cluster.hostonly_addresses)) :
+        local.state.platform_vault_downstream_frontend.talos_cluster.hostonly_addresses[k]
+      ]
+      : local.state.platform_vault_downstream_frontend.generic_cluster.node_ips
+    )
+    pki_mount_path      = local.downstream_vault_config.pki_mount_path
+    node_pki_mount_path = local.node_pki_mount
+    jwt_auth_mount      = local.spire_child_jwt_auth.mount_path
+    jwt_audience        = local.spire_child_jwt_auth.audience
+    kv_mount            = vault_mount.kv.path
+    registry_mount      = vault_mount.registry.path
+  })
+}
+
+resource "vault_kv_secret_v2" "registry_platform_owner" {
+  provider = vault.downstream
+  for_each = local.external_owners
+
+  mount = vault_mount.registry.path
+  name  = "platform/owners/${each.key}"
+  data_json = jsonencode({
+    pki_mount         = each.value.pki_mount_path
+    pki_role          = each.key
+    node_pki_mount    = local.node_pki_mount
+    node_pki_role     = each.key
+    operator_role     = each.value.operator_role
+    workload_role     = each.value.workload_role
+    registrar_kv_path = local.foundation_kv_paths["spire"]["child"].registrar
+  })
+}
+
+resource "vault_kv_secret_v2" "registry_obs_target_spire_parent" {
+  provider = vault.downstream
+
+  mount = vault_mount.registry.path
+  name  = "platform/observability-targets/spire-parent"
+  data_json = jsonencode({
+    node_ips     = local.state.platform_spire_parent.generic_cluster.node_exporter_targets.ips
+    metrics_port = 9988
+  })
+}
+
+resource "vault_kv_secret_v2" "registry_obs_target_haproxy_frontend" {
+  provider = vault.downstream
+
+  mount = vault_mount.registry.path
+  name  = "platform/observability-targets/haproxy-frontend"
+  data_json = jsonencode({
+    node_ips   = local.state.platform_haproxy_frontend.node_exporter_targets.ips
+    stats_port = local.state.foundation_libvirt_resources.foundation_topology.infrastructure[local.state.foundation_libvirt_resources.foundation_topology.identity["haproxy"]["frontend"].cluster_name].service_vip_config.ports["stats"].frontend_port
+  })
+}
+
+# Downstream Vault uses the SPIRE Parent mount for workstation logins because SPIRE Parent precedes Downstream Vault.
 resource "vault_jwt_auth_backend" "spire_parent" {
   provider = vault.downstream
 
@@ -16,7 +89,7 @@ resource "vault_jwt_auth_backend" "spire_parent" {
   type        = "jwt"
 
   oidc_discovery_url    = local.state.platform_spire_parent.spire_oidc.discovery_url
-  oidc_discovery_ca_pem = local.state.platform_spire_parent.spire_oidc.discovery_ca_pem
+  oidc_discovery_ca_pem = local.state.platform_spire_parent.spire_oidc.discovery_ca_cert_pem
   bound_issuer          = local.state.platform_spire_parent.spire_oidc.discovery_url
 
   tune {
@@ -34,7 +107,7 @@ resource "vault_policy" "tenant" {
   policy = jsonencode({ path = local.tenant_policy_paths[each.key] })
 }
 
-# The roles of Child tenants live on the Child mount, which provision-spire-child creates after the SPIRE Child exists.
+# This resource creates only Parent tenant roles because provision-spire-child manages Child tenant roles.
 resource "vault_jwt_auth_backend_role" "tenant" {
   provider = vault.downstream
   for_each = { for name, t in local.tenants : name => t if t.issuer == "parent" }
@@ -50,7 +123,6 @@ resource "vault_jwt_auth_backend_role" "tenant" {
   token_max_ttl   = 60 * 60
 }
 
-# The administrator policy grants CRUD on tenant KV, PKI, OIDC, Kubernetes auth mounts, identity, and policies.
 resource "vault_policy" "operator" {
   provider = vault.downstream
 

@@ -1,38 +1,46 @@
 
-# Vault OSS bounds neither the content of a policy nor the policies of an auth role, hence a component operator does not write any policy.
-# This layer declares every workload policy of a component, and the operator assigns only those names through allowed_parameters.
+# Pre-declares workload policies here because Vault OSS cannot constrain policy content or role policy assignment.
 locals {
-  # Cross-component KV grants and in-cluster workloads of each component, keyed as the component operators.
   component_workloads = {
     "cilium" = {
-      kv_read_paths             = [local.foundation_kv_paths["harbor-origin"]["frontend"].robot]
-      kv_write_folders          = []
-      cluster_issuer            = true
-      external_secrets_kv_paths = ["${local.foundation_kv_paths["cilium"]["hubble"].addon}-hubble-ui"]
+      kv_read_paths       = [local.foundation_kv_paths["harbor-upstream"]["frontend"].robot]
+      kv_write_folders    = []
+      cluster_issuer      = true
+      mesh_cluster_issuer = true
+      external_secrets_kv_paths = [
+        local.state.foundation_libvirt_resources.foundation_vault_path.addon_paths.hubble_ui,
+        "${local.state.foundation_libvirt_resources.foundation_vault_path.oidc_client_base_path}/hubble-ui",
+      ]
     }
     "keycloak" = {
-      kv_read_paths             = [local.foundation_kv_paths["harbor-origin"]["frontend"].robot]
-      kv_write_folders          = ["${local.foundation_project_code}/keycloak/oidc/clients"]
+      kv_read_paths = [local.foundation_kv_paths["harbor-upstream"]["frontend"].robot]
+      kv_write_folders = [
+        local.state.foundation_libvirt_resources.foundation_vault_path.oidc_client_base_path,
+        "opgitlab/keycloak/frontend/oidc-client",
+      ]
       cluster_issuer            = true
+      mesh_cluster_issuer       = false
       external_secrets_kv_paths = [local.foundation_kv_paths["keycloak"]["frontend"].app]
     }
-    "harbor-origin" = {
-      kv_read_paths             = ["${local.foundation_project_code}/keycloak/oidc/clients/harbor-origin-frontend"]
+    "harbor-upstream" = {
+      kv_read_paths             = [local.state.foundation_libvirt_resources.foundation_vault_path.oidc_client_paths.harbor_upstream_frontend]
       kv_write_folders          = []
-      cluster_issuer            = false
-      external_secrets_kv_paths = []
+      cluster_issuer            = true
+      mesh_cluster_issuer       = false
+      external_secrets_kv_paths = [local.foundation_kv_paths["harbor-upstream"]["frontend"].app]
     }
     "spire-child" = {
       kv_read_paths             = []
       kv_write_folders          = []
-      cluster_issuer            = false
+      cluster_issuer            = true
+      mesh_cluster_issuer       = false
       external_secrets_kv_paths = []
     }
   }
 
   child_tenants = { for name, t in local.tenants : name => t if t.issuer == "child" }
 
-  # The JWT mount of the SPIRE Child uses the cluster name of the Child, which the owned auth scope of the Child operator covers.
+  # Prefixes the SPIRE Child JWT mount with its cluster name to stay within the operator auth scope.
   spire_child_jwt_auth = {
     mount_path = "${local.state.foundation_libvirt_resources.foundation_topology.identity["spire"]["child"].cluster_name}-jwt-svid-provider"
     audience   = local.state.foundation_libvirt_resources.foundation_topology.identity["vault-downstream"]["frontend"].cluster_name
@@ -46,6 +54,12 @@ locals {
       } if w.cluster_issuer
     },
     {
+      for key, w in local.component_workloads : "${local.component_operators[key].cluster_name}-mesh-cluster-issuer" => {
+        "pki-mesh/sign/${local.component_operators[key].cluster_name}"  = { capabilities = ["create", "update"] }
+        "pki-mesh/issue/${local.component_operators[key].cluster_name}" = { capabilities = ["create", "update"] }
+      } if w.mesh_cluster_issuer
+    },
+    {
       for key, w in local.component_workloads : "${local.component_operators[key].cluster_name}-external-secrets" => merge([
         for kv_path in w.external_secrets_kv_paths : {
           "${vault_mount.kv.path}/data/${kv_path}"     = { capabilities = ["read"] }
@@ -55,12 +69,11 @@ locals {
     },
   )
 
-  # The owned auth mounts of an operator admit default and the workload policies which name the cluster of the operator.
   component_assignable = {
     for key, operator in local.component_operators : key => {
       owned = concat(
         ["default"],
-        [for suffix in ["cluster-issuer", "external-secrets"] : "${operator.cluster_name}-${suffix}" if contains(keys(local.workload_policies), "${operator.cluster_name}-${suffix}")],
+        [for suffix in ["cluster-issuer", "mesh-cluster-issuer", "external-secrets"] : "${operator.cluster_name}-${suffix}" if contains(keys(local.workload_policies), "${operator.cluster_name}-${suffix}")],
         key == "spire-child" ? sort(keys(local.child_tenants)) : [],
         key == "spire-child" ? sort([for operator in local.terraform_operators : operator.role_name if operator.server == "child"]) : [],
         key == "spire-child" ? sort(flatten([for o in local.external_owners : [o.operator_role, o.workload_role]])) : [],
@@ -68,7 +81,6 @@ locals {
     }
   }
 
-  # The join tokens remain below the cluster of the component on both SPIRE servers, and the Child operator also records the workstation agent.
   component_operator_paths = {
     for key, operator in local.component_operators : key => merge(
       {
@@ -78,7 +90,7 @@ locals {
         "${vault_mount.kv.path}/metadata/${local.component_kv_paths[key]}"   = { capabilities = ["list"] }
         "${vault_mount.kv.path}/metadata/${local.component_kv_paths[key]}/*" = { capabilities = ["create", "read", "update", "list", "delete"] }
 
-        # Vault 2.2.0 requires sudo on sys/mounts/auth/<path>/tune, which the Vault provider reads and writes.
+        # This rule grants sudo on auth tune paths because Vault 2.2.0 requires it for provider read/write.
         "sys/auth"                                   = { capabilities = ["read"] }
         "sys/auth/${operator.cluster_name}-*"        = { capabilities = ["create", "read", "update", "delete", "sudo"] }
         "sys/mounts/auth/${operator.cluster_name}-*" = { capabilities = ["create", "read", "update", "sudo"] }
@@ -94,10 +106,6 @@ locals {
         "sys/mounts/${local.downstream_vault_config.pki_mount_path}"                     = { capabilities = ["read"] }
         "${local.downstream_vault_config.pki_mount_path}/roles/${operator.cluster_name}" = { capabilities = ["create", "read", "update", "delete"] }
         "${local.downstream_vault_config.pki_mount_path}/issue/${operator.cluster_name}" = { capabilities = ["create", "update"] }
-
-        "${vault_mount.kv.path}/data/${local.foundation_kv_paths["spire"]["child"].registrar}" = {
-          capabilities = key == "spire-child" ? ["create", "read", "update", "delete", "patch"] : ["read"]
-        }
       },
       merge([
         for kv_path in local.component_workloads[key].kv_read_paths : {
@@ -118,9 +126,33 @@ locals {
           }
         ]...)
       ]...),
-      # The Child operator limits the login rate of every owner role on the Child mount.
+      # These rules allow the Child operator to rate-limit owner logins on the Child mount.
       key == "spire-child" ? {
-        "sys/quotas/rate-limit/${operator.cluster_name}-*" = { capabilities = ["create", "read", "update", "delete"] }
+        "sys/quotas/rate-limit/${operator.cluster_name}-*"             = { capabilities = ["create", "read", "update", "delete"] }
+        "${vault_mount.registry.path}/data/platform/spire-child/*"     = { capabilities = ["create", "read", "update", "delete", "patch"] }
+        "${vault_mount.registry.path}/metadata/platform/spire-child/*" = { capabilities = ["create", "read", "update", "list", "delete"] }
+      } : {},
+      key == "harbor-upstream" ? {
+        "${vault_mount.registry.path}/data/platform/harbor-upstream/*"     = { capabilities = ["create", "read", "update", "delete", "patch"] }
+        "${vault_mount.registry.path}/metadata/platform/harbor-upstream/*" = { capabilities = ["create", "read", "update", "list", "delete"] }
+      } : {},
+      key == "keycloak" ? {
+        "${vault_mount.registry.path}/data/platform/observability-targets/keycloak-frontend"     = { capabilities = ["create", "read", "update", "delete", "patch"] }
+        "${vault_mount.registry.path}/metadata/platform/observability-targets/keycloak-frontend" = { capabilities = ["create", "read", "update", "list", "delete"] }
+      } : {},
+      contains(["spire-child", "harbor-upstream", "keycloak"], key) ? {
+        "${local.node_pki_mount}/issue/${local.foundation_owner_code}" = {
+          capabilities = ["create", "update"]
+          allowed_parameters = {
+            "common_name" = [key == "spire-child" ? "${local.foundation_owner_code}-workstation.*" : "${operator.cluster_name}.*"]
+            "ttl"         = ["720h"]
+            "*"           = []
+          }
+        }
+      } : {},
+      key == "cilium" ? {
+        "${vault_mount.registry.path}/data/platform/observability-targets/cilium-hubble"     = { capabilities = ["create", "read", "update", "delete", "patch"] }
+        "${vault_mount.registry.path}/metadata/platform/observability-targets/cilium-hubble" = { capabilities = ["create", "read", "update", "list", "delete"] }
       } : {},
     )
   }
@@ -175,7 +207,7 @@ resource "vault_policy" "component_operator" {
 }
 
 locals {
-  # provision-spire-child creates the roles of the Child operators under the same names.
+  # operator_role_names matches role names created by provision-spire-child for Child operators.
   operator_role_names = merge(
     { "vault-downstream" = vault_jwt_auth_backend_role.operator.role_name },
     { for key, role in vault_jwt_auth_backend_role.component_operator : key => role.role_name },
@@ -183,7 +215,7 @@ locals {
   )
 }
 
-# The roles of the operators on the SPIRE Child live on the Child mount, which provision-spire-child creates.
+# Registers only Parent operators because provision-spire-child creates Child operator roles on the Child mount.
 resource "vault_jwt_auth_backend_role" "component_operator" {
   provider = vault.downstream
   for_each = { for key, operator in local.component_operators : key => operator if operator.server == "parent" }
