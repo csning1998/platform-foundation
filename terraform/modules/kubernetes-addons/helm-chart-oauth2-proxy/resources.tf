@@ -11,7 +11,8 @@ resource "helm_release" "proxy" {
   values = [
     yamlencode(merge(
       {
-        replicaCount = var.proxy_config.replica_count
+        fullnameOverride = var.helm_config.release_name
+        replicaCount     = var.proxy_config.replica_count
         config = {
           existingSecret = var.proxy_config.existing_secret_name
         }
