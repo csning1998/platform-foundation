@@ -143,7 +143,8 @@
 
     - name: "Step 5h. Normalize current and desired NetworkManager route lists"
       vars:
-        _utils_asymmetric_routing_nm_current_routes: "{{ _utils_asymmetric_routing_nm_routes_raw.stdout | default('') | trim }}"
+        _utils_asymmetric_routing_nm_current_routes: >-
+          {{ _utils_asymmetric_routing_nm_routes_raw.stdout | default('') | trim }}
       ansible.builtin.set_fact:
         _utils_asymmetric_routing_nm_merged_routes: >-
           {{ lookup('ansible.builtin.template', 'asymmetric-routing-nm-routes.j2') | trim }}
