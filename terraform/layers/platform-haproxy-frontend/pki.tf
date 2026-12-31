@@ -1,11 +1,10 @@
 
-# The role name equals the identity string of the service, which the tenant ACL scopes by the owner code prefix.
-# The play issues the certificate through the Vault Proxy, hence the private key never enters a Terraform state.
+# This role issues tenant-scoped stats certificates via Vault Proxy to keep private keys out of state.
 resource "vault_pki_secret_backend_role" "stats" {
   backend = local.bastion_pki_platform.mount_path
   name    = local.haproxy_pki_role_name
 
-  allowed_domains    = local.state.foundation_libvirt_resources.foundation_pki.map[module.terraform_layer_context.primary_context.pki_key].dns_san
+  allowed_domains    = local.state.foundation_libvirt_resources.foundation_pki.map[module.terraform_layer_context.primary.context.pki_key].dns_san
   allow_bare_domains = true
   allow_subdomains   = false
   allow_glob_domains = false
@@ -23,5 +22,5 @@ resource "vault_pki_secret_backend_role" "stats" {
   max_ttl = 60 * 60 * 24 * 90 # 90 Days
   ttl     = 60 * 60 * 24 * 90 # 90 Days
 
-  ou = local.state.foundation_libvirt_resources.foundation_pki.map[module.terraform_layer_context.primary_context.pki_key].ou
+  ou = local.state.foundation_libvirt_resources.foundation_pki.map[module.terraform_layer_context.primary.context.pki_key].ou
 }
