@@ -9,14 +9,17 @@ variable "gitlab_terraform_state_base" {
   }
 }
 
-variable "keycloak_admin_user" {
-  description = "Keycloak admin username (human-managed)."
-  type        = string
-  sensitive   = true
+variable "keycloak_bootstrap_users" {
+  description = "Keycloak bootstrap usernames (human-managed)."
+  type = object({
+    admin_user = string
+    db_user    = string
+  })
+  sensitive = true
 }
 
-variable "keycloak_db_user" {
-  description = "Keycloak database username (human-managed)."
-  type        = string
-  sensitive   = true
+variable "keycloak_oidc_user_ids" {
+  description = "Employee identifiers receiving Terraform-generated initial Keycloak passwords in Downstream Vault."
+  type        = list(string)
+  default     = []
 }
