@@ -13,7 +13,7 @@ resource "harbor_replication" "charts" {
   registry_id = harbor_registry.external[each.value.registry_key].registry_id
   override    = true
 
-  # Aggregates remote OCI Helm charts into the central helm-charts project.
+  # dest_namespace aggregates remote OCI Helm charts into the central helm-charts project.
   dest_namespace = harbor_project.proxy_oci["helm_charts"].name
 
   filters {
