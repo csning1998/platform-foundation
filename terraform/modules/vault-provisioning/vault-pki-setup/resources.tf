@@ -23,16 +23,15 @@ resource "vault_pki_secret_backend_intermediate_cert_request" "pki_issuer_csr" {
   type        = "internal"
   common_name = var.pki_settings.intermediate_ca_common_name
   key_type    = "ec"
-  key_bits    = 256
+  key_bits    = 384
 
-  # Force key regeneration on mount recreation because provider state lacks a Read implementation for this resource.
-  # The name includes the key type because Vault rejects a new key type under an existing key name.
-  key_name = "issuer-ec256-${vault_mount.pki_issuer.accessor}"
+  # key_name incorporates mount accessor and key type to regenerate after mount recreation without Read support.
+  key_name = "issuer-ec384-${vault_mount.pki_issuer.accessor}"
 }
 
 resource "vault_pki_secret_backend_root_sign_intermediate" "pki_issuer_signed" {
   provider = vault.signing
-  backend  = var.bastion_pki_inter_mount_path
+  backend  = local.bastion_pki_inter_mount_path
 
   csr                  = vault_pki_secret_backend_intermediate_cert_request.pki_issuer_csr.csr
   common_name          = var.pki_settings.intermediate_ca_common_name
@@ -52,8 +51,8 @@ resource "vault_pki_secret_backend_intermediate_set_signed" "pki_issuer_set" {
 resource "vault_pki_secret_backend_config_issuers" "pki_issuer_default" {
   provider                      = vault.issuing
   backend                       = vault_mount.pki_issuer.path
-  default                       = local.issuer_key_bearing_issuer_ids[0]
-  default_follows_latest_issuer = true
+  default                       = vault_pki_secret_backend_intermediate_set_signed.pki_issuer_set.imported_issuers[0]
+  default_follows_latest_issuer = false
 
   lifecycle {
     precondition {
@@ -87,7 +86,7 @@ resource "vault_pki_secret_backend_role" "pki_leaf_roles" {
   require_cn         = true
 
   key_type  = "ec"
-  key_bits  = 256
+  key_bits  = 384
   key_usage = ["DigitalSignature"]
 
   server_flag = true
@@ -99,7 +98,7 @@ resource "vault_pki_secret_backend_role" "pki_leaf_roles" {
   ou = each.value.ou
 }
 
-# Mounts distinct Kubernetes auth endpoints per cluster to enforce workload identity isolation.
+# This resource mounts distinct Kubernetes auth endpoints per cluster to enforce workload identity isolation.
 resource "vault_auth_backend" "kubernetes" {
   provider = vault.issuing
   for_each = toset(distinct([for k, v in var.pki_roles : v.auth_path if v.auth_method == "kubernetes"]))

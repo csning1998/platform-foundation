@@ -239,7 +239,7 @@ func TestRunMenu_ExitsOnQuitOption(t *testing.T) {
 		terraform: filepath.Join(dir, "terraform"),
 		env:       env,
 		out:       ui.New(&buf, &buf),
-		in:        bufio.NewReader(strings.NewReader("10\n")),
+		in:        bufio.NewReader(strings.NewReader("11\n")),
 	}
 
 	if err := a.runMenu(context.Background()); err != nil {

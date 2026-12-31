@@ -166,6 +166,7 @@ func execute() int {
 		a.packerCmd(),
 		a.terraformCmd(),
 		a.layerCmd(),
+		a.stateAuditCmd(),
 		a.hostsCmd(),
 		a.clusterCmd(),
 		a.libvirtCmd(),

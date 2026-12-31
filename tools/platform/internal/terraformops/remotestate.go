@@ -54,6 +54,16 @@ type RemoteState struct {
 // ListPurgeableStates returns the backend state of every layer under terraformDir/layers except the administration
 // layers, sorted by layer name. The state base is required once a layer declares the HTTP backend.
 func ListPurgeableStates(terraformDir, stateBase string) ([]RemoteState, error) {
+	return listHTTPBackendStates(terraformDir, stateBase, true)
+}
+
+// ListRemoteStates returns the backend state of every layer under terraformDir/layers, including administration layers,
+// sorted by layer name. The state base is required once a layer declares the HTTP backend.
+func ListRemoteStates(terraformDir, stateBase string) ([]RemoteState, error) {
+	return listHTTPBackendStates(terraformDir, stateBase, false)
+}
+
+func listHTTPBackendStates(terraformDir, stateBase string, skipRetained bool) ([]RemoteState, error) {
 	layersDir := filepath.Join(terraformDir, "layers")
 	entries, err := os.ReadDir(layersDir)
 	if err != nil {
@@ -61,7 +71,7 @@ func ListPurgeableStates(terraformDir, stateBase string) ([]RemoteState, error) 
 	}
 	var states []RemoteState
 	for _, entry := range entries {
-		if !entry.IsDir() || strings.HasPrefix(entry.Name(), retainedLayerPrefix) {
+		if !entry.IsDir() || (skipRetained && strings.HasPrefix(entry.Name(), retainedLayerPrefix)) {
 			continue
 		}
 		declared, err := declaresHTTPBackend(filepath.Join(layersDir, entry.Name()))
