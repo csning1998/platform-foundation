@@ -19,10 +19,24 @@
   hosts: "{{ 'vault' if 'vault' in groups else [] }}"
   become: true
   roles:
-    - csning1998.platform_foundation.platform_vault
+    - role: csning1998.platform_foundation.platform_vault
+      vars:
+        platform_vault_advertise_ip: "{{ advertise_ip }}"
+        platform_vault_leader_api_addr: "{{ hostvars[groups['primary'][0]]['advertise_ip'] }}"
+        platform_vault_node_id: "{{ node_id }}"
+        platform_vault_attached_volumes: "{{ attached_volumes | default([]) }}"
+        platform_vault_vault_operator_url: "{{ vault_operator_url }}"
+        platform_vault_vault_operator_ca_cert_path: "{{ vault_operator_ca_cert_path }}"
+        platform_vault_vault_operator_client_cert_path: "{{ vault_operator_client_cert_path | default('') }}"
+        platform_vault_vault_operator_client_key_path: "{{ vault_operator_client_key_path | default('') }}"
 
 - name: "Play [SPIRE]: Configure SPIRE Parent Server"
   hosts: "{{ 'spire_parent' if 'spire_parent' in groups else [] }}"
   become: true
   roles:
-    - csning1998.platform_foundation.platform_spire_parent
+    - role: csning1998.platform_foundation.platform_spire_parent
+      vars:
+        platform_spire_parent_vault_operator_url: "{{ vault_operator_url }}"
+        platform_spire_parent_vault_operator_ca_cert_path: "{{ vault_operator_ca_cert_path }}"
+        platform_spire_parent_vault_operator_client_cert_path: "{{ vault_operator_client_cert_path | default('') }}"
+        platform_spire_parent_vault_operator_client_key_path: "{{ vault_operator_client_key_path | default('') }}"
