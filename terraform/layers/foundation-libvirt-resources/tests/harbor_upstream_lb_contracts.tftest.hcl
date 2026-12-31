@@ -25,6 +25,69 @@ override_data {
   }
 }
 
+variables {
+  foundation_identity = {
+    owner_code      = "platform-foundation"
+    repository_name = "platform-foundation"
+  }
+  external_owner_quotas = {}
+  service_catalog = {
+    "harbor-upstream" = {
+      owner = "devops"
+      stage = "production"
+      components = {
+        "frontend" = {
+          provider       = "kvm"
+          runtime        = "docker"
+          os_disk_format = "qcow2"
+          cidr_index     = 128
+          tags           = ["self-managed-lb"]
+          ip_range       = { start_ip = 200, end_ip = 200 }
+          ssh            = { enabled = true, username = "operator" }
+          ports = {
+            "https" = { frontend_port = 443, backend_port = 443 }
+          }
+        }
+      }
+    }
+    "cilium" = {
+      owner = "devops"
+      stage = "production"
+      components = {
+        "hubble" = {
+          provider       = "kvm"
+          runtime        = "talos"
+          os_disk_format = "raw"
+          cidr_index     = 129
+          ip_range       = { start_ip = 200, end_ip = 200 }
+          ssh            = { enabled = false }
+          ports = {
+            "apid"       = { frontend_port = 50000, backend_port = 50000 }
+            "kubernetes" = { frontend_port = 6443, backend_port = 6443 }
+          }
+        }
+      }
+    }
+    "keycloak" = {
+      owner = "secops"
+      stage = "production"
+      components = {
+        "frontend" = {
+          provider       = "kvm"
+          runtime        = "docker"
+          os_disk_format = "qcow2"
+          cidr_index     = 130
+          ip_range       = { start_ip = 200, end_ip = 200 }
+          ssh            = { enabled = true, username = "operator" }
+          ports = {
+            "https" = { frontend_port = 443, backend_port = 8080 }
+          }
+        }
+      }
+    }
+  }
+}
+
 run "harbor_upstream_avoids_cilium_l2_bootstrap_deadlock" {
   command = plan
 
