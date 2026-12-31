@@ -1,21 +1,29 @@
 ---
-# Resolved once via gather_facts; SUDO_USER indicates the user executing become,
-# while USER represents the non-sudo fallback case. There is no single universal source
-# for "the operator account" on a local-connection play since ansible_user_id is root once become elevates.
+# ansible_user_id resolves to root under become.
+# SUDO_USER identifies the operator account with USER as fallback.
 hypervisor_baseline_operator_user: "{{ lookup('env', 'SUDO_USER') | default(lookup('env', 'USER'), true) }}"
 
 hypervisor_baseline_libvirtd_socket_dropin_dir: /etc/systemd/system/libvirtd.socket.d
 
-# Modular libvirt daemon split (virtqemud/virtnetworkd/virtstoraged) replacing the monolithic libvirtd.
+# Modular libvirt daemon sockets replacing monolithic libvirtd.
 hypervisor_baseline_libvirt_modular_sockets:
   - virtqemud
   - virtnetworkd
   - virtstoraged
 
-# Divided into target/suffix (shared by query-rule and add-rule commands in mss-clamp.yaml)
-# and the differing verb prefixes, centralizing the rule definition in a single location.
+# Shared target and suffix arguments for firewalld direct rules in mss-clamp.yaml.
 hypervisor_baseline_mss_clamp_cidr: ""
 hypervisor_baseline_mss_clamp_value: "1360"
+hypervisor_baseline_mss_clamp_check_verb:
+  - firewall-cmd
+  - --permanent
+  - --direct
+  - --query-rule
+hypervisor_baseline_mss_clamp_add_verb:
+  - firewall-cmd
+  - --permanent
+  - --direct
+  - --add-rule
 
 hypervisor_baseline_mss_clamp_target:
   - ipv4
@@ -35,14 +43,13 @@ hypervisor_baseline_mss_clamp_suffix:
   - --set-mss
   - "{{ hypervisor_baseline_mss_clamp_value }}"
 
-# No RPM repository provides this exporter; the SHA-256 checksum is verified against the release's own
-# checksums.txt (github.com/inovex/prometheus-libvirt-exporter/releases/tag/v2.5.0).
+# Verified against the upstream v2.5.0 release checksums.txt asset.
 hypervisor_baseline_libvirt_exporter_version: "2.5.0"
 hypervisor_baseline_libvirt_exporter_sha256: "2bf3714279ce843c898b27fac31da7a7f0706866754e623e2831a4430fcd0469"
 hypervisor_baseline_libvirt_exporter_rpm_name: >-
   prometheus-libvirt-exporter-{{ hypervisor_baseline_libvirt_exporter_version }}.amd64.rpm
 
-# Local SELinux policy module which grants virtproxyd search access to the
-# libvirt exporter /proc entry. Refer to files/virtproxyd_libvirt_exporter.te.
+# Grants virtproxyd search access to exporter /proc entries.
+# Refer to files/virtproxyd_libvirt_exporter.te for policy rules.
 hypervisor_baseline_selinux_local_dir: /etc/selinux/local
 hypervisor_baseline_virtproxyd_policy_module: virtproxyd_libvirt_exporter

@@ -1,8 +1,5 @@
 ---
-# Libvirt networks configured with `forward mode="route"` permit external connectivity by default
-# but isolate inter-bridge traffic. The auto-managed `libvirt-routed` firewalld zone disables
-# forwarding upon initialization, dropping inter-segment traffic between routed networks
-# unless explicit forwarding is enabled.
+# Enables forwarding disabled by the default libvirt-routed zone policy.
 - name: "Enable inter-segment forwarding within the libvirt-routed zone"
   ansible.posix.firewalld:
     zone: libvirt-routed

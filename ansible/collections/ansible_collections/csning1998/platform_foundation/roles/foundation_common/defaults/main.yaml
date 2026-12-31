@@ -2,6 +2,8 @@
 foundation_common_node_exporter_base:
   package: prometheus-node-exporter
   service: prometheus-node-exporter
+foundation_common_node_exporter_version: "1.13.1"
+foundation_common_node_exporter_sha256: "5c00c5234f1ee45900b25539a5a0ab82146a098c15c16a4ec3bc855b597a6477"
 
 # Grafana Alloy agent release which every image installs.
 foundation_common_alloy_agent_version: "1.17.1"
