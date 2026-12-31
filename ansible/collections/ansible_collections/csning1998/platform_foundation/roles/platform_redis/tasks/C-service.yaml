@@ -33,10 +33,15 @@
     - ansible_os_family == 'Debian'
     - platform_redis_ufw_stat.stat.exists | default(false)
 
-- name: "C1c. Check if firewalld is installed"
-  ansible.builtin.stat:
-    path: /usr/bin/firewall-cmd
-  register: platform_redis_firewalld_stat
+- name: "C1c. Check if firewalld is active"
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - is-active
+      - firewalld
+  register: platform_redis_firewalld_active
+  changed_when: false
+  failed_when: false
   when: ansible_os_family == 'RedHat'
 
 - name: "C1d. Allow Redis and Sentinel TLS ports from client CIDRs (firewalld)"
@@ -67,7 +72,7 @@
       - "{{ platform_redis_sentinel_tls_port }}"
   when:
     - ansible_os_family == 'RedHat'
-    - platform_redis_firewalld_stat.stat.exists | default(false)
+    - platform_redis_firewalld_active.rc | default(1) == 0
 
 - name: "C2. Enable and start Redis services"
   ansible.builtin.systemd:

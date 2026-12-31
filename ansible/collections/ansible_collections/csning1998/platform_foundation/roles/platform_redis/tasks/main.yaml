@@ -60,13 +60,24 @@
 - name: "Section A. Setup Redis Environment"
   ansible.builtin.include_tasks: A-setup.yaml
 
-- name: "Role 81: Configure Network Routing"
+- name: "Role 81: Configure Network Routing (with explicit MSS)"
   ansible.builtin.include_role:
     name: csning1998.platform_foundation.utils_asymmetric_routing
   vars:
     utils_asymmetric_routing_static_routes: "{{ platform_redis_static_routes }}"
-    utils_asymmetric_routing_mss: "{{ platform_redis_routing_mss | default(omit) }}"
-  when: platform_redis_static_routes | default([]) | length > 0
+    utils_asymmetric_routing_mss: "{{ platform_redis_routing_mss }}"
+  when:
+    - platform_redis_static_routes | default([]) | length > 0
+    - platform_redis_routing_mss is defined
+
+- name: "Role 81: Configure Network Routing (default MSS)"
+  ansible.builtin.include_role:
+    name: csning1998.platform_foundation.utils_asymmetric_routing
+  vars:
+    utils_asymmetric_routing_static_routes: "{{ platform_redis_static_routes }}"
+  when:
+    - platform_redis_static_routes | default([]) | length > 0
+    - platform_redis_routing_mss is not defined
 
 - name: "Section B. Configure Redis Instance"
   ansible.builtin.include_tasks: B-configure.yaml
