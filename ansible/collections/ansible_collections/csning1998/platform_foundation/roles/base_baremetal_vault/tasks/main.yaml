@@ -19,15 +19,8 @@
 - name: "Block A: Install Dependencies"
   become: true
   block:
-    - name: "Step A1. Update apt cache"
-      ansible.builtin.apt:
-        update_cache: true
-        cache_valid_time: 3600
-
-    - name: "Step A2. Ensure unzip is installed"
-      ansible.builtin.apt:
-        name: unzip
-        state: present
+    - name: "Step A1. Ensure OS-family dependencies are installed"
+      ansible.builtin.include_tasks: "prereq-{{ ansible_facts['os_family'] | lower }}.yaml"
 
   rescue:
     - name: "Block A: Install Dependencies failed"
@@ -38,7 +31,7 @@
   become: true
   block:
     - name: "Step B0. Check installed Vault version"
-      ansible.builtin.command: vault version
+      ansible.builtin.command: /usr/local/bin/vault version
       register: base_baremetal_vault_installed_version
       changed_when: false
       failed_when: false
@@ -46,8 +39,15 @@
     - name: "Step B1. Download and Unarchive Vault (v{{ base_baremetal_vault_target_version }})"
       vars:
         base_baremetal_vault_zip: >-
-          {{ 'vault_' ~ base_baremetal_vault_target_version ~ '_' ~ base_baremetal_vault_target_os
-             ~ '_' ~ base_baremetal_vault_target_arch ~ '.zip' }}
+          {{
+            'vault_' ~
+            base_baremetal_vault_target_version ~
+            '_' ~
+            base_baremetal_vault_target_os ~
+            '_' ~
+            base_baremetal_vault_target_arch ~
+            '.zip'
+          }}
       ansible.builtin.unarchive:
         src: "https://releases.hashicorp.com/vault/{{ base_baremetal_vault_target_version }}/{{ base_baremetal_vault_zip }}"
         dest: "/usr/local/bin"
@@ -61,7 +61,7 @@
         (base_baremetal_vault_installed_version.stdout | default('')).split() | map('replace', 'v', '')
 
     - name: "Step B2. Verify Vault installation"
-      ansible.builtin.command: vault --version
+      ansible.builtin.command: /usr/local/bin/vault --version
       register: base_baremetal_vault_version_output
       changed_when: false
 

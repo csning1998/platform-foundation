@@ -40,6 +40,7 @@
       ansible.posix.sysctl:
         name: "{{ item.name }}"
         value: "{{ item.value }}"
+        sysctl_file: /etc/sysctl.d/60-base-baremetal-haproxy.conf
         sysctl_set: true
         state: present
         reload: true

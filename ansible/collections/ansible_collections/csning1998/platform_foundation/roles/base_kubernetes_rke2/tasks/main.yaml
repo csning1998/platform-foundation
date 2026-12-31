@@ -1,0 +1,26 @@
+---
+- name: Assert required base_kubernetes_rke2 inputs and OS family are valid
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'RedHat'
+      - base_kubernetes_rke2_version is defined
+      - base_kubernetes_rke2_version is string
+      - (base_kubernetes_rke2_version | trim | length) > 0
+      - base_kubernetes_rke2_sha256 is defined
+      - base_kubernetes_rke2_sha256 is string
+      - (base_kubernetes_rke2_sha256 | trim | length) == 64
+      - base_kubernetes_rke2_arch is defined
+      - base_kubernetes_rke2_arch is string
+      - (base_kubernetes_rke2_arch | trim | length) > 0
+      - base_kubernetes_rke2_install_prefix is defined
+      - base_kubernetes_rke2_install_prefix is string
+      - (base_kubernetes_rke2_install_prefix | trim | length) > 0
+    fail_msg: >-
+      base_kubernetes_rke2 requires a RedHat-family host, non-empty version/arch/install_prefix
+      strings, and a 64-character base_kubernetes_rke2_sha256 digest.
+
+- name: Section A. Apply RedHat/Rocky OS prerequisites for RKE2
+  ansible.builtin.include_tasks: A-prerequisites-os.yaml
+
+- name: Section B. Install RKE2 server binary and systemd units
+  ansible.builtin.include_tasks: B-install-rke2.yaml

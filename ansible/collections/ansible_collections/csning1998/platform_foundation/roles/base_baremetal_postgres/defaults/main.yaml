@@ -28,8 +28,11 @@ base_baremetal_postgres_base:
 
 # Apt Repo (Postgres)
 _base_baremetal_postgres_repo_data: >-
-  {{ base_baremetal_postgres_base.apt_repositories
-  | selectattr('id', 'equalto', 'postgresql') | first }}
+  {{
+    base_baremetal_postgres_base.apt_repositories |
+    selectattr('id', 'equalto', 'postgresql') |
+    first
+  }}
 _base_baremetal_postgres_repo_string: >
   deb [signed-by={{ _base_baremetal_postgres_repo_data.gpg_signed_by_path }}]
   {{ _base_baremetal_postgres_repo_data.url_base }}
@@ -38,6 +41,8 @@ _base_baremetal_postgres_repo_string: >
 
 # Apt Packages (Postgres)
 _base_baremetal_postgres_versioned_packages: >-
-  {{ base_baremetal_postgres_base.packages.apt.postgres
-  | map('regex_replace', '^(.*)$', '\1-' + base_baremetal_postgres_base.versions.postgres)
-  | list }}
+  {{
+    base_baremetal_postgres_base.packages.apt.postgres |
+    map('regex_replace', '^(.*)$', '\1-' + base_baremetal_postgres_base.versions.postgres) |
+    list
+  }}

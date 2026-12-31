@@ -13,10 +13,12 @@ base_docker_harbor_preload:
 base_docker_harbor_sha256: "fd69d363946809ff7821f4fdbaca323e1c55c0649ffa82f8acc6085ff0eb262d"
 
 _base_docker_harbor_download_url_template: >-
-  {{ [
+  {{
+    [
     'https://github.com/goharbor/harbor/releases/download/v',
     base_docker_harbor_preload.version,
     '/harbor-offline-installer-v',
     base_docker_harbor_preload.version,
     '.tgz'
-  ] | join('') }}
+    ] | join('')
+  }}
