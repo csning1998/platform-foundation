@@ -1,6 +1,6 @@
 ---
-# Executed via ansible-runner or manual tag selection, using ANSIBLE_BECOME_PASS for privilege escalation.
-# The plays reach the Bastion KV through the tenant Vault Proxy, which writes the join tokens.
+# Privilege escalation reads ANSIBLE_BECOME_PASS.
+# Bastion KV writes route through the tenant Vault Proxy.
 - name: "Play [Setup]: Dynamic Grouping based on node_role"
   hosts: all
   gather_facts: false
@@ -22,8 +22,34 @@
     - role: csning1998.platform_foundation.utils_spire_agent
       vars:
         utils_spire_agent_instance: parent
+        utils_spire_agent_vault_operator_url: "{{ vault_operator_url }}"
+        utils_spire_agent_vault_operator_ca_cert_path: "{{ vault_operator_ca_cert_path }}"
+        utils_spire_agent_vault_operator_client_cert_path: "{{ vault_operator_client_cert_path | default('') }}"
+        utils_spire_agent_vault_operator_client_key_path: "{{ vault_operator_client_key_path | default('') }}"
+        utils_spire_agent_vault_operator_auth_mount: "{{ vault_operator_auth_mount | default('') }}"
+        utils_spire_agent_vault_operator_role_name: "{{ vault_operator_role_name | default('') }}"
+        utils_spire_agent_vault_operator_wrapper: "{{ vault_operator_wrapper | default('') }}"
+        utils_spire_agent_vault_operator_use_ambient_token: "{{ vault_operator_use_ambient_token | default(false) | bool }}"
+        utils_spire_agent_spire_trust_domain: "{{ spire_trust_domain }}"
+        utils_spire_agent_spire_cluster_name: "{{ spire_cluster_name }}"
+        utils_spire_agent_spire_parent_ip: "{{ spire_parent_ip | default('') }}"
+        utils_spire_agent_spire_parent_server_port: "{{ spire_parent_server_port | default(0) }}"
+        utils_spire_agent_spire_parent_ssh_host: "{{ spire_parent_ssh_host | default('') }}"
+        utils_spire_agent_spire_parent_join_token_kv_path: "{{ spire_parent_join_token_kv_path | default('') }}"
+        utils_spire_agent_attestation_mode: "{{ spire_parent_attestation_mode | default('join_token') }}"
+        utils_spire_agent_x509pop_cert_b64: "{{ spire_parent_x509pop_cert_b64 | default('') }}"
+        utils_spire_agent_x509pop_key_b64: "{{ spire_parent_x509pop_key_b64 | default('') }}"
+        utils_spire_agent_x509pop_pki_mount: "{{ spire_parent_x509pop_pki_mount | default('') }}"
+        utils_spire_agent_x509pop_pki_role: "{{ spire_parent_x509pop_pki_role | default('') }}"
+        utils_spire_agent_x509pop_subject_cn: "{{ spire_parent_x509pop_subject_cn | default('') }}"
+        utils_spire_agent_trust_bundle_pem: >-
+          {{
+            (spire_parent_trust_bundle_b64 | b64decode)
+            if (spire_parent_trust_bundle_b64 | default('') | length > 0)
+            else (spire_parent_trust_bundle_pem | default(''))
+          }}
 
-# Deploys the second workstation SPIRE Agent, which attests to the SPIRE Child through the static agent VIP.
+# Attests to SPIRE Child through the static agent VIP.
 - name: "Play [SPIRE Child Agent]: Provision the SPIRE Agent of this host for the SPIRE Child"
   hosts: "{{ 'host_terraform_operator' if 'host_terraform_operator' in groups else [] }}"
   become: true
@@ -34,18 +60,46 @@
       vars:
         utils_spire_agent_instance: child
         utils_spire_agent_server_kind: child
-        utils_spire_agent_server_address: "{{ spire_child_agent_address }}"
-        utils_spire_agent_server_port: "{{ spire_child_agent_port }}"
-        utils_spire_agent_child_kubeconfig_kv_path: "{{ spire_child_kubeconfig_kv_path }}"
+        utils_spire_agent_spire_parent_ip: "{{ spire_child_agent_ip | default('') }}"
+        utils_spire_agent_spire_parent_server_port: "{{ spire_child_agent_port | default(0) }}"
+        utils_spire_agent_spire_trust_domain: "{{ spire_trust_domain }}"
+        utils_spire_agent_spire_cluster_name: "{{ spire_cluster_name }}"
+        utils_spire_agent_spire_child_join_token_kv_path: "{{ spire_child_join_token_kv_path | default('') }}"
+        utils_spire_agent_vault_operator_url: "{{ vault_operator_url }}"
+        utils_spire_agent_vault_operator_ca_cert_path: "{{ vault_operator_ca_cert_path }}"
+        utils_spire_agent_vault_operator_auth_mount: "{{ vault_operator_auth_mount | default('') }}"
+        utils_spire_agent_vault_operator_role_name: "{{ vault_operator_role_name | default('') }}"
+        utils_spire_agent_vault_operator_wrapper: "{{ vault_operator_wrapper | default('') }}"
+        utils_spire_agent_vault_operator_use_ambient_token: "{{ vault_operator_use_ambient_token | default(false) | bool }}"
+        utils_spire_agent_child_kubeconfig_kv_path: "{{ spire_child_kubeconfig_kv_path | default('') }}"
+        utils_spire_agent_child_api_server_url: "{{ spire_child_api_server_url | default('') }}"
+        utils_spire_agent_child_api_server_ca_cert_b64: "{{ spire_child_api_server_ca_cert_b64 | default('') }}"
+        utils_spire_agent_child_jwt_audience: "{{ spire_child_jwt_audience | default('') }}"
+        utils_spire_agent_child_jwt_spiffe_id: "{{ spire_child_jwt_spiffe_id | default('') }}"
+        utils_spire_agent_attestation_mode: "{{ spire_child_attestation_mode | default('join_token') }}"
+        utils_spire_agent_x509pop_cert_b64: "{{ spire_child_x509pop_cert_b64 | default('') }}"
+        utils_spire_agent_x509pop_key_b64: "{{ spire_child_x509pop_key_b64 | default('') }}"
+        utils_spire_agent_x509pop_pki_mount: "{{ spire_child_x509pop_pki_mount | default('') }}"
+        utils_spire_agent_x509pop_pki_role: "{{ spire_child_x509pop_pki_role | default('') }}"
+        utils_spire_agent_x509pop_subject_cn: "{{ spire_child_x509pop_subject_cn | default('') }}"
+        utils_spire_agent_x509pop_ca_cert_pem: "{{ spire_child_x509pop_ca_cert_b64 | default('') | b64decode }}"
+        utils_spire_agent_trust_bundle_pem: >-
+          {{
+            (spire_child_trust_bundle_b64 | b64decode)
+            if (spire_child_trust_bundle_b64 | default('') | length > 0)
+            else (spire_child_trust_bundle_pem | default(''))
+          }}
 
-# Registers per-component Terraform operator workload identities consumed by downstream external data sources.
+# Registers operator workload identities for downstream data sources.
 - name: "Play [Terraform Operator Identity]: Register JWT-SVID fetch wrapper"
   hosts: "{{ 'host_terraform_operator' if 'host_terraform_operator' in groups else [] }}"
   become: true
   tags:
     - terraform_operator_identity
   vars:
-    # Normalizes input formats by accepting JSON-encoded strings from automation runners or native YAML lists.
+    utils_vault_kv2_read_vault_operator_client_cert_path: "{{ vault_operator_client_cert_path | default('') }}"
+    utils_vault_kv2_read_vault_operator_client_key_path: "{{ vault_operator_client_key_path | default('') }}"
+    # Accepts either a JSON-encoded string or a native YAML list.
     _utils_terraform_operator_identity_names_raw: "{{ utils_terraform_operator_identity_names | default([]) }}"
     _utils_terraform_operator_identity_names: >-
       {{
@@ -66,6 +120,36 @@
           _utils_terraform_operator_identity_spiffe_paths_raw
         )
       }}
+    _utils_terraform_operator_identity_service_user_map_raw: >-
+      {{ utils_terraform_operator_identity_service_user_map | default({}) }}
+    _utils_terraform_operator_identity_service_user_map: >-
+      {{
+        (_utils_terraform_operator_identity_service_user_map_raw is string) |
+        ternary(
+          _utils_terraform_operator_identity_service_user_map_raw | from_json,
+          _utils_terraform_operator_identity_service_user_map_raw
+        )
+      }}
+    _utils_terraform_operator_identity_wrapper_name_map_raw: >-
+      {{ utils_terraform_operator_identity_wrapper_name_map | default({}) }}
+    _utils_terraform_operator_identity_wrapper_name_map: >-
+      {{
+        (_utils_terraform_operator_identity_wrapper_name_map_raw is string) |
+        ternary(
+          _utils_terraform_operator_identity_wrapper_name_map_raw | from_json,
+          _utils_terraform_operator_identity_wrapper_name_map_raw
+        )
+      }}
+    _utils_terraform_operator_identity_parent_spiffe_paths_map_raw: >-
+      {{ utils_terraform_operator_identity_parent_spiffe_paths_map | default({}) }}
+    _utils_terraform_operator_identity_parent_spiffe_paths_map: >-
+      {{
+        (_utils_terraform_operator_identity_parent_spiffe_paths_map_raw is string) |
+        ternary(
+          _utils_terraform_operator_identity_parent_spiffe_paths_map_raw | from_json,
+          _utils_terraform_operator_identity_parent_spiffe_paths_map_raw
+        )
+      }}
   tasks:
     - name: "Register workload identity"
       ansible.builtin.include_role:
@@ -74,9 +158,73 @@
         utils_terraform_operator_identity_name: "{{ _operator_identity_name }}"
         utils_terraform_operator_identity_spiffe_path: >-
           {{ _utils_terraform_operator_identity_spiffe_paths[_operator_identity_name] }}
-        # The platform CLI calls spire-fetch-<identity> on both SPIRE servers.
-        # The wrapper name therefore omits the instance suffix.
-        utils_terraform_operator_identity_wrapper_name: "spire-fetch-{{ _operator_identity_name }}"
+        utils_terraform_operator_identity_spire_trust_domain: "{{ spire_trust_domain }}"
+        utils_terraform_operator_identity_child_api_server_url: "{{ spire_child_api_server_url | default('') }}"
+        utils_terraform_operator_identity_child_api_server_ca_cert_b64: >-
+          {{ spire_child_api_server_ca_cert_b64 | default('') }}
+        utils_terraform_operator_identity_child_jwt_audience: "{{ spire_child_jwt_audience | default('') }}"
+        utils_terraform_operator_identity_child_jwt_spiffe_id: "{{ spire_child_jwt_spiffe_id | default('') }}"
+        utils_terraform_operator_identity_spire_cluster_name: "{{ spire_cluster_name }}"
+        utils_terraform_operator_identity_spire_parent_ssh_host: "{{ spire_parent_ssh_host | default('') }}"
+        utils_terraform_operator_identity_spire_child_join_token_kv_path: >-
+          {{ spire_child_join_token_kv_path | default('') }}
+        utils_terraform_operator_identity_spire_parent_join_token_kv_path: >-
+          {{ spire_parent_join_token_kv_path | default('') }}
+        utils_terraform_operator_identity_vault_operator_url: "{{ vault_operator_url }}"
+        utils_terraform_operator_identity_vault_operator_ca_cert_path: "{{ vault_operator_ca_cert_path }}"
+        utils_terraform_operator_identity_vault_operator_auth_mount: "{{ vault_operator_auth_mount | default('') }}"
+        utils_terraform_operator_identity_vault_operator_role_name: "{{ vault_operator_role_name | default('') }}"
+        utils_terraform_operator_identity_vault_operator_wrapper: "{{ vault_operator_wrapper | default('') }}"
+        utils_terraform_operator_identity_vault_operator_use_ambient_token: >-
+          {{ vault_operator_use_ambient_token | default(false) | bool }}
+        utils_terraform_operator_identity_node_attestor: >-
+          {{
+            (
+              spire_child_attestation_mode | default('join_token')
+            ) if (utils_terraform_operator_identity_spire_instance | default('parent')) == 'child'
+            else (spire_parent_attestation_mode | default('join_token'))
+          }}
+        utils_terraform_operator_identity_x509pop_node_alias_spiffe_id: >-
+          {{
+            (
+              spire_child_x509pop_node_alias_spiffe_id | default('')
+            ) if (utils_terraform_operator_identity_spire_instance | default('parent')) == 'child'
+            else (spire_parent_x509pop_node_alias_spiffe_id | default(''))
+          }}
+        utils_terraform_operator_identity_x509pop_subject_cn: >-
+          {{
+            (
+              spire_child_x509pop_subject_cn | default('')
+            ) if (utils_terraform_operator_identity_spire_instance | default('parent')) == 'child'
+            else (spire_parent_x509pop_subject_cn | default(''))
+          }}
+        utils_terraform_operator_identity_parent_spiffe_paths: >-
+          {{
+            _utils_terraform_operator_identity_parent_spiffe_paths_map
+            .get(_operator_identity_name, [])
+          }}
+        utils_terraform_operator_identity_allowed_audiences: >-
+          {{
+            (
+              (utils_terraform_operator_identity_allowed_audiences_override is string) |
+              ternary(
+                utils_terraform_operator_identity_allowed_audiences_override | from_json,
+                utils_terraform_operator_identity_allowed_audiences_override
+              )
+            )
+            if (utils_terraform_operator_identity_allowed_audiences_override | default('') | string | length > 0)
+            else [utils_terraform_operator_identity_jwt_audience | default('vault')]
+          }}
+        utils_terraform_operator_identity_service_user: >-
+          {{
+            _utils_terraform_operator_identity_service_user_map
+            .get(_operator_identity_name, 'svc-' ~ _operator_identity_name)
+          }}
+        utils_terraform_operator_identity_wrapper_name: >-
+          {{
+            _utils_terraform_operator_identity_wrapper_name_map
+            .get(_operator_identity_name, 'spire-fetch-' ~ _operator_identity_name)
+          }}
       loop: "{{ _utils_terraform_operator_identity_names }}"
       loop_control:
         loop_var: _operator_identity_name
@@ -87,10 +235,22 @@
         tasks_from: reconcile.yaml
       vars:
         utils_terraform_operator_identity_reconcile_identities: "{{ _utils_terraform_operator_identity_spiffe_paths }}"
+        utils_terraform_operator_identity_reconcile_wrapper_names: >-
+          {{ _utils_terraform_operator_identity_wrapper_name_map.values() | list | unique }}
+        utils_terraform_operator_identity_child_api_server_url: "{{ spire_child_api_server_url | default('') }}"
+        utils_terraform_operator_identity_child_api_server_ca_cert_b64: >-
+          {{ spire_child_api_server_ca_cert_b64 | default('') }}
+        utils_terraform_operator_identity_child_jwt_audience: "{{ spire_child_jwt_audience | default('') }}"
+        utils_terraform_operator_identity_child_jwt_spiffe_id: "{{ spire_child_jwt_spiffe_id | default('') }}"
+        utils_terraform_operator_identity_spire_parent_ssh_host: "{{ spire_parent_ssh_host | default('') }}"
+        utils_terraform_operator_identity_vault_operator_url: "{{ vault_operator_url }}"
+        utils_terraform_operator_identity_vault_operator_ca_cert_path: "{{ vault_operator_ca_cert_path }}"
+        utils_terraform_operator_identity_vault_operator_auth_mount: "{{ vault_operator_auth_mount | default('') }}"
+        utils_terraform_operator_identity_vault_operator_role_name: "{{ vault_operator_role_name | default('') }}"
+        utils_terraform_operator_identity_vault_operator_wrapper: "{{ vault_operator_wrapper | default('') }}"
 
-# Validates the wrappers without privilege escalation to verify drop-in sudoers permissions.
-# The Vault login with each JWT-SVID belongs to security-vault-downstream-tenants.
-# The login succeeds after the Downstream Vault trusts the SPIRE server of each identity.
+# Runs unprivileged to verify sudoers drop-in permissions.
+# JWT-SVID Vault login belongs to security-vault-downstream-tenants.
 - name: "Play [Terraform Operator Verify]: Fetch a JWT-SVID as each operator identity"
   hosts: "{{ 'host_terraform_operator' if 'host_terraform_operator' in groups else [] }}"
   become: false
@@ -107,11 +267,43 @@
           _terraform_operator_verify_names_raw
         )
       }}
+    _terraform_operator_verify_spiffe_paths_raw: >-
+      {{ utils_terraform_operator_identity_spiffe_paths | default({}) }}
+    _terraform_operator_verify_spiffe_paths: >-
+      {{
+        (_terraform_operator_verify_spiffe_paths_raw is string) |
+        ternary(
+          _terraform_operator_verify_spiffe_paths_raw | from_json,
+          _terraform_operator_verify_spiffe_paths_raw
+        )
+      }}
+    _terraform_operator_verify_wrapper_name_map_raw: >-
+      {{ utils_terraform_operator_identity_wrapper_name_map | default({}) }}
+    _terraform_operator_verify_wrapper_name_map: >-
+      {{
+        (_terraform_operator_verify_wrapper_name_map_raw is string) |
+        ternary(
+          _terraform_operator_verify_wrapper_name_map_raw | from_json,
+          _terraform_operator_verify_wrapper_name_map_raw
+        )
+      }}
   tasks:
-    # Retries JWT retrieval until the agent sync cycle completes new registration entry propagation.
+    # Retries until the SPIRE Agent sync cycle propagates new entries.
     - name: "Step V1. Fetch a JWT-SVID through the wrapper of each identity"
       ansible.builtin.command:
-        cmd: "/usr/local/bin/spire-fetch-{{ item }}"
+        argv: >-
+          {{
+            [
+              '/usr/local/bin/' ~ (
+                _terraform_operator_verify_wrapper_name_map
+                .get(item, 'spire-fetch-' ~ item)
+              )
+            ] + (
+              ['-spiffeID', _terraform_operator_verify_spiffe_paths[item]]
+              if item in _terraform_operator_verify_spiffe_paths
+              else []
+            )
+          }}
       loop: "{{ _terraform_operator_verify_names }}"
       register: _terraform_operator_verify_jwt
       until: _terraform_operator_verify_jwt.rc == 0
@@ -120,7 +312,7 @@
       changed_when: false
       no_log: true
 
-    # The JWT payload is base64url without padding, and the filter takes standard base64 with padding.
+    # Converts unpadded base64url payloads to padded standard base64 for b64decode.
     - name: "Step V2. Assert that each JWT-SVID contains the issuer which the Downstream Vault binds"
       vars:
         _payload: "{{ (item.stdout | from_json).jwt.split('.')[1] | replace('-', '+') | replace('_', '/') }}"

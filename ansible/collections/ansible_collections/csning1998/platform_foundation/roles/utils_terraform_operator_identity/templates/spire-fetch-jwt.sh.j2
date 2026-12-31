@@ -4,14 +4,59 @@
 set -eu
 
 SOCKET_PATH="{{ utils_terraform_operator_identity_spire_agent_socket_dir }}/api.sock"
+AUDIENCE="{{ utils_terraform_operator_identity_jwt_audience }}"
+AUDIENCE_EXPLICIT=0
+SPIFFE_ID=""
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -audience)
+      AUDIENCE="${2:?missing value for -audience}"
+      AUDIENCE_EXPLICIT=1
+      shift 2
+      ;;
+    -spiffeID)
+      SPIFFE_ID="${2:?missing value for -spiffeID}"
+      shift 2
+      ;;
+    *)
+      echo "{{ utils_terraform_operator_identity_wrapper_name }}: unknown argument: $1" >&2
+      exit 2
+      ;;
+  esac
+done
+
+case "${SPIFFE_ID}" in
+  /*) SPIFFE_ID="spiffe://{{ utils_terraform_operator_identity_spire_trust_domain }}${SPIFFE_ID}" ;;
+esac
+{% if utils_terraform_operator_identity_parent_spiffe_paths | length > 0 %}
+case "${SPIFFE_ID}" in
+{% for _parent_path in utils_terraform_operator_identity_parent_spiffe_paths %}
+  "spiffe://{{ utils_terraform_operator_identity_spire_trust_domain }}{{ _parent_path }}")
+    SOCKET_PATH="/run/spire-agent-parent/public/api.sock"
+    if [ "${AUDIENCE_EXPLICIT}" -eq 0 ]; then
+      AUDIENCE="vault"
+    fi
+    ;;
+{% endfor %}
+esac
+{% endif %}
+
 STDERR_FILE="$(mktemp)"
 trap 'rm -f "${STDERR_FILE}"' EXIT
 
 set +e
-RAW="$(sudo -n -u {{ utils_terraform_operator_identity_service_user }} \
-  {{ utils_terraform_operator_identity_spire_agent_bin }} api fetch jwt \
-  -audience {{ utils_terraform_operator_identity_jwt_audience }} -socketPath "${SOCKET_PATH}" -output json \
-  2>"${STDERR_FILE}")"
+if [ -n "${SPIFFE_ID}" ]; then
+  RAW="$(sudo -n -u {{ utils_terraform_operator_identity_service_user }} \
+    {{ utils_terraform_operator_identity_spire_agent_bin }} api fetch jwt \
+    -audience "${AUDIENCE}" -spiffeID "${SPIFFE_ID}" -socketPath "${SOCKET_PATH}" -output json \
+    2>"${STDERR_FILE}")"
+else
+  RAW="$(sudo -n -u {{ utils_terraform_operator_identity_service_user }} \
+    {{ utils_terraform_operator_identity_spire_agent_bin }} api fetch jwt \
+    -audience "${AUDIENCE}" -socketPath "${SOCKET_PATH}" -output json \
+    2>"${STDERR_FILE}")"
+fi
 FETCH_STATUS=$?
 set -e
 
