@@ -5,6 +5,8 @@
       ansible.posix.sysctl:
         name: net.ipv4.ip_nonlocal_bind
         value: "1"
+        sysctl_file: /etc/sysctl.d/65-platform-haproxy.conf
+        sysctl_set: true
         state: present
         reload: true
 
@@ -12,6 +14,8 @@
       ansible.posix.sysctl:
         name: "net.ipv4.conf.{{ item }}.arp_ignore"
         value: "1"
+        sysctl_file: /etc/sysctl.d/65-platform-haproxy.conf
+        sysctl_set: true
         state: present
         reload: true
       loop:
@@ -22,6 +26,8 @@
       ansible.posix.sysctl:
         name: "net.ipv4.conf.{{ item }}.arp_announce"
         value: "2"
+        sysctl_file: /etc/sysctl.d/65-platform-haproxy.conf
+        sysctl_set: true
         state: present
         reload: true
       loop:
@@ -32,6 +38,8 @@
       ansible.posix.sysctl:
         name: net.ipv4.ip_forward
         value: "1"
+        sysctl_file: /etc/sysctl.d/65-platform-haproxy.conf
+        sysctl_set: true
         state: present
         reload: true
 
@@ -39,22 +47,25 @@
       ansible.posix.sysctl:
         name: "{{ item.name }}"
         value: "{{ item.value }}"
+        sysctl_file: /etc/sysctl.d/65-platform-haproxy.conf
+        sysctl_set: true
         state: present
         reload: true
-      loop: "{{ platform_haproxy_central_lb_sysctl_hardening }}"
+      loop: "{{ platform_haproxy_sysctl_hardening }}"
 
-    - name: "A1f. Disable Systemd Socket Activation for SSH (Ubuntu specific)"
+    - name: "A1f. Disable Systemd Socket Activation for SSH (Debian/Ubuntu specific)"
       ansible.builtin.systemd:
         name: ssh.socket
         state: stopped
         enabled: false
+      when: ansible_facts['os_family'] == 'Debian'
       failed_when: false
 
     - name: "A1g. Configure SSHD to listen only on Management IP"
       ansible.builtin.lineinfile:
         path: /etc/ssh/sshd_config
         regexp: "^#?ListenAddress "
-        line: "ListenAddress {{ haproxy_listen_address }}"
+        line: "ListenAddress {{ platform_haproxy_listen_ip }}"
         state: present
       notify: Restart sshd Service
 
