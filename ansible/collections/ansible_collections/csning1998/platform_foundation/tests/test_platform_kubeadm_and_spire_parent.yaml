@@ -64,21 +64,21 @@
 
     - name: "Case 3. Render platform_spire_parent server.conf.j2 with telemetry scraper CIDRs"
       vars:
-        spire_parent_node_ip: "10.64.125.200"
-        spire_server_port: 8081
-        spire_trust_domain: "production.example.invalid"
-        spire_oidc_discovery_port: 8443
+        platform_spire_parent_spire_parent_ip: "10.64.125.200"
+        platform_spire_parent_spire_parent_server_port: 8081
+        platform_spire_parent_spire_trust_domain: "production.example.invalid"
+        platform_spire_parent_oidc_discovery_port: 8443
         utils_common_defaults_spire_dir_data: "/var/lib/spire"
         platform_spire_parent_log_level: "INFO"
         platform_spire_parent_ca_ttl: "8760h"
         platform_spire_parent_default_svid_ttl: "1h"
         platform_spire_parent_k8s_psat_clusters: []
         platform_spire_parent_k8s_psat_dir: "/etc/spire/k8s-psat"
-        spire_vault_upstream_addr: "https://vault.example.invalid:8200"
-        spire_vault_upstream_pki_mount_path: "pki-intermediate-spire"
+        platform_spire_parent_upstream_authority_url: "https://vault.example.invalid:8200"
+        platform_spire_parent_upstream_authority_pki_mount: "pki-intermediate-spire"
         platform_spire_parent_upstream_ca_cert_path: "/etc/spire/upstream-ca.pem"
-        platform_spire_parent_upstream_approle_auth_mount_point: "approle"
-        spire_vault_upstream_role_id: "example-role-id"
+        platform_spire_parent_upstream_authority_auth_mount: "approle"
+        platform_spire_parent_upstream_authority_role_id: "example-role-id"
         platform_spire_parent_telemetry_enabled: true
         platform_spire_parent_telemetry_host: "10.64.125.200"
         platform_spire_parent_telemetry_port: 9988
@@ -97,21 +97,21 @@
 
     - name: "Case 4. Render platform_spire_parent server.conf.j2 without scraper CIDRs"
       vars:
-        spire_parent_node_ip: "10.64.125.200"
-        spire_server_port: 8081
-        spire_trust_domain: "production.example.invalid"
-        spire_oidc_discovery_port: 8443
+        platform_spire_parent_spire_parent_ip: "10.64.125.200"
+        platform_spire_parent_spire_parent_server_port: 8081
+        platform_spire_parent_spire_trust_domain: "production.example.invalid"
+        platform_spire_parent_oidc_discovery_port: 8443
         utils_common_defaults_spire_dir_data: "/var/lib/spire"
         platform_spire_parent_log_level: "INFO"
         platform_spire_parent_ca_ttl: "8760h"
         platform_spire_parent_default_svid_ttl: "1h"
         platform_spire_parent_k8s_psat_clusters: []
         platform_spire_parent_k8s_psat_dir: "/etc/spire/k8s-psat"
-        spire_vault_upstream_addr: "https://vault.example.invalid:8200"
-        spire_vault_upstream_pki_mount_path: "pki-intermediate-spire"
+        platform_spire_parent_upstream_authority_url: "https://vault.example.invalid:8200"
+        platform_spire_parent_upstream_authority_pki_mount: "pki-intermediate-spire"
         platform_spire_parent_upstream_ca_cert_path: "/etc/spire/upstream-ca.pem"
-        platform_spire_parent_upstream_approle_auth_mount_point: "approle"
-        spire_vault_upstream_role_id: "example-role-id"
+        platform_spire_parent_upstream_authority_auth_mount: "approle"
+        platform_spire_parent_upstream_authority_role_id: "example-role-id"
         platform_spire_parent_telemetry_enabled: true
         platform_spire_parent_telemetry_host: "10.64.125.200"
         platform_spire_parent_telemetry_port: 9988
@@ -131,9 +131,10 @@
       ansible.builtin.set_fact:
         _spire_b_configure: "{{ lookup('ansible.builtin.file', _b_configure_path) | from_yaml }}"
 
-    - name: "Case 5. Assert telemetry UFW reconciles active or inactive rules without stale CIDRs"
+    - name: "Case 5. Assert telemetry UFW rules and platform allow-list precede enablement"
       vars:
         _b1_tasks: "{{ _spire_b_configure[0].block }}"
+        _b1_names: "{{ _b1_tasks | map(attribute='name') | list }}"
         _ufw_configs: >-
           {%- set out = [] -%}
           {%- for t in _b1_tasks -%}
@@ -144,41 +145,86 @@
           {{ out }}
         _ufw_prune_allow: >-
           {{
-            _ufw_configs
-            | selectattr('rule', 'equalto', 'allow')
-            | selectattr('delete', 'defined')
-            | selectattr('delete', 'equalto', true)
-            | list
+            _ufw_configs |
+            selectattr('rule', 'defined') |
+            selectattr('rule', 'equalto', 'allow') |
+            selectattr('delete', 'defined') |
+            selectattr('delete', 'equalto', true) |
+            list
           }}
         _ufw_prune_deny: >-
           {{
-            _ufw_configs
-            | selectattr('rule', 'equalto', 'deny')
-            | selectattr('delete', 'defined')
-            | selectattr('delete', 'equalto', true)
-            | list
+            _ufw_configs |
+            selectattr('rule', 'defined') |
+            selectattr('rule', 'equalto', 'deny') |
+            selectattr('delete', 'defined') |
+            selectattr('delete', 'equalto', true) |
+            list
           }}
         _ufw_allow_tasks: >-
           {{
-            _ufw_configs
-            | selectattr('rule', 'equalto', 'allow')
-            | rejectattr('delete', 'defined')
-            | list
+            _ufw_configs |
+            selectattr('rule', 'defined') |
+            selectattr('rule', 'equalto', 'allow') |
+            rejectattr('delete', 'defined') |
+            list
           }}
         _ufw_deny_tasks: >-
           {{
-            _ufw_configs
-            | selectattr('rule', 'equalto', 'deny')
-            | rejectattr('delete', 'defined')
-            | list
+            _ufw_configs |
+            selectattr('rule', 'defined') |
+            selectattr('rule', 'equalto', 'deny') |
+            rejectattr('delete', 'defined') |
+            list
           }}
+        _ufw_enable_tasks: >-
+          {{
+            _ufw_configs |
+            selectattr('state', 'defined') |
+            selectattr('state', 'equalto', 'enabled') |
+            list
+          }}
+        _ufw_in_policy_tasks: >-
+          {{
+            _ufw_configs |
+            selectattr('direction', 'defined') |
+            selectattr('direction', 'equalto', 'incoming') |
+            selectattr('policy', 'equalto', 'deny') |
+            list
+          }}
+        _ufw_out_policy_tasks: >-
+          {{
+            _ufw_configs |
+            selectattr('direction', 'defined') |
+            selectattr('direction', 'equalto', 'outgoing') |
+            selectattr('policy', 'equalto', 'allow') |
+            list
+          }}
+        _b1h_task: "{{ _b1_tasks | selectattr('name', 'search', '^B1h\\.') | first }}"
       ansible.builtin.assert:
         that:
           - "'ufw show added' in (_b1_tasks | to_json)"
           - _ufw_prune_allow | length == 1
           - _ufw_prune_deny | length == 1
-          - _ufw_allow_tasks | length == 1
+          - _ufw_allow_tasks | length == 3
           - _ufw_deny_tasks | length == 1
+          - _ufw_in_policy_tasks | length == 1
+          - _ufw_out_policy_tasks | length == 1
+          - _ufw_enable_tasks | length == 1
+          - "'platform_spire_parent_telemetry_port' not in (_b1h_task.vars._platform_ports | string)"
+          - "'platform_spire_parent_spire_parent_server_port' in (_b1h_task.vars._platform_ports | string)"
+          - "'platform_spire_parent_oidc_bind_port' in (_b1h_task.vars._platform_ports | string)"
+          - "'platform_spire_parent_oidc_health_port' in (_b1h_task.vars._platform_ports | string)"
+          - "'platform_spire_parent_ufw_node_exporter_port' in (_b1h_task.vars._platform_ports | string)"
+          - >-
+            (_b1_names.index('B1g. Allow SSH management access before enabling UFW')) <
+            (_b1_names.index('B1k. Enable UFW after all allow rules are applied'))
+          - >-
+            (_b1_names.index('B1h. Allow SPIRE Parent platform service ports before enabling UFW')) <
+            (_b1_names.index('B1k. Enable UFW after all allow rules are applied'))
+          - >-
+            (_b1_names.index('B1f. Deny SPIRE Parent telemetry from all other sources')) <
+            (_b1_names.index('B1k. Enable UFW after all allow rules are applied'))
 
     - name: "Case 6. Evaluate B1d-iii and B1d-iv vars through real ansible-playbook"
       block:
