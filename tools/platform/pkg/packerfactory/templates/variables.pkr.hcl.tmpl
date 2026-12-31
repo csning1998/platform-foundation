@@ -69,8 +69,9 @@ variable "os_spec" {
     version      = string
     iso_url      = string
     iso_checksum = string
+    disk_image   = optional(bool, false)
   })
-  description = "Defines OS-specific metadata (ISO, distro, version)."
+  description = "Defines OS-specific metadata (ISO or cloud image, distro, version)."
 }
 <%- else %>
 variable "os_spec" {
