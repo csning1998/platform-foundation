@@ -36,8 +36,11 @@ resource "kubernetes_endpoint_slice_v1" "main" {
 
   address_type = "IPv4"
 
-  endpoint {
-    addresses = var.service_config.endpoint_addresses
+  dynamic "endpoint" {
+    for_each = var.service_config.endpoint_addresses
+    content {
+      addresses = [endpoint.value]
+    }
   }
 
   dynamic "port" {

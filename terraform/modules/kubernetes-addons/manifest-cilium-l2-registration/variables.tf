@@ -29,7 +29,7 @@ variable "service_config" {
   }
 
   validation {
-    condition     = alltrue([for addr in var.service_config.endpoint_addresses : can(cidrhost("${addr}/32", 0))])
+    condition     = alltrue([for addr in var.service_config.endpoint_addresses : !strcontains(addr, ":") && can(cidrhost("${addr}/32", 0))])
     error_message = "Every entry in service_config.endpoint_addresses MUST be a valid IPv4 address."
   }
 }
