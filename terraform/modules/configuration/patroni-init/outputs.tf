@@ -5,9 +5,16 @@ output "databases" {
 }
 
 output "users" {
-  description = "Created users information"
-  value       = postgresql_role.users
-  sensitive   = true
+  description = "Created users non-credential metadata."
+  value = {
+    for k, v in postgresql_role.users : k => {
+      name            = v.name
+      login           = v.login
+      superuser       = v.superuser
+      create_database = v.create_database
+      roles           = v.roles
+    }
+  }
 }
 
 output "extensions" {

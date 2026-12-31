@@ -12,14 +12,16 @@ locals {
 }
 
 resource "postgresql_role" "users" {
-  for_each = var.users
+  # Map keys are non-secret role names; nonsensitive() keeps for_each valid while var.users stays sensitive.
+  for_each = toset(nonsensitive(keys(var.users)))
 
-  name            = each.key
-  password        = each.value.password
-  login           = each.value.login
-  superuser       = each.value.superuser
-  create_database = each.value.create_database
-  roles           = each.value.roles
+  name                = each.key
+  password_wo         = var.users[each.key].password
+  password_wo_version = nonsensitive(var.users[each.key].password_wo_version)
+  login               = nonsensitive(var.users[each.key].login)
+  superuser           = nonsensitive(var.users[each.key].superuser)
+  create_database     = nonsensitive(var.users[each.key].create_database)
+  roles               = nonsensitive(var.users[each.key].roles)
 }
 
 resource "postgresql_database" "dbs" {
