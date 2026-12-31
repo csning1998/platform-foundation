@@ -14,10 +14,11 @@
       - (base_kubernetes_rke2_arch | trim | length) > 0
       - base_kubernetes_rke2_install_prefix is defined
       - base_kubernetes_rke2_install_prefix is string
-      - (base_kubernetes_rke2_install_prefix | trim | length) > 0
+      - base_kubernetes_rke2_install_prefix in ['/usr/local', '/usr']
     fail_msg: >-
-      base_kubernetes_rke2 requires a RedHat-family host, non-empty version/arch/install_prefix
-      strings, and a 64-character base_kubernetes_rke2_sha256 digest.
+      base_kubernetes_rke2 requires a RedHat-family host, non-empty version and arch
+      strings, a 64-character base_kubernetes_rke2_sha256 digest, and
+      base_kubernetes_rke2_install_prefix in ['/usr/local', '/usr'].
 
 - name: Section A. Apply RedHat/Rocky OS prerequisites for RKE2
   ansible.builtin.include_tasks: A-prerequisites-os.yaml

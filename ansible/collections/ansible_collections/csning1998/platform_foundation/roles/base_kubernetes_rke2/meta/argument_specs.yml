@@ -26,4 +26,8 @@ argument_specs:
         type: str
         required: false
         default: "/usr/local"
-        description: Destination prefix into which the RKE2 release archive is extracted.
+        choices:
+          - "/usr/local"
+          - "/usr"
+        description: >-
+          Standard systemd UnitPath destination prefix into which the RKE2 release archive is extracted.
