@@ -6,13 +6,12 @@ locals {
     key if !contains(keys(lookup(var.operator_identity_config.topology_identity, t.service, {})), t.component)
   ]
 
-  # The identity string <owner>-terraform-operator-<service>-<component> names the role and the policy on the Downstream Vault.
-  # The platform CLI derives the same wrapper name from terraform_operator_subject of each layer.
+  # Each entry matches the Downstream Vault role/policy and platform CLI wrapper naming convention.
   operators = {
     for key, t in var.operator_identity_config.targets : key => {
       server       = var.operator_identity_config.server
       role_name    = "${t.owner}-terraform-operator-${t.service}-${t.component}"
-      wrapper_name = "spire-fetch-${t.owner}-terraform-operator-${t.service}-${t.component}"
+      wrapper_name = "spire-fetch-${t.owner}"
       spiffe_path  = "/${t.owner}/terraform-operator/${t.service}/${t.component}"
       service      = t.service
       component    = t.component

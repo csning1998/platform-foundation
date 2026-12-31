@@ -13,11 +13,11 @@ locals {
   ]...)
 
   components_context = {
-    for role, cluster_name in var.target_clusters : role => local.segments_map[cluster_name]
+    for role, cluster_name in var.target_config.clusters : role => local.segments_map[cluster_name]
   }
 
   primary_role_candidates = [for role, cfg in var.service_config : role if try(cfg.primary, false)]
-  effective_primary_role = var.primary_role != null ? var.primary_role : (
+  effective_primary_role = var.target_config.primary_role != null ? var.target_config.primary_role : (
     length(local.primary_role_candidates) > 0 ? local.primary_role_candidates[0] : one(keys(var.service_config))
   )
 
@@ -42,9 +42,7 @@ locals {
 
   primary_network_config = local.network_infrastructure_map[var.service_config[local.effective_primary_role].network_tier]
 
-  # Full global_topology_network entry per network_tier, exposing ports (frontend and backend)
-  # and node_ips for downstream layers that need non-LB topology data such as metrics endpoints.
-  # The ...[0] grouping mirrors network_infrastructure_map. duplicate tiers always resolve to the same cluster.
+  # network_tier_topology_map indexes full topology entries per tier for non-LB consumers; duplicate tiers share one cluster.
   network_tier_topology_map_grouped = {
     for role, ctx in local.components_context :
     var.service_config[role].network_tier => ctx.network...
@@ -56,11 +54,11 @@ locals {
 }
 
 locals {
-  vault_downstream_url = var.vault_downstream_service_vip != null ? "https://${var.vault_downstream_service_vip}:443" : null
+  vault_downstream_url = var.vault_downstream_config.service_vip != null ? "https://${var.vault_downstream_config.service_vip}:443" : null
 
   # A cluster without SSH, such as a Talos cluster, lacks a guest username.
   guest_vm_credentials = {
-    username = lookup(var.guest_usernames, local.cluster_identity.cluster_name, null)
+    username = lookup(var.host_config.guest_usernames, local.cluster_identity.cluster_name, null)
   }
 }
 
@@ -71,7 +69,7 @@ locals {
     var.image_config.path_override,
     format(
       "%s/services/%s-%s/%s%s.qcow2",
-      var.packer_output_root,
+      var.host_config.packer_output_root,
       var.image_config.distro,
       var.image_config.version,
       var.image_config.service,
@@ -100,14 +98,14 @@ locals {
 
 # Constructs partial Vault Agent identity maps augmented downstream with tenant JWT credentials.
 locals {
-  all_vault_agent_identity_bases = var.vault_downstream_pki_outputs != null ? {
+  all_vault_agent_identity_bases = var.vault_downstream_config.pki_outputs != null ? {
     for role, ctx in local.components_context : role => {
       vault_endpoint = local.vault_downstream_url
-      role_name      = var.vault_downstream_pki_outputs.vault_downstream_pki_configuration.leaf_roles[var.global_pki_map[ctx.pki_key].key].name
-      ca_cert_b64    = var.vault_downstream_pki_outputs.vault_bastion_pki_trust_anchors.content_b64
-      issuer_ca_b64  = var.vault_downstream_pki_outputs.vault_downstream_pki_issuer_cert_b64
+      role_name      = var.vault_downstream_config.pki_outputs.vault_downstream_pki_configuration.leaf_roles[var.global_pki_map[ctx.pki_key].key].name
+      ca_cert_b64    = var.vault_downstream_config.pki_outputs.vault_bastion_pki_trust_anchors.content_b64
+      issuer_ca_b64  = var.vault_downstream_config.pki_outputs.vault_downstream_pki_issuer_cert_b64
       common_name    = var.global_pki_map[ctx.pki_key].dns_san[0]
-      pki_mount_path = var.vault_downstream_pki_outputs.vault_downstream_pki_configuration.path
+      pki_mount_path = var.vault_downstream_config.pki_outputs.vault_downstream_pki_configuration.path
     }
   } : {}
 

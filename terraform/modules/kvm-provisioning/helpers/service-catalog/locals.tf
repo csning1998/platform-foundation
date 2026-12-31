@@ -12,9 +12,9 @@ locals {
         project           = s.project_code
         stage             = s.stage
         owner             = s.owner
-        cluster_name      = "${s.project_code}-${s_name}-${c_name}"
-        storage_pool_name = "${s.project_code}-${s_name}-${c_name}-pool"
-        hash_prefix       = substr(md5("${s.project_code}-${s_name}-${c_name}"), 0, 8)
+        cluster_name      = (s.project_code == s_name || endswith(s.project_code, "-${s_name}")) ? "${s.project_code}-${c_name}" : "${s.project_code}-${s_name}-${c_name}"
+        storage_pool_name = "${(s.project_code == s_name || endswith(s.project_code, "-${s_name}")) ? "${s.project_code}-${c_name}" : "${s.project_code}-${s_name}-${c_name}"}-pool"
+        hash_prefix       = substr(md5((s.project_code == s_name || endswith(s.project_code, "-${s_name}")) ? "${s.project_code}-${c_name}" : "${s.project_code}-${s_name}-${c_name}"), 0, 8)
       }
     }
   ]...)

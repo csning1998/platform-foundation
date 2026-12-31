@@ -15,9 +15,12 @@ variable "node_config" {
   }
 }
 
-variable "storage_pool_name" {
-  description = "Libvirt storage pool name for VM disks."
-  type        = string
+variable "planner_config" {
+  description = "Storage pool name and ordered service segment names attached as additional node interfaces."
+  type = object({
+    storage_pool_name     = string
+    service_segment_names = optional(list(string), [])
+  })
 }
 
 variable "cluster_network" {
@@ -54,12 +57,10 @@ variable "network_infra" {
 }
 
 variable "cluster_network_map" {
-  description = "Full topology network map keyed by cluster_name, used for service segment MAC and CIDR resolution."
-  type        = any
-}
-
-variable "service_segment_names" {
-  description = "Ordered list of service segment names which become additional interfaces on each node."
-  type        = list(string)
-  default     = []
+  description = "Topology network map keyed by cluster_name for service segment MAC, alias, and CIDR resolution."
+  type = map(object({
+    interface_alias = string
+    mac_address     = string
+    cidr_block      = string
+  }))
 }
