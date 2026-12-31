@@ -1,6 +1,8 @@
 
 # The layer does not declare a Vault provider. The plays write the join tokens to the Bastion KV through the platform-foundation Vault Proxy.
 terraform {
+  required_version = "~> 1.17.0"
+
   required_providers {
     ansible = {
       source  = "ansible/ansible"
