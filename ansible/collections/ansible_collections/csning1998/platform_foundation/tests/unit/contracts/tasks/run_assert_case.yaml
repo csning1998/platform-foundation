@@ -9,8 +9,8 @@
       ansible.builtin.set_fact:
         _contract_test_failures: >-
           {{
-            _contract_test_failures
-            + [case_label ~ ': expected assert failure but passed']
+            _contract_test_failures +
+            [case_label ~ ': expected assert failure but passed']
           }}
       when: expect_assert_failure | bool
   rescue:
@@ -18,8 +18,8 @@
       ansible.builtin.set_fact:
         _contract_test_failures: >-
           {{
-            _contract_test_failures
-            + [case_label ~ ': expected assert pass but failed']
+            _contract_test_failures +
+            [case_label ~ ': expected assert pass but failed']
           }}
       when: not (expect_assert_failure | bool)
 
@@ -27,10 +27,11 @@
       ansible.builtin.set_fact:
         _contract_test_failures: >-
           {{
-            _contract_test_failures
-            + [
-              case_label ~ ': got '
-              ~ (ansible_failed_task.action | default('unknown'))
+            _contract_test_failures +
+            [
+              case_label ~
+              ': got ' ~
+              (ansible_failed_task.action | default('unknown'))
             ]
           }}
       when:

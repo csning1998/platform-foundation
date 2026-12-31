@@ -1,0 +1,83 @@
+---
+- name: Inspect task entries recursively for ansible.posix.sysctl persistence rules
+  vars:
+    _current_tasks: "{{ _walk_tasks | default([]) }}"
+    _dropin_pattern: '^/etc/sysctl\.d/[0-9]{2}-[a-z0-9-]+\.conf$'
+  block:
+    - name: Record sysctl tasks violating drop-in or sysctl_set requirements
+      ansible.builtin.set_fact:
+        _sysctl_violations: >-
+          {{
+            _sysctl_violations + (
+              [
+                {
+                  'source': _walk_source,
+                  'task': task_item['name'] | default('unnamed'),
+                  'reasons': (
+                    (['missing sysctl_file'] if 'sysctl_file' not in sysctl_args else [])
+                    + (
+                      ['invalid sysctl_file=' ~ (sysctl_args['sysctl_file'] | string)]
+                      if (
+                        'sysctl_file' in sysctl_args
+                        and not (sysctl_args['sysctl_file'] | string is match(_dropin_pattern))
+                      )
+                      else []
+                    )
+                    + (
+                      ['sysctl_set must be true']
+                      if (sysctl_args['sysctl_set'] | default(false) is not sameas true)
+                      else []
+                    )
+                  )
+                }
+              ]
+              if (
+                ('sysctl_file' not in sysctl_args)
+                or not (sysctl_args['sysctl_file'] | string is match(_dropin_pattern))
+                or (sysctl_args['sysctl_set'] | default(false) is not sameas true)
+              )
+              else []
+            )
+          }}
+        _sysctl_role_dropins: >-
+          {{
+            _sysctl_role_dropins + (
+              [{'role': _walk_role, 'file': sysctl_args['sysctl_file'] | string}]
+              if (
+                'sysctl_file' in sysctl_args
+                and (sysctl_args['sysctl_file'] | string is match(_dropin_pattern))
+              )
+              else []
+            )
+          }}
+      loop: "{{ _current_tasks }}"
+      loop_control:
+        loop_var: task_item
+        label: "{{ task_item['name'] | default('unnamed') }}"
+      vars:
+        sysctl_args: "{{ task_item['ansible.posix.sysctl'] }}"
+      when:
+        - task_item is mapping
+        - "'ansible.posix.sysctl' in task_item"
+
+    - name: Collect nested block, rescue, and always task lists
+      ansible.builtin.set_fact:
+        _nested_walk_tasks: >-
+          {% set children = [] -%}
+          {% for task in _current_tasks -%}
+          {% if task is mapping -%}
+          {% for section in ['block', 'rescue', 'always'] -%}
+          {% if section in task and task[section] is sequence and task[section] is not string -%}
+          {% set _ = children.extend(task[section]) -%}
+          {% endif -%}
+          {% endfor -%}
+          {% endif -%}
+          {% endfor -%}
+          {{ children }}
+
+    - name: Recurse into nested task sections
+      ansible.builtin.include_tasks:
+        file: collect_sysctl_tasks.yaml
+      vars:
+        _walk_tasks: "{{ _nested_walk_tasks }}"
+      when: _nested_walk_tasks | length > 0

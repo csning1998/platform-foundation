@@ -26,10 +26,10 @@
   ansible.builtin.set_fact:
     _contract_test_failures: >-
       {{
-        _contract_test_failures
-        + _malformed_rules
-        + _missing_rules
-        + _count_errors
+        _contract_test_failures +
+        _malformed_rules +
+        _missing_rules +
+        _count_errors
       }}
   vars:
     _pg_hba: "{{ ((_patroni_edge_raw.content | b64decode) | from_yaml).bootstrap.pg_hba }}"

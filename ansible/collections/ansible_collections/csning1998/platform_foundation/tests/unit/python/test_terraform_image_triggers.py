@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 
-REPO_ROOT = Path(__file__).resolve().parents[6]
+REPO_ROOT = Path(__file__).resolve().parents[8]
 KVM_MODULES = REPO_ROOT / "terraform" / "modules" / "kvm-provisioning"
 DOMAIN_RESOURCES = (
     KVM_MODULES / "configure" / "linux-generic-domain" / "resources.tf"

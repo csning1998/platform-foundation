@@ -1,0 +1,115 @@
+---
+- name: Assert at least one dataplane probe target list is provided
+  ansible.builtin.assert:
+    that:
+      - >-
+        (dataplane_arp_targets | length) > 0
+        or (dataplane_route_targets | length) > 0
+        or (dataplane_tcp_targets | length) > 0
+    fail_msg: >-
+      Supply at least one of dataplane_arp_targets,
+      dataplane_route_targets, or dataplane_tcp_targets.
+
+- name: Probe VIP ARP ownership on host bridges
+  ansible.builtin.command:
+    argv:
+      - arping
+      - -c
+      - "3"
+      - -w
+      - "4"
+      - -I
+      - "{{ item.iface }}"
+      - "{{ item.vip }}"
+  loop: "{{ dataplane_arp_targets }}"
+  loop_control:
+    label: "{{ item.vip }}@{{ item.iface }}"
+  become: true
+  register: _dataplane_arp_results
+  changed_when: false
+  failed_when: false
+
+- name: Assert each VIP responds from exactly one expected MAC
+  vars:
+    _macs: >-
+      {{
+        (item.stdout | default(''))
+        | regex_findall('\[([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5})\]')
+        | map('lower')
+        | unique
+        | list
+      }}
+    _expected_mac: "{{ item.item.expect_mac | default('') | lower }}"
+  ansible.builtin.assert:
+    that:
+      - _macs | length == 1
+      - _expected_mac | length == 0 or _macs[0] == _expected_mac
+    fail_msg: >-
+      ARP probe failed for vip={{ item.item.vip }} iface={{ item.item.iface }}:
+      responders={{ _macs }} expected={{ _expected_mac | default('any-single', true) }}
+    success_msg: >-
+      ARP OK vip={{ item.item.vip }} iface={{ item.item.iface }}
+      mac={{ _macs | first | default('none') }}
+  loop: "{{ _dataplane_arp_results.results }}"
+  loop_control:
+    label: "{{ item.item.vip }}@{{ item.item.iface }}"
+
+- name: Probe return-path routing via ip route get
+  ansible.builtin.command:
+    argv: >-
+      {{
+        [
+          'ssh',
+          '-F', item.ssh_config,
+          item.ssh_host,
+          'ip -j route get ' ~ item.client_ip ~ ' from ' ~ item.vip
+        ]
+        if (item.ssh_host | default('') | length > 0)
+        else ['ip', '-j', 'route', 'get', item.client_ip, 'from', item.vip]
+      }}
+  loop: "{{ dataplane_route_targets }}"
+  loop_control:
+    label: "{{ item.vip }}->{{ item.client_ip }}"
+  register: _dataplane_route_results
+  changed_when: false
+
+- name: Assert return-path routing uses expected interface without forbidden NAT egress
+  vars:
+    _routes: "{{ item.stdout | from_json }}"
+    _dev: "{{ (_routes[0].dev | default('')) if (_routes | length > 0) else '' }}"
+    _expect_dev: "{{ item.item.expect_dev | default('') }}"
+    _forbid_dev: "{{ item.item.forbid_dev | default('') }}"
+  ansible.builtin.assert:
+    that:
+      - _routes | length > 0
+      - _dev | length > 0
+      - _expect_dev | length == 0 or _dev == _expect_dev
+      - _forbid_dev | length == 0 or _dev != _forbid_dev
+    fail_msg: >-
+      Route probe failed for client={{ item.item.client_ip }} from={{ item.item.vip }}:
+      dev={{ _dev }} expected={{ _expect_dev }} forbidden={{ _forbid_dev }}
+    success_msg: >-
+      Route OK client={{ item.item.client_ip }} from={{ item.item.vip }} dev={{ _dev }}
+  loop: "{{ _dataplane_route_results.results }}"
+  loop_control:
+    label: "{{ item.item.vip }}->{{ item.item.client_ip }}"
+
+- name: Probe TCP reachability for non-TLS targets
+  ansible.builtin.wait_for:
+    host: "{{ item.host }}"
+    port: "{{ item.port | int }}"
+    timeout: "{{ item.timeout | default(5) | int }}"
+    state: started
+  loop: "{{ dataplane_tcp_targets | rejectattr('tls', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.host }}:{{ item.port }}"
+
+- name: Probe strict HTTPS reachability for TLS targets
+  ansible.builtin.uri:
+    url: "https://{{ item.host }}:{{ item.port }}{{ item.path | default('/') }}"
+    validate_certs: true
+    status_code: "{{ item.expect_status | default([200, 301, 302, 401, 403, 404]) }}"
+    timeout: "{{ item.timeout | default(5) | int }}"
+  loop: "{{ dataplane_tcp_targets | selectattr('tls', 'defined') | selectattr('tls', 'equalto', true) | list }}"
+  loop_control:
+    label: "https://{{ item.host }}:{{ item.port }}"

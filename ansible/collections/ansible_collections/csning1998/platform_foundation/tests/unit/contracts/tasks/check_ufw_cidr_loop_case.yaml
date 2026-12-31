@@ -14,12 +14,17 @@
   ansible.builtin.set_fact:
     _contract_test_failures: >-
       {{
-        _contract_test_failures
-        + (
+        _contract_test_failures +
+        (
           [
-            'case6/' ~ ufw_role ~ '/' ~ cidr_case.label
-            ~ ': got ' ~ (_parsed | to_json)
-            ~ ', expected ' ~ (cidr_case.expected | to_json)
+            'case6/' ~
+            ufw_role ~
+            '/' ~
+            cidr_case.label ~
+            ': got ' ~
+            (_parsed | to_json) ~
+            ', expected ' ~
+            (cidr_case.expected | to_json)
           ]
           if (_parsed != cidr_case.expected or '' in _parsed) else []
         )

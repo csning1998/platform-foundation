@@ -20,23 +20,28 @@
   ansible.builtin.set_fact:
     _contract_test_failures: >-
       {{
-        _contract_test_failures
-        + (
+        _contract_test_failures +
+        (
           [
-            'case6/' ~ socket_case.label ~ '_mount: got '
-            ~ utils_vault_agent_socket_mount_dir
-            ~ ', expected ' ~ socket_case.expected_mount
+            'case6/' ~
+            socket_case.label ~
+            '_mount: got ' ~
+            utils_vault_agent_socket_mount_dir ~
+            ', expected ' ~
+            socket_case.expected_mount
           ]
           if utils_vault_agent_socket_mount_dir != socket_case.expected_mount else []
-        )
-        + (
+        ) +
+        (
           [
-            'case6/' ~ socket_case.label ~ '_address: expected '
-            ~ socket_case.expected_address
+            'case6/' ~
+            socket_case.label ~
+            '_address: expected ' ~
+            socket_case.expected_address
           ]
           if (
-            ('agent_address = "' ~ socket_case.expected_address ~ '"') not in _spiffe_text
-            or '//api.sock' in _spiffe_text
+            ('agent_address = "' ~ socket_case.expected_address ~ '"') not in _spiffe_text or
+            '//api.sock' in _spiffe_text
           ) else []
         )
       }}

@@ -31,9 +31,9 @@
   ansible.builtin.set_fact:
     _contract_test_failures: >-
       {{
-        _contract_test_failures
-        + _missing_expected
-        + _present_forbidden
+        _contract_test_failures +
+        _missing_expected +
+        _present_forbidden
       }}
   vars:
     _hcl_text: "{{ _hcl_case_raw.content | b64decode }}"
