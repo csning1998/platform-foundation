@@ -1,0 +1,46 @@
+global_defs {
+    router_id {{ inventory_hostname }}
+    vrrp_version 2
+    enable_script_security
+    script_user root
+}
+
+vrrp_script chk_rke2_api {
+    script "/usr/bin/curl -sfk --max-time 2 https://127.0.0.1:{{ platform_rke2_api_server_port }}/readyz"
+    interval 2
+    weight -20
+}
+
+vrrp_instance VI_RKE2_VIP {
+    state {{ 'MASTER' if inventory_hostname in (groups['primary'] | default([inventory_hostname])) else 'BACKUP' }}
+    interface {{ _platform_rke2_vip_iface }}
+    virtual_router_id {{ _platform_rke2_vip_vrid_effective }}
+    priority {{ 100 if inventory_hostname in (groups['primary'] | default([inventory_hostname])) else 90 }}
+    advert_int 1
+    nopreempt
+
+    unicast_src_ip {{ platform_rke2_advertise_ip }}
+{% set _peers = (platform_rke2_cluster_ips | reject('equalto', platform_rke2_advertise_ip) | list) %}
+{% if _peers | length > 0 %}
+    unicast_peer {
+{% for peer in _peers %}
+        {{ peer }}
+{% endfor %}
+    }
+{% endif %}
+
+{% if platform_rke2_vip_auth_pass | default('') | length > 0 %}
+    authentication {
+        auth_type PASS
+        auth_pass {{ platform_rke2_vip_auth_pass }}
+    }
+{% endif %}
+
+    virtual_ipaddress {
+        {{ platform_rke2_api_server_vip }}/{{ _platform_rke2_vip_prefix }}
+    }
+
+    track_script {
+        chk_rke2_api
+    }
+}

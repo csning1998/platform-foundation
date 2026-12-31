@@ -1,0 +1,15 @@
+---
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: "{{ item.name }}"
+  namespace: kube-system
+spec:
+  chart: "{{ item.chart }}"
+  version: "{{ item.version }}"
+  targetNamespace: "{{ item.namespace }}"
+  createNamespace: true
+{% if item.values_content | default('') | trim | length > 0 %}
+  valuesContent: |-
+    {{ item.values_content | trim | indent(4) }}
+{% endif %}

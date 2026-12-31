@@ -16,7 +16,7 @@ defaults
 
 {% for fe in platform_kubeadm_haproxy_frontends %}
 frontend {{ fe.name }}
-    bind {{ platform_kubeadm_ha_vip }}:{{ fe.bind_port }}
+    bind {{ platform_kubeadm_vip }}:{{ fe.bind_port }}
     mode tcp
     default_backend {{ fe.name }}_backend
 
@@ -25,7 +25,7 @@ backend {{ fe.name }}_backend
     balance roundrobin
     option tcp-check
 {% for host in groups[fe.backend_group | default('worker')] | default([]) %}
-    server {{ host }} {{ hostvars[host]['advertise_ip'] }}:{{ fe.backend_port }} check
+    server {{ host }} {{ hostvars[host]['platform_kubeadm_advertise_ip'] }}:{{ fe.backend_port }} check
 {% endfor %}
 
 {% endfor %}

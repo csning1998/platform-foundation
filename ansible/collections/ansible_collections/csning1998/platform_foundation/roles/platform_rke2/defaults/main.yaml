@@ -1,0 +1,35 @@
+---
+# RKE2 Defaults (pod and service CIDRs are required inputs with no defaults)
+platform_rke2_cni: "canal"
+platform_rke2_disable_components: []
+platform_rke2_bootstrap_helm_charts: []
+platform_rke2_extra_sans: []
+platform_rke2_supervisor_port: 9345
+platform_rke2_write_kubeconfig_mode: "0600"
+platform_rke2_primary_server_ip: ""
+platform_rke2_join_server_url: ""
+platform_rke2_enable_hubble_firewall: false
+platform_rke2_enable_etcd_metrics_firewall: false
+platform_rke2_extra_firewall_ports: []
+platform_rke2_static_routes: []
+platform_rke2_routing_mss: 0
+platform_rke2_registry_host: ""
+platform_rke2_registry_vip: ""
+platform_rke2_node_extra_hosts: []
+platform_rke2_docker_registry_proxy: ""
+platform_rke2_kubernetes_registry_proxy: ""
+platform_rke2_quay_registry_proxy: ""
+platform_rke2_vault_operator_url: ""
+platform_rke2_vault_operator_ca_cert_path: ""
+platform_rke2_vault_operator_client_cert_path: ""
+platform_rke2_vault_operator_client_key_path: ""
+platform_rke2_vault_operator_auth_mount: ""
+platform_rke2_vault_operator_role_name: ""
+platform_rke2_vault_operator_wrapper: ""
+platform_rke2_vault_operator_spiffe_id: ""
+platform_rke2_vault_operator_use_ambient_token: false
+platform_rke2_vault_agent_jwt_audience: "vault"
+platform_rke2_manage_vip: false
+platform_rke2_vip_vrid: 0
+platform_rke2_vip_auth_pass: ""
+platform_rke2_cluster_ips: []

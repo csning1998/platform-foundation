@@ -1,0 +1,73 @@
+---
+- name: "Block A1: Establish Certificate Trust for Rocky/RedHat OS and containerd"
+  become: true
+  block:
+    - name: "A1a. Ensure ca-certificates package is installed (RedHat)"
+      ansible.builtin.dnf:
+        name: ca-certificates
+        state: present
+      when: ansible_os_family == 'RedHat'
+
+    - name: "A1b. Distribute Vault listener CA to RedHat trust anchor directory"
+      ansible.builtin.copy:
+        content: "{{ platform_rke2_vault_downstream_ca_cert_b64 | b64decode }}"
+        dest: /etc/pki/ca-trust/source/anchors/vault-ca.crt
+        mode: "0644"
+        owner: root
+        group: root
+      notify: Update CA Trust
+
+    - name: "A1c. Flush handlers so OS CA trust includes Vault listener CA"
+      ansible.builtin.meta: flush_handlers
+
+    - name: "A1d. Download Vault PKI issuing CA from Downstream Vault API"
+      ansible.builtin.get_url:
+        url: >-
+          {{
+            (platform_rke2_vault_downstream_url | trim('/')) ~
+            '/v1/' ~
+            (platform_rke2_vault_downstream_pki_mount | trim('/')) ~
+            '/ca/pem'
+          }}
+        dest: /etc/pki/ca-trust/source/anchors/vault-pki-issuing-ca.crt
+        mode: "0644"
+        owner: root
+        group: root
+        validate_certs: true
+      notify: Update CA Trust
+
+    - name: "A1e. Flush handlers after issuing CA download"
+      ansible.builtin.meta: flush_handlers
+
+  rescue:
+    - name: "Block A1: Establish Certificate Trust for Rocky/RedHat OS and containerd failed"
+      ansible.builtin.fail:
+        msg: "{{ ansible_failed_result.msg | default('refer to the task output above') }}"
+
+- name: "Block A2: Configure RKE2 containerd Registry Mirrors"
+  become: true
+  block:
+    - name: "A2a. Ensure RKE2 config directory exists"
+      ansible.builtin.file:
+        path: /etc/rancher/rke2
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: "A2b. Render RKE2 registries.yaml for containerd mirrors"
+      ansible.builtin.template:
+        src: rke2-registries.yaml.j2
+        dest: /etc/rancher/rke2/registries.yaml
+        owner: root
+        group: root
+        mode: "0640"
+      when: >-
+        (platform_rke2_registry_host | default('') | length > 0) or
+        (platform_rke2_node_extra_hosts | default([]) | length > 0)
+      notify: Restart rke2-server
+
+  rescue:
+    - name: "Block A2: Configure RKE2 containerd Registry Mirrors failed"
+      ansible.builtin.fail:
+        msg: "{{ ansible_failed_result.msg | default('refer to the task output above') }}"

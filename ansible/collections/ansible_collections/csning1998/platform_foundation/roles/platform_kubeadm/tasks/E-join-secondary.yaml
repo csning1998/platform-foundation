@@ -33,7 +33,7 @@
 
     - name: "E3b. Wait for API Server VIP to be reachable before joining"
       ansible.builtin.wait_for:
-        host: "{{ platform_kubeadm_ha_vip }}"
+        host: "{{ platform_kubeadm_vip }}"
         port: 6443
         state: started
         timeout: 30

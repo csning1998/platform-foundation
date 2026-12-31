@@ -11,7 +11,7 @@ nodeRegistration:
 discovery:
   bootstrapToken:
 {% if (groups['master'] | length) > 1 %}
-    apiServerEndpoint: "{{ platform_kubeadm_ha_vip }}:6443"
+    apiServerEndpoint: "{{ platform_kubeadm_vip }}:6443"
 {% else %}
     apiServerEndpoint: "{{ hostvars[groups['master'][0]]['platform_kubeadm_advertise_ip'] }}:6443"
 {% endif %}

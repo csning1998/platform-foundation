@@ -1,0 +1,111 @@
+---
+- name: "Block E1: Join secondary RKE2 server to HA cluster"
+  become: true
+  block:
+    - name: "E1a. Resolve primary node and join supervisor URL"
+      ansible.builtin.set_fact:
+        _platform_rke2_primary_node: "{{ groups['primary'] | default([]) | first }}"
+      when: groups['primary'] | default([]) | length > 0
+
+    - name: "E1b. Assert primary node is available in inventory"
+      ansible.builtin.assert:
+        that:
+          - _platform_rke2_primary_node is defined
+          - _platform_rke2_primary_node | length > 0
+        fail_msg: "Secondary RKE2 server join requires at least one host in inventory group 'primary'."
+
+    - name: "E1c. Derive primary server IP and join URL"
+      ansible.builtin.set_fact:
+        _platform_rke2_primary_ip: >-
+          {{
+            platform_rke2_primary_server_ip
+            if (platform_rke2_primary_server_ip | default('') | length > 0)
+            else hostvars[_platform_rke2_primary_node]['platform_rke2_advertise_ip']
+          }}
+        _platform_rke2_join_server_url: >-
+          {{
+            platform_rke2_join_server_url
+            if (platform_rke2_join_server_url | default('') | length > 0)
+            else (
+              'https://' ~
+              (
+                platform_rke2_primary_server_ip
+                if (platform_rke2_primary_server_ip | default('') | length > 0)
+                else hostvars[_platform_rke2_primary_node]['platform_rke2_advertise_ip']
+              ) ~
+              ':' ~
+              (platform_rke2_supervisor_port | string)
+            )
+          }}
+
+    - name: "E1d. Wait for RKE2 supervisor port on primary node"
+      ansible.builtin.wait_for:
+        host: "{{ _platform_rke2_primary_ip }}"
+        port: "{{ platform_rke2_supervisor_port | int }}"
+        timeout: 300
+
+    - name: "E1e. Read node-token from primary RKE2 server"
+      ansible.builtin.slurp:
+        src: /var/lib/rancher/rke2/server/node-token
+      delegate_to: "{{ _platform_rke2_primary_node }}"
+      register: _platform_rke2_node_token_raw
+      no_log: true
+
+    - name: "E1f. Store trimmed node-token fact"
+      ansible.builtin.set_fact:
+        _platform_rke2_node_token: "{{ _platform_rke2_node_token_raw.content | b64decode | trim }}"
+      no_log: true
+
+    - name: "E1g. Ensure /etc/rancher/rke2 directory exists"
+      ansible.builtin.file:
+        path: /etc/rancher/rke2
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: "E1h. Render secondary RKE2 config.yaml with server URL, token, CIDRs, and VIP SAN"
+      vars:
+        _platform_rke2_is_primary: false
+        _platform_rke2_is_secondary: true
+      ansible.builtin.template:
+        src: rke2-config.yaml.j2
+        dest: /etc/rancher/rke2/config.yaml
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+      notify: Restart rke2-server
+
+    - name: "E1i. Enable and start rke2-server.service on secondary node"
+      ansible.builtin.systemd:
+        name: rke2-server.service
+        enabled: true
+        state: started
+        daemon_reload: true
+
+    - name: "E1j. Wait for secondary node kubeconfig generation"
+      ansible.builtin.wait_for:
+        path: /etc/rancher/rke2/rke2.yaml
+        timeout: 300
+
+    - name: "E1k. Verify secondary node joined the cluster"
+      ansible.builtin.command:
+        argv:
+          - /var/lib/rancher/rke2/bin/kubectl
+          - --kubeconfig
+          - /etc/rancher/rke2/rke2.yaml
+          - get
+          - node
+          - "{{ inventory_hostname }}"
+      delegate_to: "{{ _platform_rke2_primary_node }}"
+      register: _platform_rke2_join_verify
+      changed_when: false
+      retries: 30
+      delay: 10
+      until: _platform_rke2_join_verify.rc == 0
+
+  rescue:
+    - name: "Block E1: Join secondary RKE2 server to HA cluster failed"
+      ansible.builtin.fail:
+        msg: "{{ ansible_failed_result.msg | default('refer to the task output above') }}"

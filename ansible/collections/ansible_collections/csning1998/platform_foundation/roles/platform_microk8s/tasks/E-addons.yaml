@@ -19,10 +19,10 @@
 
     - name: "E1c. Enable MetalLB with defined VIP range"
       ansible.builtin.command:
-        cmd: "microk8s enable metallb:{{ metallb_ip_range }}"
+        cmd: "microk8s enable metallb:{{ platform_microk8s_metallb_ip_range }}"
       register: platform_microk8s_metallb_result
       changed_when: "'MetalLB is already enabled' not in platform_microk8s_metallb_result.stdout"
-      when: metallb_ip_range is defined
+      when: platform_microk8s_metallb_ip_range | default('') | length > 0
       retries: 5
       delay: 10
       until: platform_microk8s_metallb_result.rc == 0

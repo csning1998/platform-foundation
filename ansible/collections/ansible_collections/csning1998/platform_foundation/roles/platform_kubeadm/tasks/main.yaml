@@ -1,10 +1,44 @@
 ---
+- name: "Assert platform_kubeadm required named inputs"
+  ansible.builtin.assert:
+    that:
+      - platform_kubeadm_cluster_name is defined
+      - platform_kubeadm_cluster_name | trim | length > 0
+      - platform_kubeadm_pod_cidr is defined
+      - platform_kubeadm_pod_cidr is string
+      - platform_kubeadm_pod_cidr | trim | length > 0
+      - platform_kubeadm_service_cidr is defined
+      - platform_kubeadm_service_cidr is string
+      - platform_kubeadm_service_cidr | trim | length > 0
+      - platform_kubeadm_vip is defined
+      - platform_kubeadm_vip is string
+      - platform_kubeadm_vip | trim | length > 0
+      - platform_kubeadm_registry_vip is defined
+      - platform_kubeadm_registry_vip is string
+      - platform_kubeadm_registry_vip | trim | length > 0
+      - platform_kubeadm_vault_downstream_url is defined
+      - platform_kubeadm_spire_cluster_name is defined
+      - platform_kubeadm_vault_downstream_issuer_cert_b64 is defined
+      - platform_kubeadm_vault_downstream_ca_cert_b64 is defined
+      - platform_kubeadm_vault_downstream_auth_mount is defined
+      - platform_kubeadm_vault_agent_role_name is defined
+      - platform_kubeadm_vault_downstream_pki_mount is defined
+      - platform_kubeadm_vault_downstream_role_name is defined
+      - platform_kubeadm_vault_agent_common_name is defined
+      - platform_kubeadm_vault_downstream_kv_path is defined
+    fail_msg: >-
+      platform_kubeadm requires platform_kubeadm_cluster_name,
+      platform_kubeadm_pod_cidr, platform_kubeadm_service_cidr,
+      platform_kubeadm_vip, platform_kubeadm_registry_vip, and all prefixed
+      Vault Agent inputs to be supplied by the caller.
+
 - name: "Role 81: Configure Network Routing"
   ansible.builtin.include_role:
     name: csning1998.platform_foundation.utils_asymmetric_routing
   vars:
-    routing_static_routes: "{{ kubeadm_static_routes }}"
-  when: kubeadm_static_routes is defined
+    utils_asymmetric_routing_static_routes: "{{ platform_kubeadm_static_routes }}"
+    utils_asymmetric_routing_mss: "{{ platform_kubeadm_routing_mss | default(omit) }}"
+  when: platform_kubeadm_static_routes | default([]) | length > 0
 
 - name: "Section A. Setup Kubeadm Prerequisites"
   ansible.builtin.include_tasks: A-prerequisites.yaml
@@ -17,16 +51,16 @@
     utils_vault_agent_group: "root"
     utils_vault_agent_cert_base_dir: "/etc/kubernetes/certs"
     utils_vault_agent_post_command: "systemctl restart containerd"
-    utils_vault_agent_ip_sans: "{{ platform_kubeadm_advertise_ip }},{{ platform_kubeadm_ha_vip }}"
-    utils_vault_agent_vault_downstream_url: "{{ vault_endpoint }}"
-    utils_vault_agent_spire_cluster_name: "{{ spire_cluster_name }}"
-    utils_vault_agent_vault_downstream_issuer_cert_b64: "{{ vault_intermediate_ca_b64 }}"
-    utils_vault_agent_vault_listener_ca_cert_b64: "{{ vault_ca_cert_b64 }}"
-    utils_vault_agent_auth_mount: "{{ vault_auth_path }}"
-    utils_vault_agent_auth_role_name: "{{ vault_agent_auth_role_name }}"
-    utils_vault_agent_pki_mount: "{{ vault_pki_mount_path }}"
-    utils_vault_agent_pki_role_name: "{{ vault_role_name }}"
-    utils_vault_agent_common_name: "{{ vault_agent_common_name }}"
+    utils_vault_agent_ip_sans: "{{ platform_kubeadm_advertise_ip }},{{ platform_kubeadm_vip }}"
+    utils_vault_agent_vault_downstream_url: "{{ platform_kubeadm_vault_downstream_url }}"
+    utils_vault_agent_spire_cluster_name: "{{ platform_kubeadm_spire_cluster_name }}"
+    utils_vault_agent_vault_downstream_issuer_cert_b64: "{{ platform_kubeadm_vault_downstream_issuer_cert_b64 }}"
+    utils_vault_agent_vault_listener_ca_cert_b64: "{{ platform_kubeadm_vault_downstream_ca_cert_b64 }}"
+    utils_vault_agent_auth_mount: "{{ platform_kubeadm_vault_downstream_auth_mount }}"
+    utils_vault_agent_auth_role_name: "{{ platform_kubeadm_vault_agent_role_name }}"
+    utils_vault_agent_pki_mount: "{{ platform_kubeadm_vault_downstream_pki_mount }}"
+    utils_vault_agent_pki_role_name: "{{ platform_kubeadm_vault_downstream_role_name }}"
+    utils_vault_agent_common_name: "{{ platform_kubeadm_vault_agent_common_name }}"
 
 - name: "Section B. Configure HAProxy (Masters)"
   ansible.builtin.include_tasks: B-haproxy.yaml
