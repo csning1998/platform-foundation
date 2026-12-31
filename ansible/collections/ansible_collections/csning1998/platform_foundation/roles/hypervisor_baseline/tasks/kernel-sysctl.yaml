@@ -4,6 +4,7 @@
   ansible.posix.sysctl:
     name: "{{ item.name }}"
     value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/55-hypervisor-baseline.conf
     sysctl_set: true
     state: present
     reload: true

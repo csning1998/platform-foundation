@@ -16,16 +16,36 @@
 - name: "Block A: Fetch Authentication Material"
   become: true
   block:
+    - name: "Step A0. Assert valid utils_vault_agent_helper_runtime settings"
+      ansible.builtin.assert:
+        that:
+          - utils_vault_agent_helper_runtime in ['docker', 'systemd']
+          - >-
+            utils_vault_agent_helper_runtime != 'systemd' or (
+              (utils_vault_agent_helper_binary_path | trim | length > 0) and
+              (utils_vault_agent_helper_service_name | trim | length > 0) and
+              (utils_vault_agent_helper_user | trim | length > 0) and
+              (utils_vault_agent_helper_group | trim | length > 0) and
+              (utils_vault_agent_helper_version | trim | length > 0) and
+              (utils_vault_agent_helper_arch | trim | length > 0) and
+              (utils_vault_agent_helper_sha256 | trim | length > 0)
+            )
+        fail_msg: "Invalid utils_vault_agent_helper_runtime or missing native spiffe-helper settings."
+
     - name: "Step A1. Create Vault Agent Config and JWT Output Directories"
       ansible.builtin.file:
-        path: "{{ item }}"
+        path: "{{ item.path }}"
         state: directory
-        owner: root
-        group: root
+        owner: "{{ item.owner }}"
+        group: "{{ item.group }}"
         mode: "0755"
       loop:
-        - "{{ utils_vault_agent_config_dir }}"
-        - "{{ utils_vault_agent_jwt_dir }}"
+        - path: "{{ utils_vault_agent_config_dir }}"
+          owner: root
+          group: root
+        - path: "{{ utils_vault_agent_jwt_dir }}"
+          owner: "{{ utils_vault_agent_helper_user if utils_vault_agent_helper_runtime == 'systemd' else 'root' }}"
+          group: "{{ utils_vault_agent_helper_group if utils_vault_agent_helper_runtime == 'systemd' else 'root' }}"
 
     # Restricts sink token access to root, isolating it from vault:vault files in utils_vault_agent_config_dir.
     - name: "Step A1b. Create dedicated Vault Agent token sink directory"
@@ -40,10 +60,12 @@
       ansible.builtin.template:
         src: spiffe-helper.conf.j2
         dest: "{{ utils_vault_agent_config_dir }}/spiffe-helper.conf"
-        owner: root
-        group: root
+        owner: "{{ utils_vault_agent_helper_user if utils_vault_agent_helper_runtime == 'systemd' else 'root' }}"
+        group: "{{ utils_vault_agent_helper_group if utils_vault_agent_helper_runtime == 'systemd' else 'root' }}"
         mode: "0644"
-      notify: Restart spiffe-helper Container
+      notify:
+        - Restart spiffe-helper Container
+        - Restart spiffe-helper Service
 
     # Documentation: documentation/architecture/platform-spire-parent-frontend.md Section 6 Item B.
     - name: "Step A3. Run spiffe-helper Container"
@@ -59,6 +81,100 @@
           - "{{ utils_vault_agent_socket_mount_dir }}:{{ utils_vault_agent_socket_mount_dir }}:ro"
           - "{{ utils_vault_agent_jwt_dir }}:{{ utils_vault_agent_jwt_dir }}:rw"
           - "{{ utils_vault_agent_config_dir }}/spiffe-helper.conf:/config/spiffe-helper.conf:ro"
+      when: utils_vault_agent_helper_runtime == 'docker'
+
+    - name: "Step N1. Check installed native spiffe-helper version"
+      ansible.builtin.command: "{{ utils_vault_agent_helper_binary_path }} -version"
+      register: _utils_vault_agent_helper_installed_version
+      changed_when: false
+      failed_when: false
+      when: utils_vault_agent_helper_runtime == 'systemd'
+
+    - name: "Step N2. Download and install native spiffe-helper binary"
+      when:
+        - utils_vault_agent_helper_runtime == 'systemd'
+        - >-
+          (_utils_vault_agent_helper_installed_version.rc | default(1)) != 0 or
+          utils_vault_agent_helper_version not in (
+            (_utils_vault_agent_helper_installed_version.stdout | default('')) ~ ' ' ~
+            (_utils_vault_agent_helper_installed_version.stderr | default(''))
+          )
+      vars:
+        _helper_tarball: >-
+          {{
+            "spiffe-helper_v" ~
+            utils_vault_agent_helper_version ~
+            "_Linux-" ~
+            utils_vault_agent_helper_arch ~
+            ".tar.gz"
+          }}
+      block:
+        - name: "Step N2a. Create private temporary extraction directory"
+          ansible.builtin.tempfile:
+            state: directory
+            prefix: spiffe-helper-native-
+          register: _utils_vault_agent_helper_tmp_dir
+
+        - name: "Step N2b. Download spiffe-helper tarball with checksum verification"
+          ansible.builtin.get_url:
+            url: >-
+              {{
+                "https://github.com/spiffe/spiffe-helper/releases/download/v" ~
+                utils_vault_agent_helper_version ~
+                "/" ~
+                _helper_tarball
+              }}
+            dest: "{{ _utils_vault_agent_helper_tmp_dir.path }}/{{ _helper_tarball }}"
+            checksum: "sha256:{{ utils_vault_agent_helper_sha256 }}"
+            mode: "0600"
+            timeout: 60
+          register: _utils_vault_agent_helper_download
+          retries: 3
+          delay: 5
+          until: _utils_vault_agent_helper_download is succeeded
+
+        - name: "Step N2c. Extract spiffe-helper archive"
+          ansible.builtin.unarchive:
+            src: "{{ _utils_vault_agent_helper_tmp_dir.path }}/{{ _helper_tarball }}"
+            dest: "{{ _utils_vault_agent_helper_tmp_dir.path }}"
+            remote_src: true
+
+        - name: "Step N2d. Install spiffe-helper binary"
+          ansible.builtin.copy:
+            src: "{{ _utils_vault_agent_helper_tmp_dir.path }}/spiffe-helper"
+            dest: "{{ utils_vault_agent_helper_binary_path }}"
+            remote_src: true
+            owner: root
+            group: root
+            mode: "0755"
+          notify: Restart spiffe-helper Service
+      always:
+        - name: "Step N2e. Clean up temporary extraction directory"
+          ansible.builtin.file:
+            path: "{{ _utils_vault_agent_helper_tmp_dir.path }}"
+            state: absent
+          when: _utils_vault_agent_helper_tmp_dir.path is defined
+
+    - name: "Step N3. Render native spiffe-helper systemd unit"
+      ansible.builtin.template:
+        src: spiffe-helper.service.j2
+        dest: "/etc/systemd/system/{{ utils_vault_agent_helper_service_name }}.service"
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart spiffe-helper Service
+      when: utils_vault_agent_helper_runtime == 'systemd'
+
+    - name: "Step N4. Enable and start native spiffe-helper service"
+      ansible.builtin.systemd:
+        name: "{{ utils_vault_agent_helper_service_name }}"
+        state: started
+        enabled: true
+        daemon_reload: true
+      when: utils_vault_agent_helper_runtime == 'systemd'
+
+    - name: "Step N5. Flush handlers so spiffe-helper restarts before waiting for JWT-SVID"
+      ansible.builtin.meta: flush_handlers
 
     - name: "Step A4. Wait for a JWT-SVID to be issued"
       ansible.builtin.wait_for:

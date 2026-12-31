@@ -40,8 +40,16 @@ utils_vault_agent_wait_file: "{{ utils_vault_agent_cert_base_dir }}/{{ utils_vau
 utils_vault_agent_post_command: "true"
 utils_vault_agent_ip_sans: "" # Corresponding to advertise_ip
 
+utils_vault_agent_helper_runtime: "docker"
 utils_vault_agent_helper_container_name: "spiffe-helper"
 utils_vault_agent_helper_image: "spiffe-helper:{{ utils_common_defaults_spiffe_helper_version }}"
+utils_vault_agent_helper_binary_path: "/usr/local/bin/spiffe-helper"
+utils_vault_agent_helper_version: "{{ utils_common_defaults_spiffe_helper_version }}"
+utils_vault_agent_helper_arch: "x86_64"
+utils_vault_agent_helper_sha256: "7fba909574320d6a656e2e7d7f0657890fefad08a2abecd86c7bafe62d6d9134"
+utils_vault_agent_helper_service_name: "spiffe-helper"
+utils_vault_agent_helper_user: "root"
+utils_vault_agent_helper_group: "root"
 utils_vault_agent_socket_dir: "{{ utils_spire_agent_socket_dir | default('/run/spire-agent/public') }}"
 # Bind-mount the parent directory to avoid a stale inode when spire-agent recreates RuntimeDirectory.
 utils_vault_agent_socket_mount_dir: "{{ utils_vault_agent_socket_dir | regex_replace('/+$', '') | dirname }}"

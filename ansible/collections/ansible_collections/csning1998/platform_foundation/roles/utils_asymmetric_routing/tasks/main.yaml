@@ -1,12 +1,21 @@
 ---
-# Routes traffic to infrastructure VIPs through the host-only load balancer VIP to prevent
-# NAT gateway stateful firewall drops on asymmetric return traffic. The egress interface is
-# resolved dynamically based on subnet membership, ensuring robustness across interface naming,
-# CNI/Docker configurations, and different cluster runtimes (Kubeadm, MicroK8s, Baremetal).
+# Routes infrastructure VIP traffic via the host-only LB VIP to prevent NAT stateful drops.
 
-- name: "Step 1. Store the next-hop gateway address"
+- name: "Step 0. Assert required routing inputs are supplied"
+  ansible.builtin.assert:
+    that:
+      - utils_asymmetric_routing_static_routes is defined
+      - utils_asymmetric_routing_static_routes | length > 0
+      - utils_asymmetric_routing_mss is defined
+      - (utils_asymmetric_routing_mss | int) > 0
+    fail_msg: >-
+      utils_asymmetric_routing requires non-empty utils_asymmetric_routing_static_routes
+      and a positive utils_asymmetric_routing_mss.
+
+- name: "Step 1. Store the next-hop gateway address and reset egress interface list"
   ansible.builtin.set_fact:
-    utils_asymmetric_routing_next_hop_via: "{{ routing_static_routes[0].via }}"
+    utils_asymmetric_routing_next_hop_via: "{{ utils_asymmetric_routing_static_routes[0].via }}"
+    utils_asymmetric_routing_egress_ifaces: []
 
 - name: "Step 2. Collect interfaces directly connected to the next-hop subnet"
   ansible.builtin.set_fact:
@@ -16,16 +25,18 @@
     _ipv4: "{{ ansible_facts[item].ipv4 | default({'prefix': '32', 'network': '0.0.0.0'}) }}"
     _divisor: "{{ (2 ** (32 - (_ipv4.prefix | int))) | int }}"
     _gw_int: >-
-      {{  (utils_asymmetric_routing_next_hop_via.split('.')[0] | int) * 2**24
-        + (utils_asymmetric_routing_next_hop_via.split('.')[1] | int) * 2**16
-        + (utils_asymmetric_routing_next_hop_via.split('.')[2] | int) * 2**8
-        + (utils_asymmetric_routing_next_hop_via.split('.')[3] | int)
+      {{
+        (utils_asymmetric_routing_next_hop_via.split('.')[0] | int) * 2**24 +
+        (utils_asymmetric_routing_next_hop_via.split('.')[1] | int) * 2**16 +
+        (utils_asymmetric_routing_next_hop_via.split('.')[2] | int) * 2**8 +
+        (utils_asymmetric_routing_next_hop_via.split('.')[3] | int)
       }}
     _net_int: >-
-      {{  (_ipv4.network.split('.')[0] | int) * 2**24
-        + (_ipv4.network.split('.')[1] | int) * 2**16
-        + (_ipv4.network.split('.')[2] | int) * 2**8
-        + (_ipv4.network.split('.')[3] | int)
+      {{
+        (_ipv4.network.split('.')[0] | int) * 2**24 +
+        (_ipv4.network.split('.')[1] | int) * 2**16 +
+        (_ipv4.network.split('.')[2] | int) * 2**8 +
+        (_ipv4.network.split('.')[3] | int)
       }}
   when:
     - ansible_facts[item] is defined
@@ -46,47 +57,117 @@
   ansible.builtin.set_fact:
     utils_asymmetric_routing_hostonly_iface: "{{ utils_asymmetric_routing_egress_ifaces[0] }}"
 
-- name: "Step 5a. Read the netplan ethernet definitions"
-  ansible.builtin.command:
-    cmd: netplan get ethernets
-  register: _utils_asymmetric_routing_netplan_ethernets
-  changed_when: false
+- name: "Step 5. Configure asymmetric static routes via netplan (Debian)"
+  when: ansible_os_family == 'Debian'
+  block:
+    - name: "Step 5a. Read the netplan ethernet definitions"
+      ansible.builtin.command:
+        cmd: netplan get ethernets
+      register: _utils_asymmetric_routing_netplan_ethernets
+      changed_when: false
 
-- name: "Step 5b. Resolve netplan definition ID for host-only egress interface"
-  ansible.builtin.set_fact:
-    _utils_asymmetric_routing_netplan_id: >-
-      {{
-        (
-          (
-            _entries | selectattr('value.set-name', 'defined')
-            | selectattr('value.set-name', 'equalto', utils_asymmetric_routing_hostonly_iface)
-            | map(attribute='key') | list
-          )
-          +
-          (
-            _entries | selectattr('key', 'equalto', utils_asymmetric_routing_hostonly_iface)
-            | map(attribute='key') | list
-          )
-          + ['']
-        ) | first
-      }}
-  vars:
-    _entries: "{{ _utils_asymmetric_routing_netplan_ethernets.stdout | from_yaml | dict2items }}"
+    - name: "Step 5b. Resolve netplan definition ID for host-only egress interface"
+      ansible.builtin.set_fact:
+        _utils_asymmetric_routing_netplan_id: >-
+          {{
+            (
+              (
+                _entries | selectattr('value.set-name', 'defined') |
+                selectattr('value.set-name', 'equalto', utils_asymmetric_routing_hostonly_iface) |
+                map(attribute='key') | list
+              ) +
+              (
+                _entries | selectattr('key', 'equalto', utils_asymmetric_routing_hostonly_iface) |
+                map(attribute='key') | list
+              ) +
+              ['']
+            ) | first
+          }}
+      vars:
+        _entries: "{{ (_utils_asymmetric_routing_netplan_ethernets.stdout | from_yaml | default({}, true)) | dict2items }}"
 
-- name: "Step 5c. Assert a netplan definition exists for host-only egress interface"
-  ansible.builtin.assert:
-    that:
-      - _utils_asymmetric_routing_netplan_id | length > 0
-    fail_msg: "No netplan definition matches interface {{ utils_asymmetric_routing_hostonly_iface }}."
+    - name: "Step 5c. Assert a netplan definition exists for host-only egress interface"
+      ansible.builtin.assert:
+        that:
+          - _utils_asymmetric_routing_netplan_id | length > 0
+        fail_msg: "No netplan definition matches interface {{ utils_asymmetric_routing_hostonly_iface }}."
 
-- name: "Step 6. Declare asymmetric static routes in netplan"
-  ansible.builtin.template:
-    src: asymmetric-routing-netplan.yaml.j2
-    dest: /etc/netplan/60-asymmetric-routing.yaml
-    owner: root
-    group: root
-    mode: "0600"
-  notify: Apply Netplan
+    - name: "Step 6. Declare asymmetric static routes in netplan"
+      ansible.builtin.template:
+        src: asymmetric-routing-netplan.yaml.j2
+        dest: /etc/netplan/60-asymmetric-routing.yaml
+        owner: root
+        group: root
+        mode: "0600"
+      notify: Apply Netplan
+
+- name: "Step 5. Configure asymmetric static routes via NetworkManager (RedHat)"
+  when: ansible_os_family == 'RedHat'
+  block:
+    - name: "Step 5d. Resolve active NetworkManager connection for host-only egress interface"
+      ansible.builtin.command:
+        argv:
+          - nmcli
+          - -g
+          - GENERAL.CONNECTION
+          - device
+          - show
+          - "{{ utils_asymmetric_routing_hostonly_iface }}"
+      register: _utils_asymmetric_routing_nm_conn_raw
+      changed_when: false
+
+    - name: "Step 5e. Store and assert active NetworkManager connection name"
+      ansible.builtin.set_fact:
+        _utils_asymmetric_routing_nm_conn: "{{ _utils_asymmetric_routing_nm_conn_raw.stdout | trim }}"
+
+    - name: "Step 5f. Assert active NetworkManager connection exists for host-only egress interface"
+      ansible.builtin.assert:
+        that:
+          - _utils_asymmetric_routing_nm_conn | length > 0
+          - _utils_asymmetric_routing_nm_conn != '--'
+        fail_msg: >-
+          No active NetworkManager connection matches interface
+          {{ utils_asymmetric_routing_hostonly_iface }}.
+
+    - name: "Step 5g. Read existing IPv4 static routes on NetworkManager connection"
+      ansible.builtin.command:
+        argv:
+          - nmcli
+          - -g
+          - ipv4.routes
+          - connection
+          - show
+          - "{{ _utils_asymmetric_routing_nm_conn }}"
+      register: _utils_asymmetric_routing_nm_routes_raw
+      changed_when: false
+
+    - name: "Step 5h. Normalize current and desired NetworkManager route lists"
+      vars:
+        _utils_asymmetric_routing_nm_current_routes: >-
+          {{ _utils_asymmetric_routing_nm_routes_raw.stdout | default('') | trim }}
+      ansible.builtin.set_fact:
+        _utils_asymmetric_routing_nm_merged_routes: >-
+          {{ lookup('ansible.builtin.template', 'asymmetric-routing-nm-routes.j2') | trim }}
+        _utils_asymmetric_routing_nm_current_normalized: >-
+          {{ lookup('ansible.builtin.template', 'asymmetric-routing-nm-routes-normalized.j2') | from_yaml | sort }}
+        _utils_asymmetric_routing_nm_desired_normalized: >-
+          {{
+            (lookup('ansible.builtin.template', 'asymmetric-routing-nm-routes.j2') | trim).split(',') |
+            map('trim') | reject('equalto', '') | list | sort
+          }}
+
+    - name: "Step 6. Apply asymmetric static routes and advmss via NetworkManager"
+      ansible.builtin.command:
+        argv:
+          - nmcli
+          - connection
+          - modify
+          - "{{ _utils_asymmetric_routing_nm_conn }}"
+          - ipv4.routes
+          - "{{ _utils_asymmetric_routing_nm_merged_routes }}"
+      when: _utils_asymmetric_routing_nm_current_normalized != _utils_asymmetric_routing_nm_desired_normalized
+      changed_when: true
+      notify: Reapply NetworkManager
 
 - name: "Step 7. Check for legacy fix-vault-routes.service"
   ansible.builtin.stat:

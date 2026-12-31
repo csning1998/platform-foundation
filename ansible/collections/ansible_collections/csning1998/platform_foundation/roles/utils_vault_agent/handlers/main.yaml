@@ -8,3 +8,12 @@
   community.docker.docker_container:
     name: "{{ utils_vault_agent_helper_container_name }}"
     restart: true
+  when: (utils_vault_agent_helper_runtime | default('docker')) == 'docker'
+
+- name: Restart spiffe-helper Service
+  become: true
+  ansible.builtin.systemd:
+    name: "{{ utils_vault_agent_helper_service_name }}"
+    state: restarted
+    daemon_reload: true
+  when: (utils_vault_agent_helper_runtime | default('docker')) == 'systemd'

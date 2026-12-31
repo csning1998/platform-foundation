@@ -1,16 +1,11 @@
 ---
-# Installs the Grafana Alloy binary into the base image, enabling bare-metal virtual machines
-# to forward journald logs to Loki. The service remains disabled; its config.alloy file and
-# lifecycle management are applied during provisioning, mirroring the design pattern of the
-# postgres-exporter binary-in-image and config-in-provisioning separation.
+# Installs the Alloy binary only.
+# Configuration and service activation happen during provisioning.
 - name: "Block: Install Grafana Alloy Agent Binary"
   become: true
   block:
-    - name: "Step 1. Ensure unzip is installed"
-      ansible.builtin.apt:
-        name: unzip
-        state: present
-        update_cache: true
+    - name: "Step 1. Ensure unzip is installed for OS family"
+      ansible.builtin.include_tasks: "alloy-prereq-{{ ansible_facts['os_family'] | lower }}.yaml"
 
     - name: "Step 2. Check installed Alloy version"
       ansible.builtin.command: "{{ foundation_common_alloy_agent_bin }} --version"
@@ -21,9 +16,10 @@
     - name: "Step 2b. Decide whether Alloy needs installing"
       ansible.builtin.set_fact:
         foundation_common_alloy_needs_install: >-
-          {{ foundation_common_alloy_installed_version.rc != 0
-              or foundation_common_alloy_agent_version != (foundation_common_alloy_installed_version.stdout | default('')
-              | regex_search('[0-9]+\.[0-9]+\.[0-9]+') | default(''))
+          {{
+            foundation_common_alloy_installed_version.rc != 0 or
+            foundation_common_alloy_agent_version != (foundation_common_alloy_installed_version.stdout | default('') |
+            regex_search('[0-9]+\.[0-9]+\.[0-9]+') | default(''))
           }}
 
     - name: "Step 3. Download Alloy archive with checksum verification"

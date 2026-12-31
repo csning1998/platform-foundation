@@ -9,10 +9,12 @@
       - utils_vault_kv2_read_access.endpoint | default('') | length > 0
       - utils_vault_kv2_read_access.ca_cert_path | default('') | length > 0
       - >-
-        utils_vault_kv2_read_use_ambient | bool
-        or (utils_vault_kv2_read_access.wrapper | default('') | length > 0
-            and utils_vault_kv2_read_access.role | default('') | length > 0
-            and utils_vault_kv2_read_access.auth_mount | default('') | length > 0)
+        utils_vault_kv2_read_use_ambient | bool or
+        (
+          utils_vault_kv2_read_access.wrapper | default('') | length > 0 and
+          utils_vault_kv2_read_access.role | default('') | length > 0 and
+          utils_vault_kv2_read_access.auth_mount | default('') | length > 0
+        )
     fail_msg: >-
       utils_vault_kv2_read MUST receive a non-empty secrets list with unique aliases and the target coordinates
       endpoint, ca_cert_path, auth_mount, role, and wrapper. Target: {{ utils_vault_kv2_read_target }}.
@@ -22,9 +24,10 @@
     name: csning1998.platform_foundation.utils_vault_operator_login
   vars:
     utils_vault_operator_login_wrapper: "{{ utils_vault_kv2_read_access.wrapper | default('') }}"
+    utils_vault_operator_login_spiffe_id: "{{ utils_vault_kv2_read_access.spiffe_id | default('') }}"
     utils_vault_operator_login_role: "{{ utils_vault_kv2_read_access.role | default('') }}"
     utils_vault_operator_login_auth_mount: "{{ utils_vault_kv2_read_access.auth_mount | default('') }}"
-    utils_vault_operator_login_endpoint: "{{ utils_vault_kv2_read_access.endpoint }}"
+    utils_vault_operator_login_url: "{{ utils_vault_kv2_read_access.endpoint }}"
     utils_vault_operator_login_ca_cert_path: "{{ utils_vault_kv2_read_access.ca_cert_path }}"
     utils_vault_operator_login_use_ambient: "{{ utils_vault_kv2_read_use_ambient }}"
 
@@ -64,10 +67,10 @@
     utils_vault_kv2_read_result: >-
       {{
         dict(
-          utils_vault_kv2_read_secrets | map(attribute='as')
-          | zip(
-            _utils_vault_kv2_read_results
-            | map(attribute='json') | map(attribute='data') | map(attribute='data')
+          utils_vault_kv2_read_secrets | map(attribute='as') |
+          zip(
+            _utils_vault_kv2_read_results |
+            map(attribute='json') | map(attribute='data') | map(attribute='data')
           )
         )
       }}

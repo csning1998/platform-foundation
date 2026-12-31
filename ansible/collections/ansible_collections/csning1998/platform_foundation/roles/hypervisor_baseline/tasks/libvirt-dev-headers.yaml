@@ -1,6 +1,5 @@
 ---
-# tools/entry (the Go rewrite of entry.sh) links libvirt.org/go/libvirt via cgo, which
-# needs libvirt's pkg-config file and headers at build time, not only the runtime client.
+# tools/entry links libvirt.org/go/libvirt via cgo and requires libvirt headers at build time.
 - name: "Install libvirt development headers for cgo builds"
   become: true
   ansible.builtin.dnf:

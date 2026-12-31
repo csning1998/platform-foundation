@@ -1,0 +1,50 @@
+{%- set managed_prefixes = utils_asymmetric_routing_static_routes | map(attribute='to') | list -%}
+{%- set existing_items = [] -%}
+{%- set raw_existing = _utils_asymmetric_routing_nm_current_routes | default('') | trim -%}
+{%- if raw_existing | length > 0 -%}
+  {%- for chunk in (raw_existing | regex_replace('\}\s*,\s*\{', '}\n{') | regex_replace('\s*\|\s*', '\n')).splitlines() -%}
+    {%- set entry = chunk | trim -%}
+    {%- if entry | length > 0 -%}
+      {%- if entry.startswith('{') and entry.endswith('}') -%}
+        {%- set inner = entry[1:-1] -%}
+        {%- set parsed = namespace(ip='', nh='', mt='', attrs=[]) -%}
+        {%- for field in inner.split(',') -%}
+          {%- set kv = field.split('=', 1) -%}
+          {%- if kv | length == 2 -%}
+            {%- set k = kv[0] | trim -%}
+            {%- set v = kv[1] | trim -%}
+            {%- if k == 'ip' -%}
+              {%- set parsed.ip = v -%}
+            {%- elif k == 'nh' -%}
+              {%- set parsed.nh = v -%}
+            {%- elif k == 'mt' -%}
+              {%- set parsed.mt = v -%}
+            {%- else -%}
+              {%- set _ = parsed.attrs.append(k ~ '=' ~ v) -%}
+            {%- endif -%}
+          {%- endif -%}
+        {%- endfor -%}
+        {%- if parsed.ip | length > 0 and parsed.ip not in managed_prefixes -%}
+          {%- set parts = [parsed.ip] -%}
+          {%- if parsed.nh | length > 0 -%}{%- set _ = parts.append(parsed.nh) -%}{%- endif -%}
+          {%- if parsed.mt | length > 0 -%}{%- set _ = parts.append(parsed.mt) -%}{%- endif -%}
+          {%- set _ = existing_items.append((parts + parsed.attrs) | join(' ')) -%}
+        {%- endif -%}
+      {%- else -%}
+        {%- for sub in entry.split(',') -%}
+          {%- set tokens = sub.split() -%}
+          {%- if tokens | length > 0 and tokens[0] not in managed_prefixes -%}
+            {%- set _ = existing_items.append(tokens | join(' ')) -%}
+          {%- endif -%}
+        {%- endfor -%}
+      {%- endif -%}
+    {%- endif -%}
+  {%- endfor -%}
+{%- endif -%}
+{%- set desired_items = [] -%}
+{%- for route in utils_asymmetric_routing_static_routes -%}
+  {%- set _ = desired_items.append(
+    route.to ~ ' ' ~ route.via ~ ' ' ~ (route.metric | default(100, true)) ~ ' advmss=' ~ utils_asymmetric_routing_mss
+  ) -%}
+{%- endfor -%}
+{{ (existing_items + desired_items) | join(', ') }}

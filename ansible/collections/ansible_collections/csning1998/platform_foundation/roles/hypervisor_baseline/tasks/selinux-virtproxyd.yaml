@@ -33,8 +33,7 @@
   changed_when: false
   register: hypervisor_baseline_selinux_modules
 
-# Compilation runs when the source changed or the module is absent, which covers
-# both a first greenfield install and a source revision on an existing host.
+# Compiles on source change or missing module to cover both installs and revisions.
 - name: "Compile and install the virtproxyd SELinux policy module"
   become: true
   ansible.builtin.shell:
@@ -50,8 +49,8 @@
         -m "${_tmpdir}/{{ hypervisor_baseline_virtproxyd_policy_module }}.mod"
       semodule --install "${_tmpdir}/{{ hypervisor_baseline_virtproxyd_policy_module }}.pp"
   when: >
-    hypervisor_baseline_virtproxyd_policy_source.changed
-    or hypervisor_baseline_selinux_modules.stdout_lines
-    | select('match', '^' + hypervisor_baseline_virtproxyd_policy_module + '(\\s|$)')
-    | list | length == 0
+    hypervisor_baseline_virtproxyd_policy_source.changed or
+    hypervisor_baseline_selinux_modules.stdout_lines |
+    select('match', '^' + hypervisor_baseline_virtproxyd_policy_module + '(\\s|$)') |
+    list | length == 0
   changed_when: true
