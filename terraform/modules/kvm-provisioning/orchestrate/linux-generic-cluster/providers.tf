@@ -9,5 +9,9 @@ terraform {
       source  = "csning1998/sshclient"
       version = "0.2.0"
     }
+    libvirt = {
+      source  = "dmacvicar/libvirt"
+      version = "0.9.7"
+    }
   }
 }

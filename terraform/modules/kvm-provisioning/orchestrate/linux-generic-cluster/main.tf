@@ -4,14 +4,15 @@ module "linux_generic_domain" {
 
   guest_config = local.guest_config
 
-  create_networks        = false
+  domain_config = {
+    create_networks = false
+  }
   credentials            = local.guest_hypervisor_credentials
   libvirt_infrastructure = local.hypervisor_kvm_infrastructure
   static_routes          = var.static_routes
 }
 
-# Host SSH keys MUST originate from pre-boot cryptographic generation
-# to populate client known_hosts files before guest network initialization.
+# This file writes pre-boot host keys into known_hosts before guest networking initializes.
 resource "local_file" "known_hosts" {
   filename             = pathexpand("~/.ssh/known_hosts_${var.cluster_identity.cluster_name}")
   file_permission      = "0644"
@@ -29,8 +30,7 @@ resource "terraform_data" "guest_image_trigger" {
   }
 }
 
-# Provisioning execution MUST block until guests complete SSH handshakes
-# to bridge the convergence interval between domain creation and operating system readiness.
+# This resource waits for SSH handshakes between domain creation and guest OS readiness.
 resource "sshclient_reachability" "guest_ready" {
   depends_on = [module.linux_generic_domain, local_file.known_hosts]
 
@@ -54,16 +54,14 @@ module "ansible_runner" {
   }
 
   inventory_data = local.ansible_inventory_data
-  playbook_paths = local.ansible_playbook_paths
 
   ansible_config = {
-    # This value MUST remain unset because OpenSSH honors only the first -o occurrence of an option,
-    # and a fixed value overrides the per-cluster Host block which MUST govern both the primary
-    # connection and any delegate_to on another node.
+    # Left unset for OpenSSH to honor per-cluster Host blocks instead of pinning the first -o option.
     known_hosts_path  = null
     identity_key_path = null
     root_path         = local.ansible.root_path
     inventory_file    = local.ansible.inventory_file
+    playbook_paths    = local.ansible_playbook_paths
   }
 
   extra_vars = local.ansible_extra_vars

@@ -71,15 +71,15 @@ locals {
 # Ansible Configuration
 locals {
   ansible = {
-    root_path      = var.ansible_root_path
+    root_path      = var.paths_config.ansible_root
     inventory_file = var.cluster_identity.ansible_inventory
   }
 
   ansible_playbook_paths = [
-    "${var.ansible_root_path}/playbooks/playbook_platform.yaml",
-    "${var.ansible_root_path}/playbooks/playbook_infra_statesfulsets.yaml",
-    "${var.ansible_root_path}/playbooks/playbook_infra_frontend.yaml",
-    "${var.ansible_root_path}/playbooks/playbook_provision.yaml",
+    "${var.paths_config.ansible_root}/playbooks/playbook_platform.yaml",
+    "${var.paths_config.ansible_root}/playbooks/playbook_infra_statesfulsets.yaml",
+    "${var.paths_config.ansible_root}/playbooks/playbook_infra_frontend.yaml",
+    "${var.paths_config.ansible_root}/playbooks/playbook_provision.yaml",
   ]
 
   ansible_inventory_data = {
@@ -96,8 +96,7 @@ locals {
         # Primary Group: contains the leading node of each role.
         primary = {
           hosts = {
-            # Inventory host declarations MUST omit ansible_host definitions
-            # because OpenSSH client routing relies on hostname alias resolution for cluster configurations.
+            # Inventory entries omit ansible_host because OpenSSH routes via per-cluster Host block aliases.
             for role, nodes in local.nodes_by_role : keys(nodes)[0] => {
               node_id          = keys(nodes)[0]
               node_role        = role
@@ -126,21 +125,21 @@ locals {
     ansible_user = var.credentials_system.username
   }
 
-  ansible_extra_vars_vault = var.security_vault_agent_identity != null ? {
-    vault_endpoint             = var.security_vault_agent_identity.vault_endpoint
-    vault_ca_cert_b64          = var.security_vault_agent_identity.ca_cert_b64
-    vault_intermediate_ca_b64  = var.security_vault_agent_identity.issuer_ca_b64
-    vault_agent_auth_role_name = var.security_vault_agent_identity.auth_role_name
-    vault_role_name            = var.security_vault_agent_identity.role_name
-    vault_agent_common_name    = var.security_vault_agent_identity.common_name
-    vault_auth_path            = var.security_vault_agent_identity.auth_path
-    vault_pki_mount_path       = var.security_vault_agent_identity.pki_mount_path
+  ansible_extra_vars_vault = var.vault_agent_identity != null ? {
+    vault_downstream_url             = var.vault_agent_identity.vault_endpoint
+    vault_downstream_ca_cert_b64     = var.vault_agent_identity.ca_cert_b64
+    vault_downstream_issuer_cert_b64 = var.vault_agent_identity.issuer_cert_b64
+    vault_agent_role_name            = var.vault_agent_identity.auth_role_name
+    vault_downstream_role_name       = var.vault_agent_identity.role_name
+    vault_agent_common_name          = var.vault_agent_identity.common_name
+    vault_downstream_auth_mount      = var.vault_agent_identity.auth_mount
+    vault_downstream_pki_mount       = var.vault_agent_identity.pki_mount
   } : {}
 
   ansible_extra_vars_pki = var.security_pki_bundle_b64 != null && length(keys(var.security_pki_bundle_b64)) > 0 ? {
-    vault_server_cert_b64 = var.security_pki_bundle_b64.server_cert_b64
-    vault_server_key_b64  = var.security_pki_bundle_b64.server_key_b64
-    vault_ca_cert_b64     = var.security_pki_bundle_b64.ca_cert_b64
+    vault_server_cert_b64        = var.security_pki_bundle_b64.server_cert_b64
+    vault_server_key_b64         = var.security_pki_bundle_b64.server_key_b64
+    vault_downstream_ca_cert_b64 = var.security_pki_bundle_b64.ca_cert_b64
   } : {}
 
   ansible_extra_vars = merge(
