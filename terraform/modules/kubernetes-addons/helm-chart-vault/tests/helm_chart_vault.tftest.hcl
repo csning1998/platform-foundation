@@ -83,7 +83,7 @@ run "uses_deterministic_static_local_pv_when_configured" {
 
   variables {
     raft_config = {
-      replicas = 3
+      replicas = 1
     }
     vault_config = {
       tls_secret_name   = "example-tls-secret"
@@ -124,8 +124,8 @@ run "uses_deterministic_static_local_pv_when_configured" {
   }
 
   assert {
-    condition     = output.raft_storage.pv_count == 3
-    error_message = "Static local Raft mode must provision one PV per replica."
+    condition     = output.raft_storage.pv_count == 1
+    error_message = "Static local Raft mode must provision one PV for the single replica."
   }
 }
 

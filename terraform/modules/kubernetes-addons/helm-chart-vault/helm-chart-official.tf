@@ -103,7 +103,7 @@ locals {
   # This script sets umask 077 without echoing to keep the generated seal token readable by the Vault user alone.
   transit_login_script = local.transit_enabled ? chomp(templatefile("${path.module}/templates/transit-seal-login.sh.tftpl", {
     address     = var.transit_seal_config.address
-    server_name = split(":", trimprefix(trimprefix(var.transit_seal_config.address, "https://"), "http://"))[0]
+    server_name = split(":", split("/", trimprefix(trimprefix(var.transit_seal_config.address, "https://"), "http://"))[0])[0]
     ca_file     = local.transit_paths.ca_file
     auth_path   = var.transit_seal_config.auth_path
     role_name   = var.transit_seal_config.role_name
@@ -196,7 +196,7 @@ resource "helm_release" "vault" {
         }
       }
       persistentVolumeClaimRetentionPolicy = {
-        whenDeleted = "Delete"
+        whenDeleted = local.static_local_enabled ? "Delete" : "Retain"
         whenScaled  = "Retain"
       }
       serviceAccount = { create = true, name = var.vault_config.service_account }

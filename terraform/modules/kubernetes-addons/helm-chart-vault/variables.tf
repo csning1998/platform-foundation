@@ -33,6 +33,11 @@ variable "vault_config" {
     image_tag         = optional(string, "2.2.0")
     static_local_path = optional(string, null)
   })
+
+  validation {
+    condition     = var.vault_config.static_local_path == null || trimspace(var.vault_config.static_local_path) == "" || var.raft_config.replicas == 1
+    error_message = "vault_config.static_local_path supports only single-node deployments (raft_config.replicas == 1)."
+  }
 }
 
 variable "service_config" {
