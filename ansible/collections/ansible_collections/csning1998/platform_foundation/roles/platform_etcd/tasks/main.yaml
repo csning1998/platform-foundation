@@ -132,10 +132,15 @@
         - ansible_os_family == 'Debian'
         - platform_etcd_ufw_stat.stat.exists | default(false)
 
-    - name: "Step B5. Check if firewalld is installed"
-      ansible.builtin.stat:
-        path: /usr/bin/firewall-cmd
-      register: platform_etcd_firewalld_stat
+    - name: "Step B5. Check if firewalld is active"
+      ansible.builtin.command:
+        argv:
+          - systemctl
+          - is-active
+          - firewalld
+      register: platform_etcd_firewalld_active
+      changed_when: false
+      failed_when: false
       when: ansible_os_family == 'RedHat'
 
     - name: "Step B6. Allow Etcd Client port from client CIDRs (firewalld)"
@@ -160,7 +165,7 @@
         }}
       when:
         - ansible_os_family == 'RedHat'
-        - platform_etcd_firewalld_stat.stat.exists | default(false)
+        - platform_etcd_firewalld_active.rc | default(1) == 0
 
   rescue:
     - name: "Section B: Configure etcd Service failed"
