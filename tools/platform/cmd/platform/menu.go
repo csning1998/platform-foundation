@@ -18,20 +18,25 @@ type menuOption struct {
 	run   func(ctx context.Context) error
 }
 
-// runMenu returns after dispatching the first valid selection. An invalid selection re-prompts instead of exiting.
-func (a *app) runMenu(ctx context.Context) error {
-	options := []menuOption{
+func (a *app) buildMainMenuOptions() []menuOption {
+	return []menuOption{
 		{"[Downstream] Unseal Downstream Vault via Ansible", func(ctx context.Context) error { return a.unsealDownstreamVault(ctx) }},
 		{"Generate SSH Key", func(ctx context.Context) error { return a.sshKeygenMenu() }},
 		{"Verify IaC Environment", func(ctx context.Context) error { return a.verifyEnvironment() }},
 		{"Execute Hypervisor Configuration via Ansible", func(ctx context.Context) error { return a.runHypervisorPlaybook(ctx) }},
 		{"Build Packer Base Image", func(ctx context.Context) error { return a.packerMenu(ctx) }},
 		{"Verify Guest VM Connectivity via SSH", func(ctx context.Context) error { return a.sshVerifyMenu() }},
+		{stateAuditMenuLabel, func(ctx context.Context) error { return a.runStateAuditMenu(ctx) }},
 		{"Switch Environment Strategy", func(ctx context.Context) error { return a.switchStrategy() }},
 		{"Purge All Packer Artifacts", func(ctx context.Context) error { return a.purgeAllPackerArtifacts() }},
 		{"Purge All Infrastructure Resources (Libvirt + Terraform)", func(ctx context.Context) error { return a.purgeAllInfrastructure(ctx) }},
 		{"Quit", nil},
 	}
+}
+
+// runMenu returns after dispatching the first valid selection. An invalid selection re-prompts instead of exiting.
+func (a *app) runMenu(ctx context.Context) error {
+	options := a.buildMainMenuOptions()
 
 	a.out.Print(ui.Info, "======= Platform Management Executor =======")
 	a.printEnvironmentBanner()
