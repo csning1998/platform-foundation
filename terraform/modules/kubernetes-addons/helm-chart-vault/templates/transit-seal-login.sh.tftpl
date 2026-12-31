@@ -1,0 +1,13 @@
+set -eu
+umask 077
+token=$(VAULT_ADDR='${address}' VAULT_CACERT='${ca_file}' vault write -field=token 'auth/${auth_path}/login' role='${role_name}' jwt=@${token_file})
+cat > ${seal_file} <<EOF
+seal "transit" {
+  address         = "${address}"
+  token           = "$token"
+  mount_path      = "${mount_path}/"
+  key_name        = "${key_name}"
+  tls_ca_cert     = "${ca_file}"
+  tls_server_name = "${server_name}"
+}
+EOF

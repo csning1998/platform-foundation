@@ -26,11 +26,12 @@ variable "raft_config" {
 variable "vault_config" {
   description = "Vault server settings. The init container of the transit seal runs the server image, hence one image_tag pins both. The TLS Secret contains tls.crt, tls.key, and ca.crt, and its certificate MUST contain the dns_names of the output listener_names for the CLI inside each server and the raft join."
   type = object({
-    tls_secret_name = string
-    storage_class   = string
-    storage_size    = optional(string, "10Gi")
-    service_account = optional(string, "vault")
-    image_tag       = optional(string, "2.0.4")
+    tls_secret_name   = string
+    storage_class     = string
+    storage_size      = optional(string, "10Gi")
+    service_account   = optional(string, "vault")
+    image_tag         = optional(string, "2.2.0")
+    static_local_path = optional(string, null)
   })
 }
 
