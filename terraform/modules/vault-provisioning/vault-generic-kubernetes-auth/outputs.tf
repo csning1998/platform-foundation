@@ -35,3 +35,17 @@ output "external_secrets" {
     kv_paths        = var.external_secrets_config.kv_paths
   }
 }
+
+output "secondary_issuer" {
+  description = "Coordinates of the optional secondary ClusterIssuer sharing the same auth mount. Null when secondary_issuer_config is null."
+  value = var.secondary_issuer_config == null ? null : {
+    name            = var.secondary_issuer_config.cluster_issuer_name
+    namespace       = var.secondary_issuer_config.namespace
+    service_account = var.secondary_issuer_config.service_account_name
+    issue_path      = local.pki_action_path
+    pki_mount_path  = var.secondary_issuer_config.pki_mount_path
+    pki_role_name   = var.secondary_issuer_config.pki_role_name
+    auth_path       = vault_auth_backend.kubernetes.path
+    auth_role_name  = vault_kubernetes_auth_backend_role.secondary_issuer[0].role_name
+  }
+}

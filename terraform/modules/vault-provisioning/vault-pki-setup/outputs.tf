@@ -1,12 +1,10 @@
 
-output "pki_issuer_mount_path" {
-  description = "The path where PKI engine is mounted"
-  value       = vault_mount.pki_issuer.path
-}
-
-output "pki_issuer_cert_b64" {
-  description = "The signed Issuer certificate in Base64"
-  value       = base64encode(vault_pki_secret_backend_root_sign_intermediate.pki_issuer_signed.certificate)
+output "pki_issuer" {
+  description = "Downstream intermediate PKI issuer mount path and Base64-encoded signed certificate."
+  value = {
+    mount_path = vault_mount.pki_issuer.path
+    cert_b64   = base64encode(vault_pki_secret_backend_root_sign_intermediate.pki_issuer_signed.certificate)
+  }
 }
 
 output "pki_leaf_roles" {

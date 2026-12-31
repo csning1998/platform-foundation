@@ -1,7 +1,10 @@
 
-variable "vault_endpoint" {
-  description = "Network endpoint address of the target Vault server where the intermediate PKI engine is mounted."
-  type        = string
+variable "vault_config" {
+  description = "Downstream Vault endpoint and constrained Bastion intermediate PKI mount path signing the CSR."
+  type = object({
+    endpoint                     = string
+    bastion_pki_inter_mount_path = string
+  })
 }
 
 variable "pki_settings" {
@@ -39,7 +42,3 @@ variable "pki_engine_config" {
   })
 }
 
-variable "bastion_pki_inter_mount_path" {
-  description = "Mount path of the constrained Bastion Vault PKI engine which signs the CSR, such as pki-intermediate-vault-downstream."
-  type        = string
-}

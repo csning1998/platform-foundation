@@ -1,6 +1,5 @@
 
-# Kubernetes auth mount, roles, and policies by which in-cluster cert-manager and External Secrets Operator log in to Vault.
-# 1. Auth Method Backend & Roles
+# Kubernetes auth mount, roles, and policies for in-cluster cert-manager and External Secrets Operator.
 locals {
   auth_mount_path            = "${var.cluster_name}-service-account-token-provider"
   auth_role_cluster_issuer   = var.cluster_name
@@ -17,6 +16,7 @@ locals {
 locals {
   policy_name_cluster_issuer   = coalesce(var.pki_config.issuer_policy_name, one(vault_policy.cluster_issuer[*].name))
   policy_name_external_secrets = var.external_secrets_config == null ? null : coalesce(var.external_secrets_config.policy_name, one(vault_policy.external_secrets[*].name))
+  policy_name_secondary_issuer = var.secondary_issuer_config == null ? null : coalesce(var.secondary_issuer_config.issuer_policy_name, one(vault_policy.secondary_issuer[*].name))
 }
 
 # 4. Identity Mapping

@@ -42,3 +42,24 @@ variable "external_secrets_config" {
   })
   default = null
 }
+
+variable "secondary_issuer_config" {
+  description = "Optional secondary issuer role and PKI sign grant sharing the same Kubernetes auth mount, for example a dedicated mesh ClusterIssuer. Null omits the secondary issuer resources."
+  type = object({
+    cluster_issuer_name   = string
+    service_account_name  = string
+    namespace             = optional(string, "cert-manager")
+    auth_role_name        = string
+    pki_mount_path        = string
+    pki_role_name         = string
+    issuer_policy_name    = optional(string)
+    token_ttl_seconds     = optional(number, 900)
+    token_max_ttl_seconds = optional(number, 3600)
+  })
+  default = null
+
+  validation {
+    condition     = var.secondary_issuer_config == null || var.secondary_issuer_config.auth_role_name != var.cluster_name
+    error_message = "secondary_issuer_config.auth_role_name MUST differ from cluster_name."
+  }
+}

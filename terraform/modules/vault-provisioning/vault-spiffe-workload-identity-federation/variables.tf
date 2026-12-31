@@ -1,43 +1,24 @@
-# Documentation: documentation/architecture/platform-spire-parent-frontend.md Section 5.
-variable "auth_role_name" {
-  description = "Sets the JWT authentication backend role identifier for the target workload identity."
-  type        = string
+
+variable "auth_config" {
+  description = "JWT auth backend role binding parameters for a SPIFFE workload identity."
+  type = object({
+    backend_path = string
+    role_name    = string
+    spiffe_id    = string
+    audience     = optional(string, "vault")
+  })
 }
 
-variable "auth_backend_path" {
-  description = "Mount path of the shared vault_jwt_auth_backend resource."
-  type        = string
-}
-
-variable "spiffe_id" {
-  description = "Exact SPIFFE ID evaluated against the JWT-SVID sub claim."
-  type        = string
-}
-
-variable "audience" {
-  description = "Required aud claim value validated during JWT-SVID authentication."
-  type        = string
-  default     = "vault"
-}
-
-variable "token_policies" {
-  description = "Names of the existing policies which are attached to the token besides default. The caller does not write the policies through this module."
-  type        = list(string)
+variable "token_config" {
+  description = "Token policy and lifetime constraints applied to issued Vault tokens."
+  type = object({
+    policies = list(string)
+    ttl      = optional(number, 3600)
+    max_ttl  = optional(number, 86400)
+  })
 
   validation {
-    condition     = length(var.token_policies) > 0
-    error_message = "token_policies MUST name at least one policy."
+    condition     = length(var.token_config.policies) > 0
+    error_message = "token_config.policies must name at least one policy."
   }
-}
-
-variable "token_ttl" {
-  description = "TTL in seconds for tokens issued upon JWT authentication."
-  type        = number
-  default     = 3600
-}
-
-variable "token_max_ttl" {
-  description = "Maximum TTL in seconds for tokens issued upon JWT authentication."
-  type        = number
-  default     = 86400
 }

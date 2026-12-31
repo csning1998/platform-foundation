@@ -82,6 +82,31 @@ resource "vault_kubernetes_auth_backend_role" "external_secrets" {
   token_max_ttl                    = 60 * 60
 }
 
+resource "vault_policy" "secondary_issuer" {
+  count = var.secondary_issuer_config == null ? 0 : (var.secondary_issuer_config.issuer_policy_name == null ? 1 : 0)
+
+  name = "${var.secondary_issuer_config.auth_role_name}-cluster-issuer"
+  policy = jsonencode({
+    path = {
+      "${var.secondary_issuer_config.pki_mount_path}/${local.pki_action_path}/${var.secondary_issuer_config.pki_role_name}" = {
+        capabilities = ["create", "update"]
+      }
+    }
+  })
+}
+
+resource "vault_kubernetes_auth_backend_role" "secondary_issuer" {
+  count = var.secondary_issuer_config == null ? 0 : 1
+
+  backend                          = vault_auth_backend.kubernetes.path
+  role_name                        = var.secondary_issuer_config.auth_role_name
+  bound_service_account_names      = [var.secondary_issuer_config.service_account_name]
+  bound_service_account_namespaces = [var.secondary_issuer_config.namespace]
+  token_policies                   = [local.policy_name_secondary_issuer]
+  token_ttl                        = var.secondary_issuer_config.token_ttl_seconds
+  token_max_ttl                    = var.secondary_issuer_config.token_max_ttl_seconds
+}
+
 # The issuer signs at <mount>/<issue path>/<role>, and the role of the Kubernetes auth mount has the same name as the PKI role.
 check "issuer_role_matches_pki_role" {
   assert {
