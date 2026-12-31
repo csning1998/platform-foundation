@@ -1,11 +1,24 @@
 
 variable "helm_config" {
-  description = "Helm chart render parameters. The chart_repository is the OCI repository which stores the chart, for example the Harbor Origin project of the replicated charts. The kubernetes_version overrides the provider default for the chart constraint check."
+  description = "Helm chart parameters. mode selects template (rendered for Talos inlineManifests) or release (installed via helm_release). The chart_repository is the OCI repository storing the chart, for example the Harbor Origin project of the replicated charts. The kubernetes_version overrides the provider default for template checks."
   type = object({
     chart_repository   = string
     version            = string
-    kubernetes_version = string
+    kubernetes_version = optional(string)
+    mode               = optional(string, "template")
+    wait               = optional(bool, true)
+    timeout            = optional(number, 600)
   })
+
+  validation {
+    condition     = contains(["template", "release"], var.helm_config.mode)
+    error_message = "helm_config.mode MUST be \"template\" or \"release\"."
+  }
+
+  validation {
+    condition     = var.helm_config.mode != "template" || coalesce(var.helm_config.kubernetes_version, "") != ""
+    error_message = "helm_config.kubernetes_version MUST be set when helm_config.mode is \"template\"."
+  }
 }
 
 variable "cilium_config" {
@@ -26,6 +39,16 @@ variable "cilium_config" {
     condition     = var.cilium_config.cluster_id >= 0 && var.cilium_config.cluster_id <= 255
     error_message = "cilium_config.cluster_id must be between 0 and 255."
   }
+
+  validation {
+    condition = (
+      length(var.cilium_config.cluster_name) >= 1 &&
+      length(var.cilium_config.cluster_name) <= 32 &&
+      can(regex("^([a-z0-9][-a-z0-9]*)?[a-z0-9]$", var.cilium_config.cluster_name)) &&
+      !(var.cilium_config.cluster_name == "default" && var.cilium_config.cluster_id != 0)
+    )
+    error_message = "cilium_config.cluster_name must be 1-32 lowercase alphanumeric or '-' characters, start and end with an alphanumeric character, and not be \"default\" when cluster_id != 0."
+  }
 }
 
 variable "hubble_config" {
@@ -34,6 +57,52 @@ variable "hubble_config" {
     enabled = optional(bool, false)
   })
   default = {}
+}
+
+variable "telemetry_config" {
+  description = "Opt-in Prometheus telemetry settings for cilium-agent, cilium-operator, and Hubble metrics. Disabled by default to preserve existing manifests."
+  type = object({
+    enabled                = optional(bool, false)
+    metrics_service        = optional(bool, true)
+    agent_port             = optional(number, 9962)
+    operator_port          = optional(number, 9963)
+    hubble_port            = optional(number, 9965)
+    metrics_path           = optional(string, "/metrics")
+    enable_open_metrics    = optional(bool, false)
+    hubble_metrics_tls     = optional(bool, false)
+    hubble_enabled_metrics = optional(list(string), ["dns", "drop", "tcp", "flow", "port-distribution", "icmp", "http"])
+  })
+  default = {}
+
+  validation {
+    condition = (
+      var.telemetry_config.agent_port >= 1 && var.telemetry_config.agent_port <= 65535 &&
+      var.telemetry_config.operator_port >= 1 && var.telemetry_config.operator_port <= 65535 &&
+      var.telemetry_config.hubble_port >= 1 && var.telemetry_config.hubble_port <= 65535
+    )
+    error_message = "telemetry_config ports must be between 1 and 65535."
+  }
+
+  validation {
+    condition = (
+      length(distinct([
+        var.telemetry_config.agent_port,
+        var.telemetry_config.operator_port,
+        var.telemetry_config.hubble_port,
+      ])) == 3
+    )
+    error_message = "telemetry_config agent_port, operator_port, and hubble_port must be distinct."
+  }
+
+  validation {
+    condition     = startswith(var.telemetry_config.metrics_path, "/")
+    error_message = "telemetry_config.metrics_path must start with '/'."
+  }
+
+  validation {
+    condition     = !var.telemetry_config.enabled || length(var.telemetry_config.hubble_enabled_metrics) > 0
+    error_message = "Enabled telemetry_config requires at least one entry in hubble_enabled_metrics."
+  }
 }
 
 variable "clustermesh_config" {
