@@ -133,7 +133,7 @@
             dest: "{{ microk8s_url_tmpdir.path }}/default.txt"
             mode: "0600"
           vars:
-            vault_endpoint: "https://vault.example.invalid:8200/"
+            platform_microk8s_vault_downstream_url: "https://vault.example.invalid:8200/"
 
         - name: Case 3 - Render B1f url with custom pki mount
           ansible.builtin.template:
@@ -141,8 +141,8 @@
             dest: "{{ microk8s_url_tmpdir.path }}/custom.txt"
             mode: "0600"
           vars:
-            vault_endpoint: "https://vault.example.invalid:8200/"
-            vault_pki_mount_path: "/pki-custom/"
+            platform_microk8s_vault_downstream_url: "https://vault.example.invalid:8200/"
+            platform_microk8s_vault_downstream_pki_mount: "/pki-custom/"
 
         - name: Case 3 - Read rendered B1f URLs
           ansible.builtin.slurp:
