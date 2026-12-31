@@ -13,3 +13,12 @@ run "preserves_external_routes_by_default" {
     error_message = "Manifest must render removeExternalRoutes: false."
   }
 }
+
+run "configuration_output_depends_on_manifest" {
+  command = plan
+
+  assert {
+    condition     = output.configuration.name != "" && can(regex("output \"configuration\"\\s*\\{[\\s\\S]*value\\s*=\\s*\\{[^}]*\\}\\s*depends_on\\s*=\\s*\\[\\s*kubectl_manifest\\.main\\s*\\]", file("outputs.tf")))
+    error_message = "output.configuration must declare depends_on = [kubectl_manifest.main] to enforce apply ordering."
+  }
+}
