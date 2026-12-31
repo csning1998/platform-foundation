@@ -67,6 +67,52 @@ argument_specs:
         required: false
         default: ''
         description: Downstream Vault KV v2 path storing the SPIRE Child kubeconfig.
+      platform_harbor_upstream_spire_child_api_server_url:
+        type: str
+        required: false
+        default: ''
+        description: Direct SPIRE Child Kubernetes API server URL for JWT-SVID exec auth.
+      platform_harbor_upstream_spire_child_api_server_ca_cert_b64:
+        type: str
+        required: false
+        default: ''
+        description: Base64-encoded CA certificate for the SPIRE Child Kubernetes API server.
+      platform_harbor_upstream_spire_child_jwt_audience:
+        type: str
+        required: false
+        default: ''
+        description: JWT-SVID audience used for direct SPIRE Child Kubernetes API auth.
+      platform_harbor_upstream_spire_child_jwt_spiffe_id:
+        type: str
+        required: false
+        default: ''
+        description: Explicit SPIFFE ID requested when minting the SPIRE Child API JWT-SVID.
+      platform_harbor_upstream_spire_attestation_mode:
+        type: str
+        required: false
+        default: join_token
+        choices: [join_token, x509pop]
+        description: SPIRE agent node attestation mode for Harbor Upstream hosts.
+      platform_harbor_upstream_spire_x509pop_node_alias_spiffe_id:
+        type: str
+        required: false
+        default: ''
+        description: Stable node alias SPIFFE ID used when attestation mode is x509pop.
+      platform_harbor_upstream_spire_x509pop_subject_cn:
+        type: str
+        required: false
+        default: ''
+        description: Certificate subject CN matched by the x509pop node alias selector.
+      platform_harbor_upstream_spire_x509pop_pki_mount:
+        type: str
+        required: false
+        default: ''
+        description: Operator Vault PKI mount issuing x509pop leaf certificates.
+      platform_harbor_upstream_spire_x509pop_pki_role:
+        type: str
+        required: false
+        default: ''
+        description: Operator Vault PKI role issuing x509pop leaf certificates.
       platform_harbor_upstream_spire_workload_spiffe_id:
         type: str
         required: false
