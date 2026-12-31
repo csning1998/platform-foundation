@@ -1,6 +1,6 @@
 
 port 0
-tls-port 26379
+tls-port {{ platform_redis_sentinel_tls_port }}
 
 daemonize no
 loglevel notice
@@ -8,7 +8,7 @@ logfile /var/log/redis/redis-sentinel.log
 pidfile /var/run/redis/redis-sentinel.pid
 
 # Bind
-bind {{ advertise_ip }} 127.0.0.1
+bind {{ platform_redis_advertise_ip }} 127.0.0.1
 protected-mode yes
 
 # Systemd Integration
@@ -21,11 +21,11 @@ tls-ca-cert-file /etc/redis/certs/ca.crt
 tls-replication yes
 
 # Monitor Configuration
-sentinel monitor {{ platform_redis_sentinel_master_name }} {{ redis_initial_master_ip }} {{ redis_tls_port }} {{ sentinel_quorum }}
+sentinel monitor {{ platform_redis_sentinel_master_name }} {{ platform_redis_initial_master_ip }} {{ platform_redis_tls_port }} {{ platform_redis_sentinel_quorum }}
 
 # Authentication
-requirepass {{ redis_requirepass }}
-sentinel auth-pass {{ platform_redis_sentinel_master_name }} {{ redis_requirepass }}
+requirepass {{ platform_redis_requirepass }}
+sentinel auth-pass {{ platform_redis_sentinel_master_name }} {{ platform_redis_requirepass }}
 
 # Failover Timing
 sentinel down-after-milliseconds {{ platform_redis_sentinel_master_name }} {{ platform_redis_sentinel_down_after_milliseconds }}

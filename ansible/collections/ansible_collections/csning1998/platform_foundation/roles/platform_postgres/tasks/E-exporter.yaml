@@ -5,7 +5,7 @@
       {{
         _platform_postgres_vault_identity.auth_path
         if _platform_postgres_vault_identity is defined
-        else vault_auth_path
+        else platform_postgres_vault_downstream_auth_mount
       }}
 
 - name: "Step 2. Deploy vault-agent-kv config for postgres-exporter"
