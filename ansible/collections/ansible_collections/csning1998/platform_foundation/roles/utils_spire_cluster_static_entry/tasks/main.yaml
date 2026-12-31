@@ -1,0 +1,171 @@
+---
+- name: "Assert required utils_spire_cluster_static_entry inputs"
+  ansible.builtin.assert:
+    that:
+      - utils_spire_cluster_static_entry_state in ['present', 'absent']
+      - utils_spire_cluster_static_entry_field_manager | trim | length > 0
+      - utils_spire_cluster_static_entry_trust_domain | trim | length > 0
+      - utils_spire_cluster_static_entry_api_server_url | trim | length > 0
+      - >-
+        (utils_spire_cluster_static_entry_api_server_ca_cert_path | trim | length > 0) or
+        (utils_spire_cluster_static_entry_api_server_ca_cert_b64 | trim | length > 0)
+      - utils_spire_cluster_static_entry_jwt_audience | trim | length > 0
+      - utils_spire_cluster_static_entry_controller_manager_class_name | trim | length > 0
+      - utils_spire_cluster_static_entry_cluster_name | trim | length > 0
+      - utils_spire_cluster_static_entry_x509pop_subject_cn | trim | length > 0
+      - utils_spire_cluster_static_entry_node_alias_spiffe_id is match('^spiffe://')
+      - "'/spire/agent/x509pop/' not in utils_spire_cluster_static_entry_node_alias_spiffe_id"
+      - utils_spire_cluster_static_entry_workload_spiffe_id is match('^spiffe://')
+      - "'/spire/agent/x509pop/' not in utils_spire_cluster_static_entry_workload_spiffe_id"
+      - utils_spire_cluster_static_entry_workload_selectors | length > 0
+      - utils_spire_cluster_static_entry_vault_operator_wrapper | trim | length > 0
+    fail_msg: >-
+      utils_spire_cluster_static_entry requires SPIRE Child API URL, public CA cert,
+      controller_manager_class_name, cluster_name, non-ephemeral SPIFFE IDs, subject CN,
+      workload selectors, JWT audience, and operator wrapper name.
+
+- name: "Reconcile owner-scoped ClusterStaticEntry CRs via direct Kubernetes API Server-Side Apply"
+  delegate_to: localhost
+  become: false
+  run_once: true
+  block:
+    - name: "Fetch owner JWT-SVID for SPIRE Child Kubernetes API auth"
+      ansible.builtin.command:
+        argv: >-
+          {{
+            [
+              '/usr/local/bin/' ~ utils_spire_cluster_static_entry_vault_operator_wrapper,
+              '-audience',
+              utils_spire_cluster_static_entry_jwt_audience
+            ] + (
+              ['-spiffeID', utils_spire_cluster_static_entry_jwt_spiffe_id]
+              if (utils_spire_cluster_static_entry_jwt_spiffe_id | trim | length > 0)
+              else []
+            )
+          }}
+      register: _utils_spire_cluster_static_entry_jwt_raw
+      changed_when: false
+      no_log: true
+
+    - name: "Extract JWT bearer token in memory"
+      ansible.builtin.set_fact:
+        _utils_spire_cluster_static_entry_jwt_token: >-
+          {{ (_utils_spire_cluster_static_entry_jwt_raw.stdout | from_json).jwt }}
+      no_log: true
+
+    - name: "Create temporary public CA certificate file when only base64 CA is supplied"
+      ansible.builtin.tempfile:
+        state: file
+        prefix: "spire-k8s-ca-"
+      register: _utils_spire_cluster_static_entry_ca_tmp
+      when: utils_spire_cluster_static_entry_api_server_ca_cert_path | trim | length == 0
+
+    - name: "Write public API server CA certificate for TLS verification"
+      ansible.builtin.copy:
+        dest: "{{ _utils_spire_cluster_static_entry_ca_tmp.path }}"
+        mode: "0600"
+        content: "{{ utils_spire_cluster_static_entry_api_server_ca_cert_b64 | b64decode }}"
+      when: utils_spire_cluster_static_entry_api_server_ca_cert_path | trim | length == 0
+
+    - name: "Resolve API server coordinates and ClusterStaticEntry payloads"
+      vars:
+        _api_base: "{{ utils_spire_cluster_static_entry_api_server_url | regex_replace('/+$', '') }}"
+        _cse_path: "/apis/spire.spiffe.io/v1alpha1/clusterstaticentries"
+      ansible.builtin.set_fact:
+        _utils_spire_cluster_static_entry_ca_path: >-
+          {{
+            utils_spire_cluster_static_entry_api_server_ca_cert_path
+            if (utils_spire_cluster_static_entry_api_server_ca_cert_path | trim | length > 0)
+            else _utils_spire_cluster_static_entry_ca_tmp.path
+          }}
+        _utils_spire_cluster_static_entry_url_prefix: "{{ _api_base ~ _cse_path }}"
+        _utils_spire_cluster_static_entry_node_alias_name: >-
+          {{ utils_spire_cluster_static_entry_cluster_name }}-node-alias
+        _utils_spire_cluster_static_entry_workload_name: >-
+          {{ utils_spire_cluster_static_entry_cluster_name }}-workload
+        _utils_spire_cluster_static_entry_node_alias_manifest:
+          apiVersion: "spire.spiffe.io/v1alpha1"
+          kind: "ClusterStaticEntry"
+          metadata:
+            name: "{{ utils_spire_cluster_static_entry_cluster_name }}-node-alias"
+          spec:
+            className: "{{ utils_spire_cluster_static_entry_controller_manager_class_name }}"
+            spiffeID: "{{ utils_spire_cluster_static_entry_node_alias_spiffe_id }}"
+            parentID: "spiffe://{{ utils_spire_cluster_static_entry_trust_domain }}/spire/server"
+            admin: false
+            downstream: false
+            dnsNames: []
+            selectors:
+              - "x509pop:subject:cn:{{ utils_spire_cluster_static_entry_x509pop_subject_cn }}"
+        _utils_spire_cluster_static_entry_workload_manifest:
+          apiVersion: "spire.spiffe.io/v1alpha1"
+          kind: "ClusterStaticEntry"
+          metadata:
+            name: "{{ utils_spire_cluster_static_entry_cluster_name }}-workload"
+          spec:
+            className: "{{ utils_spire_cluster_static_entry_controller_manager_class_name }}"
+            spiffeID: "{{ utils_spire_cluster_static_entry_workload_spiffe_id }}"
+            parentID: "{{ utils_spire_cluster_static_entry_node_alias_spiffe_id }}"
+            admin: false
+            downstream: false
+            dnsNames: []
+            selectors: "{{ utils_spire_cluster_static_entry_workload_selectors }}"
+
+    - name: "Server-Side Apply node-alias and workload ClusterStaticEntry CRs"
+      ansible.builtin.uri:
+        url: >-
+          {{
+            _utils_spire_cluster_static_entry_url_prefix ~ '/' ~ item.name ~
+            '?fieldManager=' ~ (utils_spire_cluster_static_entry_field_manager | urlencode) ~
+            '&force=true'
+          }}
+        method: PATCH
+        headers:
+          Authorization: "Bearer {{ _utils_spire_cluster_static_entry_jwt_token }}"
+          Content-Type: "application/apply-patch+yaml"
+          Accept: "application/json"
+        body_format: raw
+        body: "{{ item.manifest | to_yaml }}"
+        ca_path: "{{ _utils_spire_cluster_static_entry_ca_path }}"
+        validate_certs: true
+        status_code: [200, 201]
+        return_content: true
+      loop:
+        - name: "{{ _utils_spire_cluster_static_entry_node_alias_name }}"
+          manifest: "{{ _utils_spire_cluster_static_entry_node_alias_manifest }}"
+        - name: "{{ _utils_spire_cluster_static_entry_workload_name }}"
+          manifest: "{{ _utils_spire_cluster_static_entry_workload_manifest }}"
+      loop_control:
+        label: "{{ item.name }}"
+      register: _utils_spire_cluster_static_entry_apply_results
+      changed_when: true
+      no_log: true
+      when: utils_spire_cluster_static_entry_state == 'present'
+
+    - name: "Delete workload and node-alias ClusterStaticEntry CRs"
+      ansible.builtin.uri:
+        url: "{{ _utils_spire_cluster_static_entry_url_prefix ~ '/' ~ item }}"
+        method: DELETE
+        headers:
+          Authorization: "Bearer {{ _utils_spire_cluster_static_entry_jwt_token }}"
+          Accept: "application/json"
+        ca_path: "{{ _utils_spire_cluster_static_entry_ca_path }}"
+        validate_certs: true
+        status_code: [200, 202, 404]
+      loop:
+        - "{{ _utils_spire_cluster_static_entry_workload_name }}"
+        - "{{ _utils_spire_cluster_static_entry_node_alias_name }}"
+      register: _utils_spire_cluster_static_entry_delete_results
+      changed_when: >-
+        (_utils_spire_cluster_static_entry_delete_results.status | default(404) | int) in [200, 202]
+      no_log: true
+      when: utils_spire_cluster_static_entry_state == 'absent'
+
+  always:
+    - name: "Remove temporary public API server CA certificate file"
+      ansible.builtin.file:
+        path: "{{ _utils_spire_cluster_static_entry_ca_tmp.path }}"
+        state: absent
+      when:
+        - _utils_spire_cluster_static_entry_ca_tmp is defined
+        - _utils_spire_cluster_static_entry_ca_tmp.path is defined

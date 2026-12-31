@@ -1,0 +1,78 @@
+---
+argument_specs:
+  main:
+    short_description: Reconcile SPIRE Child ClusterStaticEntry CRs via direct Kubernetes Server-Side Apply.
+    description: >-
+      Authenticates to the SPIRE Child Kubernetes API using a short-lived owner JWT-SVID and
+      reconciles or deletes node-alias and workload ClusterStaticEntry resources with
+      Server-Side Apply without writing any kubeconfig or bearer token to disk.
+    options:
+      utils_spire_cluster_static_entry_state:
+        type: str
+        required: false
+        default: present
+        choices: [present, absent]
+        description: Desired lifecycle state for the node-alias and workload ClusterStaticEntry CRs.
+      utils_spire_cluster_static_entry_field_manager:
+        type: str
+        required: false
+        default: ansible-spire-cluster-static-entry
+        description: Server-Side Apply fieldManager identifier sent in patch requests.
+      utils_spire_cluster_static_entry_trust_domain:
+        type: str
+        required: true
+        description: SPIFFE trust domain used for the node-alias parentID.
+      utils_spire_cluster_static_entry_api_server_url:
+        type: str
+        required: true
+        description: Base HTTPS URL of the SPIRE Child Kubernetes API server.
+      utils_spire_cluster_static_entry_api_server_ca_cert_path:
+        type: str
+        required: false
+        default: ""
+        description: Optional path to the public Kubernetes API CA certificate file.
+      utils_spire_cluster_static_entry_api_server_ca_cert_b64:
+        type: str
+        required: false
+        default: ""
+        description: Optional base64-encoded public Kubernetes API CA certificate PEM.
+      utils_spire_cluster_static_entry_jwt_audience:
+        type: str
+        required: true
+        description: JWT-SVID audience bound by the SPIRE Child Kubernetes API server.
+      utils_spire_cluster_static_entry_jwt_spiffe_id:
+        type: str
+        required: false
+        default: ""
+        description: Optional SPIFFE ID passed to the shared owner wrapper via -spiffeID.
+      utils_spire_cluster_static_entry_controller_manager_class_name:
+        type: str
+        required: true
+        description: Value assigned to spec.className matching spire-nested controller_manager_class_name.
+      utils_spire_cluster_static_entry_cluster_name:
+        type: str
+        required: true
+        description: Cluster name prefix forming <cluster_name>-node-alias and <cluster_name>-workload CR names.
+      utils_spire_cluster_static_entry_x509pop_subject_cn:
+        type: str
+        required: true
+        description: Certificate subject CN matched by the node-alias x509pop selector.
+      utils_spire_cluster_static_entry_node_alias_spiffe_id:
+        type: str
+        required: true
+        description: Stable node-alias SPIFFE ID used as workload parentID.
+      utils_spire_cluster_static_entry_workload_spiffe_id:
+        type: str
+        required: true
+        description: Workload SPIFFE ID registered under the node alias.
+      utils_spire_cluster_static_entry_workload_selectors:
+        type: list
+        elements: str
+        required: false
+        default:
+          - "unix:uid:0"
+        description: Selectors list written onto the workload ClusterStaticEntry.
+      utils_spire_cluster_static_entry_vault_operator_wrapper:
+        type: str
+        required: true
+        description: Executable name under /usr/local/bin issuing the owner JWT-SVID.

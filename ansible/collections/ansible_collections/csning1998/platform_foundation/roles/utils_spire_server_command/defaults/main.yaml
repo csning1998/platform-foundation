@@ -14,9 +14,13 @@ utils_spire_server_command_no_log: true
 utils_spire_server_command_parent_ssh_host: ""
 utils_spire_server_command_parent_socket_path: ""
 
-# Kind child. The kubeconfig of the Child cluster resides in the KV of the operator Vault.
-# The role reads the kubeconfig with the JWT-SVID of the Terraform operator.
+# Kind child. Supply child_api_server_url, ca_cert_b64, and jwt_audience for JWT-SVID auth.
+# Otherwise the role reads the kubeconfig at child_kubeconfig_kv_path from operator Vault.
 utils_spire_server_command_child_kubeconfig_kv_path: ""
+utils_spire_server_command_child_api_server_url: ""
+utils_spire_server_command_child_api_server_ca_cert_b64: ""
+utils_spire_server_command_child_jwt_audience: ""
+utils_spire_server_command_child_jwt_spiffe_id: ""
 utils_spire_server_command_child_namespace: "spire-server"
 utils_spire_server_command_child_pod: "spire-internal-server-0"
 utils_spire_server_command_child_container: "internal-spire-server"
@@ -24,8 +28,8 @@ utils_spire_server_command_child_binary: "/opt/spire/bin/spire-server"
 utils_spire_server_command_child_socket_path: "/tmp/spire-server/private/api.sock"
 
 # Operator Vault login of the Terraform operator, required for kind child.
-utils_spire_server_command_terraform_operator_jwt_command: ""
-utils_spire_server_command_terraform_operator_vault_role: ""
-utils_spire_server_command_terraform_operator_vault_auth_mount: ""
-utils_spire_server_command_operator_vault_endpoint: ""
-utils_spire_server_command_operator_vault_ca_cert_path: ""
+utils_spire_server_command_vault_operator_wrapper: ""
+utils_spire_server_command_vault_operator_role_name: ""
+utils_spire_server_command_vault_operator_auth_mount: ""
+utils_spire_server_command_vault_operator_url: ""
+utils_spire_server_command_vault_operator_ca_cert_path: ""

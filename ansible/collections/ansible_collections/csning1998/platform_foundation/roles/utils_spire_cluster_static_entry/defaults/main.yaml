@@ -1,0 +1,18 @@
+---
+# Shared SPIRE Child ClusterStaticEntry reconciliation defaults.
+utils_spire_cluster_static_entry_state: "present"
+utils_spire_cluster_static_entry_field_manager: "ansible-spire-cluster-static-entry"
+utils_spire_cluster_static_entry_trust_domain: ""
+utils_spire_cluster_static_entry_api_server_url: ""
+utils_spire_cluster_static_entry_api_server_ca_cert_path: ""
+utils_spire_cluster_static_entry_api_server_ca_cert_b64: ""
+utils_spire_cluster_static_entry_jwt_audience: ""
+utils_spire_cluster_static_entry_jwt_spiffe_id: ""
+utils_spire_cluster_static_entry_controller_manager_class_name: ""
+utils_spire_cluster_static_entry_cluster_name: ""
+utils_spire_cluster_static_entry_x509pop_subject_cn: ""
+utils_spire_cluster_static_entry_node_alias_spiffe_id: ""
+utils_spire_cluster_static_entry_workload_spiffe_id: ""
+utils_spire_cluster_static_entry_workload_selectors:
+  - "unix:uid:0"
+utils_spire_cluster_static_entry_vault_operator_wrapper: ""

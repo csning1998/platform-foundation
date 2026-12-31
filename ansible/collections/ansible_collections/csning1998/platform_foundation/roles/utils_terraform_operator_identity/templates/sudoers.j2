@@ -1,1 +1,8 @@
-{{ utils_terraform_operator_identity_operator_user }} ALL=({{ utils_terraform_operator_identity_service_user }}) NOPASSWD: {{ utils_terraform_operator_identity_spire_agent_bin }} api fetch jwt -audience {{ utils_terraform_operator_identity_jwt_audience }} -socketPath {{ utils_terraform_operator_identity_spire_agent_socket_dir }}/api.sock -output json
+{% for sock_dir in utils_terraform_operator_identity_allowed_socket_dirs %}
+{% for aud in utils_terraform_operator_identity_allowed_audiences %}
+{{ utils_terraform_operator_identity_operator_user }} ALL=({{ utils_terraform_operator_identity_service_user }}) NOPASSWD: {{ utils_terraform_operator_identity_spire_agent_bin }} api fetch jwt -audience {{ aud }} -socketPath {{ sock_dir }}/api.sock -output json
+{% for spiffe_id in utils_terraform_operator_identity_allowed_spiffe_ids | default([]) %}
+{{ utils_terraform_operator_identity_operator_user }} ALL=({{ utils_terraform_operator_identity_service_user }}) NOPASSWD: {{ utils_terraform_operator_identity_spire_agent_bin }} api fetch jwt -audience {{ aud }} -spiffeID {{ spiffe_id }} -socketPath {{ sock_dir }}/api.sock -output json
+{% endfor %}
+{% endfor %}
+{% endfor %}

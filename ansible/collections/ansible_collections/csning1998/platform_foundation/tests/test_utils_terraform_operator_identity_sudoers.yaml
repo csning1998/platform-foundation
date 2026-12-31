@@ -1,0 +1,27 @@
+---
+- name: Verify the operator identity sudoers drop-in grants no wildcard arguments
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    collection_root: "{{ playbook_dir | dirname }}"
+    utils_terraform_operator_identity_operator_user: "example-operator"
+    utils_terraform_operator_identity_service_user: "svc-example"
+    utils_terraform_operator_identity_spire_agent_bin: "/usr/local/bin/spire-agent"
+    utils_terraform_operator_identity_allowed_socket_dirs: ["/run/spire/example"]
+    utils_terraform_operator_identity_allowed_audiences: ["vault"]
+    utils_terraform_operator_identity_allowed_spiffe_ids:
+      - "spiffe://example.invalid/owner/terraform-operator/svc/comp"
+  tasks:
+    - name: Case 1 - Render sudoers.j2
+      ansible.builtin.set_fact:
+        _rendered_sudoers: >-
+          {{ lookup('ansible.builtin.template',
+          collection_root ~ '/roles/utils_terraform_operator_identity/templates/sudoers.j2') }}
+
+    - name: Case 1 - Assert no command rule contains a sudoers wildcard and explicit SPIFFE ID is rendered
+      ansible.builtin.assert:
+        that:
+          - _rendered_sudoers.splitlines() | select('search', 'NOPASSWD') | select('search', '\*') | list | length == 0
+          - "' -spiffeID spiffe://example.invalid/owner/terraform-operator/svc/comp ' in _rendered_sudoers"
+        fail_msg: "sudoers.j2 must enumerate explicit allowed SPIFFE IDs without wildcard arguments"

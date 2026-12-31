@@ -1,12 +1,12 @@
 agent {
   data_dir     = "{{ utils_spire_agent_dir_data }}"
   log_level    = "{{ utils_spire_agent_log_level }}"
-  server_address = "{{ utils_spire_agent_server_address }}"
-  server_port    = "{{ utils_spire_agent_server_port }}"
+  server_address = "{{ utils_spire_agent_spire_parent_ip }}"
+  server_port    = "{{ utils_spire_agent_spire_parent_server_port }}"
   socket_path    = "{{ utils_spire_agent_socket_dir }}/api.sock"
-  trust_domain   = "{{ spire_trust_domain }}"
+  trust_domain   = "{{ utils_spire_agent_spire_trust_domain }}"
   trust_bundle_path = "{{ utils_spire_agent_dir_config }}/bundle.pem"
-{% if not utils_spire_agent_already_attested %}
+{% if utils_spire_agent_attestation_mode | default('join_token') == 'join_token' and not utils_spire_agent_already_attested %}
   # Node configuration MUST supply a join token exclusively during initial node attestation
   # because subsequent agent startup authenticates via persisted SVID material.
   join_token = "{{ utils_spire_agent_join_token }}"
@@ -14,9 +14,18 @@ agent {
 }
 
 plugins {
+{% if utils_spire_agent_attestation_mode | default('join_token') == 'x509pop' %}
+  NodeAttestor "x509pop" {
+    plugin_data {
+      private_key_path = "{{ utils_spire_agent_dir_config }}/x509pop.key"
+      certificate_path = "{{ utils_spire_agent_dir_config }}/x509pop.crt"
+    }
+  }
+{% else %}
   NodeAttestor "join_token" {
     plugin_data {}
   }
+{% endif %}
 
   WorkloadAttestor "docker" {
     plugin_data {}

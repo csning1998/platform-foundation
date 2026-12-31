@@ -1,35 +1,74 @@
 ---
 utils_terraform_operator_identity_name: "harbor-origin-provisioner"
 
-# The agent instance of the host serves the identity.
-# The kind names the SPIRE server which receives the attestation of that agent.
-# The instance parent names the agent of the Parent. The instance child names the agent of the Child.
+# Selects the host agent instance (parent or child) and its target SPIRE server kind.
 utils_terraform_operator_identity_spire_instance: "parent"
 utils_terraform_operator_identity_spire_server_kind: "parent"
 utils_terraform_operator_identity_child_kubeconfig_kv_path: ""
+utils_terraform_operator_identity_child_api_server_url: ""
+utils_terraform_operator_identity_child_api_server_ca_cert_b64: ""
+utils_terraform_operator_identity_child_jwt_audience: ""
+utils_terraform_operator_identity_child_jwt_spiffe_id: ""
 utils_terraform_operator_identity_spire_agent_socket_dir: >-
-  /run/spire-agent{{
-    ('-' ~ utils_terraform_operator_identity_spire_instance)
-    if utils_terraform_operator_identity_spire_instance | length > 0 else '' }}/public
+  {{
+    '/run/spire-agent' ~
+    (
+      ('-' ~ utils_terraform_operator_identity_spire_instance)
+      if utils_terraform_operator_identity_spire_instance | length > 0 else ''
+    ) ~
+    '/public'
+  }}
 
-# The absolute SPIFFE ID path of this identity has no default and MUST be supplied as
-# utils_terraform_operator_identity_spiffe_path, derived from the identity naming standard.
+# Required caller input with no default value.
 utils_terraform_operator_identity_wrapper_dir: "/usr/local/bin"
 utils_terraform_operator_identity_wrapper_name: >-
-  spire-fetch-{{ utils_terraform_operator_identity_name }}{{
-    ('-' ~ utils_terraform_operator_identity_spire_instance)
-    if utils_terraform_operator_identity_spire_instance | length > 0 else '' }}
+  {{
+    'spire-fetch-' ~
+    utils_terraform_operator_identity_name ~
+    (
+      ('-' ~ utils_terraform_operator_identity_spire_instance)
+      if utils_terraform_operator_identity_spire_instance | length > 0 else ''
+    )
+  }}
 utils_terraform_operator_identity_jwt_audience: "vault"
+utils_terraform_operator_identity_allowed_audiences:
+  - "{{ utils_terraform_operator_identity_jwt_audience }}"
 utils_terraform_operator_identity_spire_agent_bin: "/usr/local/bin/spire-agent"
 
-# SPIRE Unix WorkloadAttestor attests processes connecting to the Workload API socket. To enforce per-consumer
-# selector isolation, each consumer MUST execute under a dedicated system account selected via unix:uid.
+# Dedicated system user enforces per-consumer unix:uid isolation on the Workload API socket.
 utils_terraform_operator_identity_service_user: "svc-{{ utils_terraform_operator_identity_name }}"
 
-# tasks/reconcile.yaml input: every identity which remains registered through the agent instance of this host,
-# mapping the identity name to its SPIFFE path. The caller passes the complete declared set.
+# Complete map of identity names to SPIFFE paths retained by tasks/reconcile.yaml.
 utils_terraform_operator_identity_reconcile_identities: {}
+# Shared wrapper executable names preserved during reconciliation when multiple identities share a wrapper.
+utils_terraform_operator_identity_reconcile_wrapper_names: []
 
-# Specifies the login user authorized to execute privilege escalation (sudo -u) targeting the service user.
-# Under ansible_connection: local, this variable SHALL resolve to the environment USER invoking the playbook.
+# Local connection user authorized to execute sudo -u as the service user.
 utils_terraform_operator_identity_operator_user: "{{ lookup('env', 'USER') }}"
+
+# Node attestation mode and stable alias coordinates forwarded to utils_spire_workload_entry.
+utils_terraform_operator_identity_node_attestor: "join_token"
+utils_terraform_operator_identity_x509pop_node_alias_spiffe_id: ""
+utils_terraform_operator_identity_x509pop_subject_cn: ""
+
+# Parent SPIFFE paths routed to /run/spire-agent-parent/public/api.sock by a unified owner wrapper.
+utils_terraform_operator_identity_parent_spiffe_paths: []
+utils_terraform_operator_identity_allowed_socket_dirs: >-
+  {{
+    (
+      [utils_terraform_operator_identity_spire_agent_socket_dir] +
+      (['/run/spire-agent-parent/public'] if (utils_terraform_operator_identity_parent_spiffe_paths | length > 0) else [])
+    ) | unique
+  }}
+utils_terraform_operator_identity_allowed_spiffe_ids: >-
+  {{
+    [
+      'spiffe://' ~
+      utils_terraform_operator_identity_spire_trust_domain ~
+      utils_terraform_operator_identity_spiffe_path
+    ]
+    if (
+      utils_terraform_operator_identity_spire_trust_domain | default('') | length > 0 and
+      utils_terraform_operator_identity_spiffe_path | default('') | length > 0
+    ) else []
+  }}
