@@ -39,12 +39,20 @@
       - platform_vault_owner_code is defined
       - platform_vault_owner_code is string
       - (platform_vault_owner_code | trim | length) > 0
+      - >-
+        inventory_hostname in (groups['primary'] | default([])) or
+        (
+          platform_vault_leader_api_addr is defined and
+          platform_vault_leader_api_addr is string and
+          (platform_vault_leader_api_addr | trim | length) > 0
+        )
     fail_msg: >-
       platform_vault requires non-empty values for platform_vault_vip, platform_vault_node_id,
       platform_vault_advertise_ip, platform_vault_issuer_chain_b64, platform_vault_pki_mount,
       platform_vault_pki_role_name, platform_vault_common_name, platform_vault_init_kv_path,
       platform_vault_tls_server_name, platform_vault_vault_operator_url,
-      platform_vault_vault_operator_ca_cert_path, and platform_vault_owner_code.
+      platform_vault_vault_operator_ca_cert_path, platform_vault_owner_code, and
+      platform_vault_leader_api_addr (on non-primary nodes).
 
 - name: "Section A. Setup Vault Environment"
   ansible.builtin.include_tasks: A-setup.yaml

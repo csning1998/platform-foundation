@@ -55,6 +55,11 @@ argument_specs:
         type: str
         required: true
         description: Owner identifier used for Bastion Vault Proxy logging.
+      platform_vault_leader_api_addr:
+        type: str
+        required: false
+        default: ""
+        description: Address of the primary Raft node used by replica nodes in retry_join.
       platform_vault_vault_operator_client_cert_path:
         type: str
         required: false
