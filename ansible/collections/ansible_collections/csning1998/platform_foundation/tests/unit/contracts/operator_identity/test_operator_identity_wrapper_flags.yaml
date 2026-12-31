@@ -1,0 +1,60 @@
+---
+- name: Verify utils_terraform_operator_identity wrapper flag contracts
+  hosts: localhost
+  gather_facts: false
+  vars:
+    oid_collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
+    oid_role_dir: "{{ oid_collection_root }}/roles/utils_terraform_operator_identity"
+  tasks:
+    - name: Read wrapper template, sudoers template, defaults, and specs
+      ansible.builtin.slurp:
+        src: "{{ oid_role_dir }}/{{ item }}"
+      loop:
+        - templates/spire-fetch-jwt.sh.j2
+        - templates/sudoers.j2
+        - defaults/main.yaml
+        - meta/argument_specs.yml
+      register: _oid_files
+
+    - name: Validate -audience and -spiffeID wrapper and sudoers contracts
+      ansible.builtin.assert:
+        that:
+          - _oid_errors | length == 0
+        fail_msg: "{{ _oid_errors | join('; ') }}"
+      vars:
+        _oid_wrapper: "{{ _oid_files.results[0].content | b64decode }}"
+        _oid_sudoers: "{{ _oid_files.results[1].content | b64decode }}"
+        _oid_defaults: >-
+          {{ _oid_files.results[2].content | b64decode | from_yaml }}
+        _oid_specs: >-
+          {{
+            (_oid_files.results[3].content | b64decode | from_yaml)
+            .argument_specs.main.options
+          }}
+        _oid_errors: >-
+          {% set errs = [] -%}
+          {% if '-audience' not in _oid_wrapper
+                or 'shift' not in _oid_wrapper -%}
+          {% set _ = errs.append(
+            'wrapper template must parse optional -audience flag') -%}
+          {% endif -%}
+          {% if '-spiffeID' not in _oid_wrapper -%}
+          {% set _ = errs.append(
+            'wrapper template must parse optional -spiffeID flag') -%}
+          {% endif -%}
+          {% if 'utils_terraform_operator_identity_allowed_audiences'
+                not in _oid_defaults -%}
+          {% set _ = errs.append(
+            'defaults missing allowed_audiences list') -%}
+          {% endif -%}
+          {% if 'utils_terraform_operator_identity_allowed_audiences'
+                not in _oid_specs -%}
+          {% set _ = errs.append(
+            'argument_specs missing allowed_audiences') -%}
+          {% endif -%}
+          {% if 'utils_terraform_operator_identity_allowed_audiences'
+                not in _oid_sudoers -%}
+          {% set _ = errs.append(
+            'sudoers template must render allowed_audiences') -%}
+          {% endif -%}
+          {{ errs }}

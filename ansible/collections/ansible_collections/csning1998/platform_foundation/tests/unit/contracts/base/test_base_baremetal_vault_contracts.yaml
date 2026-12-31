@@ -1,0 +1,95 @@
+---
+- name: Verify base_baremetal_vault invokes /usr/local/bin/vault under restricted sudo PATH
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
+    tasks_path: "{{ collection_root }}/roles/base_baremetal_vault/tasks/main.yaml"
+    expected_steps:
+      - name: "Step B0. Check installed Vault version"
+        expected_cmd: "/usr/local/bin/vault version"
+      - name: "Step B2. Verify Vault installation"
+        expected_cmd: "/usr/local/bin/vault --version"
+    command_fixtures:
+      - name: bare_version_rejected
+        cmd: "vault version"
+        should_pass: false
+      - name: bare_flag_version_rejected
+        cmd: "vault --version"
+        should_pass: false
+      - name: absolute_version_accepted
+        cmd: "/usr/local/bin/vault version"
+        should_pass: true
+      - name: absolute_flag_version_accepted
+        cmd: "/usr/local/bin/vault --version"
+        should_pass: true
+
+  tasks:
+    - name: Read base_baremetal_vault tasks/main.yaml
+      ansible.builtin.slurp:
+        src: "{{ tasks_path }}"
+      register: _vault_tasks_file
+
+    - name: Parse base_baremetal_vault task blocks
+      ansible.builtin.set_fact:
+        _vault_task_blocks: "{{ _vault_tasks_file.content | b64decode | from_yaml }}"
+
+    - name: Validate synthetic command fixture expectations
+      ansible.builtin.set_fact:
+        _fixture_failures: >-
+          {% set errs = [] -%}
+          {% for fx in command_fixtures -%}
+            {% set is_valid = fx.cmd.startswith('/usr/local/bin/vault ') -%}
+            {% if is_valid != fx.should_pass -%}
+              {% set _ = errs.append(fx.name ~ ': cmd=' ~ fx.cmd ~ ' got=' ~ (is_valid | string)) -%}
+            {% endif -%}
+          {% endfor -%}
+          {{ errs }}
+
+    - name: Assert synthetic command fixtures behave as expected
+      ansible.builtin.assert:
+        that:
+          - _fixture_failures | length == 0
+        fail_msg: >-
+          Vault binary path fixture failures: {{ _fixture_failures }}
+
+    - name: Extract Block B tasks from base_baremetal_vault
+      ansible.builtin.set_fact:
+        _block_b_tasks: >-
+          {{
+            (
+              _vault_task_blocks
+              | selectattr('name', 'equalto', 'Block B: Install Vault Binary')
+              | map(attribute='block')
+              | list
+              | first
+            ) | default([])
+          }}
+
+    - name: Evaluate Step B0 and Step B2 invocations for /usr/local/bin/vault
+      ansible.builtin.set_fact:
+        _vault_path_failures: >-
+          {% set errs = [] -%}
+          {% for expected in expected_steps -%}
+            {% set matched = _block_b_tasks | selectattr('name', 'equalto', expected.name) | list -%}
+            {% if matched | length != 1 -%}
+              {% set _ = errs.append(expected.name ~ ': expected 1 task, got ' ~ (matched | length | string)) -%}
+            {% else -%}
+              {% set task_vals = matched[0].values() | map('string') | map('trim') | list -%}
+              {% if expected.expected_cmd not in task_vals -%}
+                {% set _ = errs.append(
+                  expected.name ~ ': expected ' ~ expected.expected_cmd ~ ' in task values ' ~ (task_vals | string)
+                ) -%}
+              {% endif -%}
+            {% endif -%}
+          {% endfor -%}
+          {{ errs }}
+
+    - name: Assert base_baremetal_vault uses absolute /usr/local/bin/vault path
+      ansible.builtin.assert:
+        that:
+          - _vault_path_failures | length == 0
+        fail_msg: >-
+          base_baremetal_vault must call /usr/local/bin/vault because Rocky/RHEL 9 sudo
+          secure_path excludes /usr/local/bin: {{ _vault_path_failures }}

@@ -1,0 +1,153 @@
+---
+- name: Verify SPIRE UTC timezone, ptp_kvm refclock, and chronyc tracking convergence contracts
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
+    roles_dir: "{{ collection_root }}/roles"
+    spire_server_unit_tpl: "{{ roles_dir }}/platform_spire_parent/templates/spire-server.service.j2"
+    spire_agent_unit_tpl: "{{ roles_dir }}/utils_spire_agent/templates/spire-agent.service.j2"
+    spire_parent_tasks_dir: "{{ roles_dir }}/platform_spire_parent/tasks"
+    clock_check_task: "{{ spire_parent_tasks_dir }}/check-clock-convergence.yaml"
+    tracking_fixtures:
+      - name: positive_converged_millisecond_skew
+        expect_pass: true
+        output: |
+          Reference ID    : 50545000 (PHC0)
+          Stratum         : 1
+          System time     : 0.000123456 seconds fast of NTP time
+          Root dispersion : 0.002345678 seconds
+          Leap status     : Normal
+      - name: negative_sum_exceeds_one_second_fast
+        expect_pass: false
+        output: |
+          Reference ID    : 50545000 (PHC0)
+          Stratum         : 2
+          System time     : 0.800000000 seconds fast of NTP time
+          Root dispersion : 0.300000000 seconds
+          Leap status     : Normal
+      - name: negative_sum_exceeds_one_second_slow
+        expect_pass: false
+        output: |
+          Reference ID    : 50545000 (PHC0)
+          Stratum         : 2
+          System time     : 0.900000000 seconds slow of NTP time
+          Root dispersion : 0.200000000 seconds
+          Leap status     : Normal
+      - name: negative_not_synchronised
+        expect_pass: false
+        output: |
+          Reference ID    : 00000000 ()
+          Stratum         : 0
+          System time     : 0.000000000 seconds fast of NTP time
+          Root dispersion : 0.000000000 seconds
+          Leap status     : Not synchronised
+
+  tasks:
+    - name: Read SPIRE systemd unit templates
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop:
+        - "{{ spire_server_unit_tpl }}"
+        - "{{ spire_agent_unit_tpl }}"
+      register: unit_templates_raw
+
+    - name: Find all task files under platform_spire_parent
+      ansible.builtin.find:
+        paths: "{{ spire_parent_tasks_dir }}"
+        patterns:
+          - '*.yaml'
+          - '*.yml'
+        file_type: file
+      register: spire_parent_task_files
+
+    - name: Read all platform_spire_parent task files
+      ansible.builtin.slurp:
+        src: "{{ item.path }}"
+      loop: "{{ spire_parent_task_files.files }}"
+      loop_control:
+        label: "{{ item.path | relpath(collection_root) }}"
+      register: spire_parent_task_contents
+
+    - name: Check that dedicated clock convergence task file exists
+      ansible.builtin.stat:
+        path: "{{ clock_check_task }}"
+      register: clock_check_stat
+
+    - name: Record contract failures across UTC, ptp_kvm, and clock convergence
+      ansible.builtin.set_fact:
+        _spire_time_failures: >-
+          {{
+            (
+              ['spire-server.service.j2 missing Environment="TZ=UTC"']
+              if ('Environment="TZ=UTC"' not in (unit_templates_raw.results[0].content | b64decode))
+              else []
+            )
+            + (
+              ['spire-agent.service.j2 missing Environment="TZ=UTC"']
+              if ('Environment="TZ=UTC"' not in (unit_templates_raw.results[1].content | b64decode))
+              else []
+            )
+            + (
+              ['platform_spire_parent tasks missing ptp_kvm module persistence or /dev/ptp_kvm refclock with prefer']
+              if (
+                'ptp_kvm' not in all_tasks_text
+                or '/dev/ptp_kvm' not in all_tasks_text
+                or (
+                  all_tasks_text
+                  | regex_findall('refclock\s+PHC\s+/dev/ptp_kvm[^\n]*\bprefer\b')
+                  | length == 0
+                )
+              )
+              else []
+            )
+            + (
+              ['platform_spire_parent tasks missing UTC timezone enforcement']
+              if ('timezone' not in all_tasks_text or 'UTC' not in all_tasks_text)
+              else []
+            )
+            + (
+              ['missing roles/platform_spire_parent/tasks/check-clock-convergence.yaml']
+              if not clock_check_stat.stat.exists
+              else []
+            )
+          }}
+      vars:
+        all_tasks_text: >-
+          {{
+            spire_parent_task_contents.results
+            | map(attribute='content')
+            | map('b64decode')
+            | join('\n')
+          }}
+
+    - name: Evaluate synthetic chronyc tracking fixtures for absolute skew bound < 1.0s
+      ansible.builtin.set_fact:
+        _fixture_failures: >-
+          {% set errs = [] -%}
+          {% for fx in tracking_fixtures -%}
+          {% set sys_m = fx.output | regex_findall('System time\s*:\s*([0-9.]+)\s+seconds') -%}
+          {% set disp_m = fx.output | regex_findall('Root dispersion\s*:\s*([0-9.]+)\s+seconds') -%}
+          {% set leap_m = fx.output | regex_findall('Leap status\s*:\s*(.+)') -%}
+          {% set sys_val = (sys_m[0] | float) if sys_m else 999.0 -%}
+          {% set disp_val = (disp_m[0] | float) if disp_m else 999.0 -%}
+          {% set leap_val = (leap_m[0] | trim) if leap_m else 'Not synchronised' -%}
+          {% set ok = (leap_val == 'Normal') and ((sys_val + disp_val) < 1.0) -%}
+          {% if ok != fx.expect_pass -%}
+          {% set _ = errs.append(fx.name ~ ': expected=' ~ fx.expect_pass ~ ' got=' ~ ok) -%}
+          {% endif -%}
+          {% endfor -%}
+          {{ errs }}
+
+    - name: Assert synthetic chronyc tracking fixtures evaluate accurately
+      ansible.builtin.assert:
+        that:
+          - _fixture_failures | length == 0
+        fail_msg: "chronyc tracking fixture logic failed: {{ _fixture_failures }}"
+
+    - name: Assert SPIRE UTC timezone, ptp_kvm refclock, and clock convergence contracts pass
+      ansible.builtin.assert:
+        that:
+          - _spire_time_failures | length == 0
+        fail_msg: "SPIRE time consistency failures: {{ _spire_time_failures }}"

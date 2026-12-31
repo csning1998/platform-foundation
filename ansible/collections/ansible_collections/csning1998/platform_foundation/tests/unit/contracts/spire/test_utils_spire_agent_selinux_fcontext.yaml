@@ -1,0 +1,67 @@
+---
+- name: Verify utils_spire_agent SELinux fcontext resolves /run equivalency dynamically
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
+    tasks_path: "{{ collection_root }}/roles/utils_spire_agent/tasks/main.yaml"
+    equivalency_fixtures:
+      - name: fedora_var_run_to_run
+        subs: "/var/run /run\n"
+        socket_dir: "/run/spire-agent/public"
+        expected_target: "/run/spire-agent/public(/.*)?"
+      - name: rocky_run_to_var_run
+        subs: "/run /var/run\n"
+        socket_dir: "/run/spire-agent/public"
+        expected_target: "/var/run/spire-agent/public(/.*)?"
+      - name: no_equivalency_rule
+        subs: ""
+        socket_dir: "/run/spire-agent/public"
+        expected_target: "/run/spire-agent/public(/.*)?"
+
+  tasks:
+    - name: Read utils_spire_agent tasks/main.yaml
+      ansible.builtin.slurp:
+        src: "{{ tasks_path }}"
+      register: _tasks_file
+
+    - name: Decode tasks/main.yaml content
+      ansible.builtin.set_fact:
+        _tasks_raw: "{{ _tasks_file.content | b64decode }}"
+
+    - name: Evaluate synthetic SELinux equivalency fixtures
+      ansible.builtin.set_fact:
+        _equivalency_failures: >-
+          {% set errs = [] -%}
+          {% for fx in equivalency_fixtures -%}
+            {% set lines = fx.subs.splitlines() | map('trim') | list -%}
+            {% if '/run /var/run' in lines -%}
+              {% set got = (fx.socket_dir | regex_replace('^/run/', '/var/run/')) ~ '(/.*)?' -%}
+            {% elif '/var/run /run' in lines -%}
+              {% set got = (fx.socket_dir | regex_replace('^/var/run/', '/run/')) ~ '(/.*)?' -%}
+            {% else -%}
+              {% set got = fx.socket_dir ~ '(/.*)?' -%}
+            {% endif -%}
+            {% if got != fx.expected_target -%}
+              {% set _ = errs.append(fx.name ~ ': expected=' ~ fx.expected_target ~ ' got=' ~ got) -%}
+            {% endif -%}
+          {% endfor -%}
+          {{ errs }}
+
+    - name: Assert synthetic SELinux equivalency fixtures match expected canonical paths
+      ansible.builtin.assert:
+        that:
+          - _equivalency_failures | length == 0
+        fail_msg: >-
+          SELinux equivalency fixture failures: {{ _equivalency_failures }}
+
+    - name: Assert Block C resolves canonical socket path from file_contexts.subs_dist
+      ansible.builtin.assert:
+        that:
+          - "'file_contexts.subs_dist' in _tasks_raw"
+          - "'/run /var/run' in _tasks_raw"
+          - "'/var/run /run' in _tasks_raw"
+        fail_msg: >-
+          utils_spire_agent Block C MUST read file_contexts.subs_dist and resolve both
+          '/run /var/run' (Rocky/RHEL 9) and '/var/run /run' (Fedora) equivalency rules dynamically.

@@ -1,0 +1,127 @@
+---
+- name: Verify utils_spire_cluster_static_entry Server-Side Apply contracts
+  hosts: localhost
+  gather_facts: false
+  vars:
+    cse_collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
+    cse_role_dir: "{{ cse_collection_root }}/roles/utils_spire_cluster_static_entry"
+    cse_fixtures:
+      - name: positive_valid_node_alias_and_workload
+        class_name: spire-server-spire
+        node_alias_id: spiffe://example.internal/example-owner/example-cluster
+        workload_id: spiffe://example.internal/example-owner/svc/comp
+        expect_valid: true
+      - name: negative_missing_class_name
+        class_name: ""
+        node_alias_id: spiffe://example.internal/example-owner/example-cluster
+        workload_id: spiffe://example.internal/example-owner/svc/comp
+        expect_valid: false
+      - name: negative_ephemeral_x509pop_node_alias
+        class_name: spire-server-spire
+        node_alias_id: >-
+          spiffe://example.internal/spire/agent/x509pop/0adb2079b7b27b0755de653589a78e03a2c9f246
+        workload_id: spiffe://example.internal/example-owner/svc/comp
+        expect_valid: false
+
+  tasks:
+    - name: Check utils_spire_cluster_static_entry role files exist
+      ansible.builtin.stat:
+        path: "{{ cse_role_dir }}/{{ item }}"
+      loop:
+        - defaults/main.yaml
+        - meta/argument_specs.yml
+        - tasks/main.yaml
+      register: _cse_stats
+
+    - name: Assert role files exist
+      ansible.builtin.assert:
+        that:
+          - _cse_stats.results | map(attribute='stat.exists') | min
+        fail_msg: >-
+          utils_spire_cluster_static_entry must contain defaults/main.yaml,
+          meta/argument_specs.yml, and tasks/main.yaml.
+
+    - name: Read utils_spire_cluster_static_entry role files
+      ansible.builtin.slurp:
+        src: "{{ cse_role_dir }}/{{ item }}"
+      loop:
+        - defaults/main.yaml
+        - meta/argument_specs.yml
+        - tasks/main.yaml
+      register: _cse_files
+
+    - name: Evaluate synthetic ClusterStaticEntry validation fixtures
+      ansible.builtin.assert:
+        that:
+          - _cse_fx_errs | length == 0
+        fail_msg: "{{ _cse_fx_errs | join('; ') }}"
+      vars:
+        _cse_fx_errs: >-
+          {% set errs = [] -%}
+          {% for fx in cse_fixtures -%}
+          {% set valid = (fx.class_name | length > 0)
+            and fx.node_alias_id.startswith('spiffe://')
+            and ('/spire/agent/x509pop/' not in fx.node_alias_id)
+            and fx.workload_id.startswith('spiffe://')
+            and ('/spire/agent/x509pop/' not in fx.workload_id) -%}
+          {% if valid != fx.expect_valid -%}
+          {% set _ = errs.append(fx.name ~ ': got ' ~ valid ~ ' expected ' ~ fx.expect_valid) -%}
+          {% endif -%}
+          {% endfor -%}
+          {{ errs }}
+
+    - name: Assert direct Server-Side Apply and security invariants
+      ansible.builtin.assert:
+        that:
+          - _cse_errs | length == 0
+        fail_msg: "{{ _cse_errs | join('; ') }}"
+      vars:
+        _cse_def: "{{ _cse_files.results[0].content | b64decode | from_yaml }}"
+        _cse_spec: "{{ _cse_files.results[1].content | b64decode | from_yaml }}"
+        _cse_tasks: "{{ _cse_files.results[2].content | b64decode }}"
+        _cse_errs: >-
+          {% set errs = [] -%}
+          {% set opts = _cse_spec.argument_specs.main.options | default({}) -%}
+          {% if 'utils_spire_cluster_static_entry_controller_manager_class_name' not in _cse_def -%}
+            {% set _ = errs.append('defaults missing controller_manager_class_name') -%}
+          {% endif -%}
+          {% if 'utils_spire_cluster_static_entry_field_manager' not in _cse_def -%}
+            {% set _ = errs.append('defaults missing field_manager') -%}
+          {% endif -%}
+          {% if 'utils_spire_cluster_static_entry_controller_manager_class_name' not in opts -%}
+            {% set _ = errs.append('argument_specs missing controller_manager_class_name') -%}
+          {% endif -%}
+          {% if 'ansible.builtin.uri' not in _cse_tasks -%}
+            {% set _ = errs.append('tasks must use ansible.builtin.uri for direct API access') -%}
+          {% endif -%}
+          {% if 'method: PATCH' not in _cse_tasks -%}
+            {% set _ = errs.append('tasks must use HTTP PATCH for Server-Side Apply') -%}
+          {% endif -%}
+          {% if 'application/apply-patch+yaml' not in _cse_tasks -%}
+            {% set _ = errs.append('tasks must send Content-Type application/apply-patch+yaml') -%}
+          {% endif -%}
+          {% if 'fieldManager=' not in _cse_tasks or 'force=true' not in _cse_tasks -%}
+            {% set _ = errs.append('tasks must pass fieldManager and force=true query params') -%}
+          {% endif -%}
+          {% if 'no_log: true' not in _cse_tasks -%}
+            {% set _ = errs.append('tasks must set no_log: true for JWT-SVID and API requests') -%}
+          {% endif -%}
+          {% if 'className:' not in _cse_tasks -%}
+            {% set _ = errs.append('tasks must set spec.className on ClusterStaticEntry CRs') -%}
+          {% endif -%}
+          {% if 'admin: false' not in _cse_tasks or 'downstream: false' not in _cse_tasks -%}
+            {% set _ = errs.append('tasks must enforce admin: false and downstream: false') -%}
+          {% endif -%}
+          {% if 'dnsNames: []' not in _cse_tasks -%}
+            {% set _ = errs.append('tasks must enforce empty dnsNames list') -%}
+          {% endif -%}
+          {% if 'method: DELETE' not in _cse_tasks -%}
+            {% set _ = errs.append('tasks must support state absent deletion via HTTP DELETE') -%}
+          {% endif -%}
+          {% if 'kubectl' in _cse_tasks or 'certificate-authority-data' in _cse_tasks -%}
+            {% set _ = errs.append('tasks must not invoke kubectl or write a kubeconfig to disk') -%}
+          {% endif -%}
+          {% if "'/spire/agent/x509pop/' not in" not in _cse_tasks -%}
+            {% set _ = errs.append('tasks must reject ephemeral /spire/agent/x509pop/ IDs') -%}
+          {% endif -%}
+          {{ errs }}

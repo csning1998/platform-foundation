@@ -1,0 +1,108 @@
+---
+- name: Verify platform_rke2 and playbook_infra_frontend satisfy Harbor RKE2 runtime contracts
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
+    rke2_role_dir: "{{ collection_root }}/roles/platform_rke2"
+    rke2_defaults_path: "{{ rke2_role_dir }}/defaults/main.yaml"
+    rke2_firewall_path: "{{ rke2_role_dir }}/tasks/B-firewall.yaml"
+    rke2_tasks_path: "{{ rke2_role_dir }}/tasks/main.yaml"
+    playbook_infra_frontend_path: >-
+      {{ playbook_dir | dirname | dirname | dirname | dirname
+      | dirname | dirname | dirname | dirname }}/playbooks/playbook_infra_frontend.yaml
+
+  tasks:
+    - name: Read platform_rke2 defaults, firewall, tasks, and playbook_infra_frontend
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop:
+        - "{{ rke2_defaults_path }}"
+        - "{{ rke2_firewall_path }}"
+        - "{{ rke2_tasks_path }}"
+        - "{{ playbook_infra_frontend_path }}"
+      register: _rke2_harbor_slurps
+
+    - name: Decode file contents
+      ansible.builtin.set_fact:
+        _rke2_harbor_defaults_raw: "{{ _rke2_harbor_slurps.results[0].content | b64decode }}"
+        _rke2_harbor_firewall_raw: "{{ _rke2_harbor_slurps.results[1].content | b64decode }}"
+        _rke2_harbor_tasks_raw: "{{ _rke2_harbor_slurps.results[2].content | b64decode }}"
+        _rke2_harbor_playbook_raw: "{{ _rke2_harbor_slurps.results[3].content | b64decode }}"
+
+    - name: Record contract failures for Harbor RKE2 runtime support
+      ansible.builtin.set_fact:
+        _rke2_harbor_failures: >-
+          {% set errs = [] -%}
+          {% if 'platform_rke2_extra_firewall_ports' not in _rke2_harbor_defaults_raw -%}
+            {% set _ = errs.append('platform_rke2/defaults/main.yaml missing platform_rke2_extra_firewall_ports') -%}
+          {% endif -%}
+          {% if 'platform_rke2_extra_firewall_ports' not in _rke2_harbor_firewall_raw -%}
+            {% set _ = errs.append('platform_rke2/tasks/B-firewall.yaml must open platform_rke2_extra_firewall_ports') -%}
+          {% endif -%}
+          {% set has_spire_in_role = 'utils_spire_agent' in _rke2_harbor_tasks_raw -%}
+          {% set pb_rke2_idx = _rke2_harbor_playbook_raw.find('Provision and Configure RKE2 Cluster') -%}
+          {% set pb_rke2_tail = _rke2_harbor_playbook_raw[pb_rke2_idx:] if pb_rke2_idx != -1 else '' -%}
+          {% set has_spire_in_play = 'utils_spire_agent' in pb_rke2_tail -%}
+          {% if not has_spire_in_role and not has_spire_in_play -%}
+            {% set _ = errs.append('RKE2 path must run utils_spire_agent before utils_vault_agent') -%}
+          {% endif -%}
+          {% if 'utils_vault_agent_helper_runtime: "systemd"' not in _rke2_harbor_tasks_raw
+            and "utils_vault_agent_helper_runtime: 'systemd'" not in _rke2_harbor_tasks_raw -%}
+            {% set _ = errs.append(
+              'platform_rke2 must set utils_vault_agent_helper_runtime to systemd'
+            ) -%}
+          {% endif -%}
+          {% if 'utils_spire_workload_entry' not in pb_rke2_tail -%}
+            {% set _ = errs.append(
+              'RKE2 play must run utils_spire_workload_entry before platform_rke2'
+            ) -%}
+          {% endif -%}
+          {% if 'unix:uid:0' not in pb_rke2_tail -%}
+            {% set _ = errs.append(
+              'RKE2 play must register native systemd spiffe-helper with unix:uid:0 selector'
+            ) -%}
+          {% endif -%}
+          {% set vault_bin_idx = _rke2_harbor_tasks_raw.find('base_baremetal_vault') -%}
+          {% set vault_agent_idx = _rke2_harbor_tasks_raw.find('utils_vault_agent') -%}
+          {% if vault_bin_idx == -1 or (vault_agent_idx != -1 and vault_bin_idx > vault_agent_idx) -%}
+            {% set _ = errs.append(
+              'platform_rke2 must ensure /usr/local/bin/vault via base_baremetal_vault before utils_vault_agent'
+            ) -%}
+          {% endif -%}
+          {% if 'utils_vault_agent_config_owner: "root"' not in _rke2_harbor_tasks_raw
+            and "utils_vault_agent_config_owner: 'root'" not in _rke2_harbor_tasks_raw -%}
+            {% set _ = errs.append(
+              'platform_rke2 must set utils_vault_agent_config_owner to root'
+            ) -%}
+          {% endif -%}
+          {% if 'utils_vault_agent_config_group: "root"' not in _rke2_harbor_tasks_raw
+            and "utils_vault_agent_config_group: 'root'" not in _rke2_harbor_tasks_raw -%}
+            {% set _ = errs.append(
+              'platform_rke2 must set utils_vault_agent_config_group to root'
+            ) -%}
+          {% endif -%}
+          {% if 'utils_vault_agent_jwt_audience' not in _rke2_harbor_tasks_raw -%}
+            {% set _ = errs.append(
+              'platform_rke2 must forward utils_vault_agent_jwt_audience to utils_vault_agent'
+            ) -%}
+          {% endif -%}
+          {% if 'platform_rke2_vault_agent_jwt_audience' not in _rke2_harbor_defaults_raw -%}
+            {% set _ = errs.append(
+              'platform_rke2/defaults/main.yaml missing platform_rke2_vault_agent_jwt_audience'
+            ) -%}
+          {% endif -%}
+          {% if 'platform_rke2_vault_agent_jwt_audience' not in pb_rke2_tail -%}
+            {% set _ = errs.append(
+              'playbook_infra_frontend.yaml rke2 play must map platform_rke2_vault_agent_jwt_audience'
+            ) -%}
+          {% endif -%}
+          {{ errs }}
+
+    - name: Assert Harbor RKE2 runtime contracts pass
+      ansible.builtin.assert:
+        that:
+          - _rke2_harbor_failures | length == 0
+        fail_msg: >-
+          Harbor RKE2 runtime contract failures: {{ _rke2_harbor_failures }}

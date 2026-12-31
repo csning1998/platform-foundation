@@ -1,0 +1,123 @@
+---
+- name: Verify platform_rke2 opt-in keepalived self-managed VIP contracts
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
+    rke2_role_dir: "{{ collection_root }}/roles/platform_rke2"
+    rke2_defaults_path: "{{ rke2_role_dir }}/defaults/main.yaml"
+    rke2_argspec_path: "{{ rke2_role_dir }}/meta/argument_specs.yml"
+    rke2_tasks_path: "{{ rke2_role_dir }}/tasks/main.yaml"
+    rke2_vip_tasks_path: "{{ rke2_role_dir }}/tasks/G-virtual-ip.yaml"
+    rke2_vip_template_path: "{{ rke2_role_dir }}/templates/keepalived.conf.j2"
+
+  tasks:
+    - name: Read platform_rke2 defaults, argument_specs, and main tasks
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop:
+        - "{{ rke2_defaults_path }}"
+        - "{{ rke2_argspec_path }}"
+        - "{{ rke2_tasks_path }}"
+      register: _rke2_vip_core_slurps
+
+    - name: Check optional VIP task file and keepalived template existence
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - "{{ rke2_vip_tasks_path }}"
+        - "{{ rke2_vip_template_path }}"
+      register: _rke2_vip_stats
+
+    - name: Decode core role files
+      ansible.builtin.set_fact:
+        _rke2_vip_defaults: "{{ _rke2_vip_core_slurps.results[0].content | b64decode | from_yaml }}"
+        _rke2_vip_argspec: "{{ _rke2_vip_core_slurps.results[1].content | b64decode | from_yaml }}"
+        _rke2_vip_main_raw: "{{ _rke2_vip_core_slurps.results[2].content | b64decode }}"
+
+    - name: Evaluate platform_rke2 VIP management contract
+      ansible.builtin.set_fact:
+        _rke2_vip_failures: >-
+          {% set errs = [] -%}
+          {% if 'platform_rke2_manage_vip' not in _rke2_vip_defaults
+            or _rke2_vip_defaults.platform_rke2_manage_vip is not sameas false -%}
+            {% set _ = errs.append(
+              'defaults/main.yaml must declare platform_rke2_manage_vip: false'
+            ) -%}
+          {% endif -%}
+          {% set opts = _rke2_vip_argspec.argument_specs.main.options -%}
+          {% if 'platform_rke2_manage_vip' not in opts -%}
+            {% set _ = errs.append(
+              'meta/argument_specs.yml must declare platform_rke2_manage_vip'
+            ) -%}
+          {% endif -%}
+          {% if 'platform_rke2_vip_vrid' not in opts -%}
+            {% set _ = errs.append(
+              'meta/argument_specs.yml must declare platform_rke2_vip_vrid'
+            ) -%}
+          {% endif -%}
+          {% if 'G-virtual-ip.yaml' not in _rke2_vip_main_raw
+            or 'platform_rke2_manage_vip' not in _rke2_vip_main_raw -%}
+            {% set _ = errs.append(
+              'tasks/main.yaml must include G-virtual-ip.yaml gated by platform_rke2_manage_vip'
+            ) -%}
+          {% endif -%}
+          {% if not _rke2_vip_stats.results[0].stat.exists -%}
+            {% set _ = errs.append('tasks/G-virtual-ip.yaml is missing') -%}
+          {% endif -%}
+          {% if not _rke2_vip_stats.results[1].stat.exists -%}
+            {% set _ = errs.append('templates/keepalived.conf.j2 is missing') -%}
+          {% endif -%}
+          {{ errs }}
+
+    - name: Read G-virtual-ip.yaml and keepalived.conf.j2 when present
+      ansible.builtin.slurp:
+        src: "{{ item.item }}"
+      loop: "{{ _rke2_vip_stats.results }}"
+      when: item.stat.exists
+      register: _rke2_vip_extra_slurps
+
+    - name: Check sysctl drop-in and keepalived template invariants when files exist
+      ansible.builtin.set_fact:
+        _rke2_vip_failures: >-
+          {% set errs = _rke2_vip_failures -%}
+          {% set g_vip_raw = (
+            _rke2_vip_extra_slurps.results[0].content | b64decode
+            if _rke2_vip_extra_slurps.results[0].content is defined else ''
+          ) -%}
+          {% set tmpl_raw = (
+            _rke2_vip_extra_slurps.results[1].content | b64decode
+            if _rke2_vip_extra_slurps.results[1].content is defined else ''
+          ) -%}
+          {% if g_vip_raw | length > 0 -%}
+            {% if '/etc/sysctl.d/65-platform-rke2-vip.conf' not in g_vip_raw
+              or 'net.ipv4.ip_nonlocal_bind' not in g_vip_raw -%}
+              {% set _ = errs.append(
+                'G-virtual-ip.yaml must persist net.ipv4.ip_nonlocal_bind in /etc/sysctl.d/'
+              ) -%}
+            {% endif -%}
+            {% if 'keepalived' not in g_vip_raw -%}
+              {% set _ = errs.append('G-virtual-ip.yaml must install and enable keepalived') -%}
+            {% endif -%}
+          {% endif -%}
+          {% if tmpl_raw | length > 0 -%}
+            {% for tok in [
+              'virtual_router_id',
+              'virtual_ipaddress',
+              'unicast_src_ip',
+              'track_script'
+            ] -%}
+              {% if tok not in tmpl_raw -%}
+                {% set _ = errs.append('keepalived.conf.j2 missing ' ~ tok) -%}
+              {% endif -%}
+            {% endfor -%}
+          {% endif -%}
+          {{ errs }}
+
+    - name: Assert platform_rke2 keepalived VIP contract passes
+      ansible.builtin.assert:
+        that:
+          - _rke2_vip_failures | length == 0
+        fail_msg: >-
+          platform_rke2 keepalived VIP contract failures: {{ _rke2_vip_failures }}

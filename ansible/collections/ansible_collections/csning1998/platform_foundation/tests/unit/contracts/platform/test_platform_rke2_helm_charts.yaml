@@ -1,0 +1,71 @@
+---
+- name: Verify platform_rke2 bootstrap HelmChart template and C-config contracts
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    role_root: >-
+      {{ playbook_dir }}/../../../../roles/platform_rke2
+    helm_chart_template_path: "{{ role_root }}/templates/helm-chart.yaml.j2"
+    c_config_path: "{{ role_root }}/tasks/C-config.yaml"
+    defaults_path: "{{ role_root }}/defaults/main.yaml"
+  tasks:
+    - name: Read platform_rke2 defaults and C-config
+      ansible.builtin.set_fact:
+        rke2_defaults: "{{ lookup('ansible.builtin.file', defaults_path) | from_yaml }}"
+        c_config_text: "{{ lookup('ansible.builtin.file', c_config_path) }}"
+
+    - name: Assert platform_rke2_bootstrap_helm_charts defaults to empty list
+      ansible.builtin.assert:
+        that:
+          - "'platform_rke2_bootstrap_helm_charts' in rke2_defaults"
+          - "rke2_defaults.platform_rke2_bootstrap_helm_charts == []"
+        fail_msg: "platform_rke2 defaults must declare platform_rke2_bootstrap_helm_charts: []."
+
+    - name: Assert C-config renders manifests into /var/lib/rancher/rke2/server/manifests
+      ansible.builtin.assert:
+        that:
+          - "'/var/lib/rancher/rke2/server/manifests/' in c_config_text"
+          - "'helm-chart.yaml.j2' in c_config_text"
+        fail_msg: "C-config.yaml must render helm-chart.yaml.j2 into /var/lib/rancher/rke2/server/manifests/."
+
+    - name: Check helm-chart.yaml.j2 template exists
+      ansible.builtin.stat:
+        path: "{{ helm_chart_template_path }}"
+      register: helm_chart_tpl_stat
+
+    - name: Assert helm-chart.yaml.j2 exists and renders valid HelmChart CR
+      ansible.builtin.assert:
+        that:
+          - helm_chart_tpl_stat.stat.exists
+        fail_msg: "roles/platform_rke2/templates/helm-chart.yaml.j2 is missing."
+
+    - name: Render helm-chart.yaml.j2 with sample OCI chart
+      vars:
+        item:
+          name: "cert-manager"
+          chart: "oci://quay.io/jetstack/charts/cert-manager"
+          version: "v1.21.2"
+          namespace: "cert-manager"
+          values_content: |
+            crds:
+              enabled: true
+            startupapicheck:
+              enabled: false
+      ansible.builtin.set_fact:
+        rendered_helm_chart: >-
+          {{ lookup('ansible.builtin.template', helm_chart_template_path) | from_yaml }}
+
+    - name: Assert rendered HelmChart CR matches RKE2 schema
+      ansible.builtin.assert:
+        that:
+          - "rendered_helm_chart.apiVersion == 'helm.cattle.io/v1'"
+          - "rendered_helm_chart.kind == 'HelmChart'"
+          - "rendered_helm_chart.metadata.name == 'cert-manager'"
+          - "rendered_helm_chart.metadata.namespace == 'kube-system'"
+          - "rendered_helm_chart.spec.chart == 'oci://quay.io/jetstack/charts/cert-manager'"
+          - "rendered_helm_chart.spec.version == 'v1.21.2'"
+          - "rendered_helm_chart.spec.targetNamespace == 'cert-manager'"
+          - "rendered_helm_chart.spec.createNamespace == true"
+          - "'enabled: true' in rendered_helm_chart.spec.valuesContent"
+        fail_msg: "Rendered HelmChart CR does not match RKE2 helm.cattle.io/v1 contract."

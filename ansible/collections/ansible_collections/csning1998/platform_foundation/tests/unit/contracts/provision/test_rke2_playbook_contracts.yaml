@@ -1,0 +1,81 @@
+---
+- name: Verify playbook_infra_frontend wires the RKE2 cluster play
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    playbook_infra_frontend_path: >-
+      {{ playbook_dir | dirname | dirname | dirname | dirname
+      | dirname | dirname | dirname | dirname }}/playbooks/playbook_infra_frontend.yaml
+    expected_rke2_role: "csning1998.platform_foundation.platform_rke2"
+    required_mapped_rke2_vars:
+      - platform_rke2_advertise_ip
+      - platform_rke2_vault_downstream_url
+      - platform_rke2_spire_cluster_name
+      - platform_rke2_vault_downstream_issuer_cert_b64
+      - platform_rke2_vault_downstream_ca_cert_b64
+      - platform_rke2_vault_downstream_auth_mount
+      - platform_rke2_vault_agent_role_name
+      - platform_rke2_vault_downstream_pki_mount
+      - platform_rke2_vault_downstream_role_name
+      - platform_rke2_vault_agent_common_name
+
+  tasks:
+    - name: Read playbook_infra_frontend.yaml
+      ansible.builtin.slurp:
+        src: "{{ playbook_infra_frontend_path }}"
+      register: _playbook_infra_frontend_slurp
+
+    - name: Parse playbook_infra_frontend.yaml plays
+      ansible.builtin.set_fact:
+        _playbook_infra_frontend_plays: >-
+          {{ _playbook_infra_frontend_slurp.content | b64decode | from_yaml }}
+
+    - name: Record contract failures for RKE2 play wiring
+      ansible.builtin.set_fact:
+        _rke2_play_failures: >-
+          {% set errs = [] -%}
+          {% set rke2_plays = [] -%}
+          {% for play in _playbook_infra_frontend_plays -%}
+            {% if 'rke2' in (play.hosts | string) -%}
+              {% set _ = rke2_plays.append(play) -%}
+            {% endif -%}
+          {% endfor -%}
+          {% if rke2_plays | length == 0 -%}
+            {% set _ = errs.append('playbook_infra_frontend.yaml missing play targeting group rke2') -%}
+          {% else -%}
+            {% set play = rke2_plays[0] -%}
+            {% set matched = [] -%}
+            {% for role_entry in (play.roles | default([])) -%}
+              {% if (role_entry is mapping and role_entry.role | default('') == expected_rke2_role)
+                or (role_entry is string and role_entry == expected_rke2_role) -%}
+                {% set _ = matched.append(role_entry) -%}
+              {% endif -%}
+            {% endfor -%}
+            {% if matched | length == 0 -%}
+              {% set _ = errs.append('rke2 play must invoke ' ~ expected_rke2_role) -%}
+            {% else -%}
+              {% set role_vars = matched[0].vars | default({}) if matched[0] is mapping else {} -%}
+              {% for req in required_mapped_rke2_vars -%}
+                {% if req not in role_vars -%}
+                  {% set _ = errs.append('rke2 play missing required mapped var ' ~ req) -%}
+                {% endif -%}
+              {% endfor -%}
+              {% for k, v in role_vars.items() -%}
+                {% set vs = v | string -%}
+                {% if ('{{ ' ~ k ~ ' }}') in vs
+                  or ('{{ ' ~ k ~ ' ') in vs
+                  or ('{{' ~ k ~ '}}') in vs -%}
+                  {% set _ = errs.append('rke2 play has self-referential recursive var ' ~ k) -%}
+                {% endif -%}
+              {% endfor -%}
+            {% endif -%}
+          {% endif -%}
+          {{ errs }}
+
+    - name: Assert playbook_infra_frontend declares complete RKE2 play
+      ansible.builtin.assert:
+        that:
+          - _rke2_play_failures | length == 0
+        fail_msg: >-
+          RKE2 playbook contract failures: {{ _rke2_play_failures }}
