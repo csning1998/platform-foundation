@@ -2,10 +2,10 @@
 
 ## Section 1. Executive Summary and Final Verdict
 
-1. **Decision Status**: The attestor selection for the two SPIRE Agents of the operator workstation is open. This record contains the discussion of 2026-10-24. The final verdict MUST wait until every condition in Section 4 is satisfied.
-2. **Current Constraint**: Both workstation agents attest with the `join_token` node attestor. A workstation agent with an expired agent SVID cannot attest again without a new join token. A workstation shutdown longer than the agent SVID lifetime, one hour for the Parent agent and four hours for the Child agent, therefore requires one forced playbook run per expired agent.
-3. **Proposed Direction**: The Child agent of the workstation SHOULD move to the `x509pop` node attestor, which the SPIRE Child already enables. The Parent agent of the workstation retains `join_token` until the Bastion Vault provides a node attestation PKI.
-4. **Cost of the Proposed Direction**: The `x509pop` attestor requires a node private key on the workstation disk for the lifetime of the node certificate. The window in which stolen agent data remains usable grows from four hours to the node certificate lifetime.
+1. **Decision Status**: Both workstation agents now run on `x509pop` as of 2026-12-28. The Parent agent attests against Bastion `pki-leaf-spire-workstation` role `platform-foundation-workstation`, and the Child agent attests against Downstream `pki-spire-node` role `platform-foundation`.
+2. **Prior Constraint**: Both workstation agents previously attested with the `join_token` node attestor. An agent with an expired agent SVID could not attest again without a new join token, requiring a forced playbook run after long shutdowns.
+3. **Settled Direction**: Both agents use `x509pop` with 30 day default TTL (90 day maximum), mode `0600` private keys, and `-node` alias entries selecting `x509pop:subject:cn:<cn>`. Operational procedures reside in `documentation/runbook/workstation-spire-x509pop-renewal.md`.
+4. **Cost of the Settled Direction**: The `x509pop` attestor requires a node private key on the workstation disk for the lifetime of the node certificate. The window in which stolen agent data remains usable grows from four hours to the node certificate lifetime, bounded by `spire-server agent ban` and certificate expiry.
 
 ## Section 2. Technical Rationale and Architectural Design
 
@@ -85,6 +85,15 @@ The SPIRE Parent enables only `join_token` and `k8s_psat` in `server.conf.j2`. T
 2. The SPIRE Parent MUST enable the `x509pop` node attestor with the CA of the Bastion node attestation PKI.
 3. Every condition of Item A MUST apply to the Parent agent.
 
-### Item C. Interim State
+### Item C. Live Verification Findings (2026-12-28)
 
-Both workstation agents retain `join_token` until the conditions of Item A are satisfied. A workstation shutdown longer than the agent SVID lifetime of an agent requires the recovery path of Section 2 Item C for that agent. The cost of the interim state is one forced playbook run per agent after each long shutdown.
+1. Binding workload entry `parentID` directly to `/spire/agent/x509pop/<sha1>` instead of a `-node` alias selecting `x509pop:subject:cn:<cn>` caused `PermissionDenied: no identity issued` immediately upon re-attestation on the Parent server. Both Parent and Child now enforce `-node` aliases in `utils_spire_workload_entry`.
+2. Verified on SPIRE Server `1.15.3` with disposable `x509pop` leaf certificates issued from `pki-spire-node/issue/platform-foundation`:
+    - `spire-server agent evict` deletes the attested record, forces cached agents to shut down on `PermissionDenied`, and permits immediate re-attestation with the same certificate from a clean data directory.
+    - `spire-server agent ban` sets `banned: true`, forces cached agents to shut down on `PermissionDenied`, and rejects clean re-attestation with `failed to attest: agent is banned`.
+    - Banning binds to the certificate SHA-1 fingerprint rather than the subject CN. A fresh certificate sharing the same CN attests under a new agent ID while the `-node` alias preserves every workload entry.
+    - Running `spire-server agent evict` against a banned agent deletes its ban record, permitting the same certificate to re-attest before expiration. Operators MUST leave banned records in place until after the compromised certificate expires.
+
+### Item D. Settled State
+
+Both workstation agents operate on `x509pop` with `can_reattest: true`. Renewal, expiry recovery, and compromise revocation procedures are documented in `documentation/runbook/workstation-spire-x509pop-renewal.md`.
