@@ -1,0 +1,7 @@
+
+harbor_addon_config = {
+  namespace                            = "harbor"
+  local_path_provisioner_chart_version = "0.0.37"
+  local_path_node_path                 = "/data/harbor"
+  harbor_chart_version                 = "1.18.6"
+}
