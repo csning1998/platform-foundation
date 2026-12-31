@@ -2,9 +2,34 @@
 variable "vault_config" {
   description = "Downstream Vault endpoint and constrained Bastion intermediate PKI mount path signing the CSR."
   type = object({
-    endpoint                     = string
-    bastion_pki_inter_mount_path = string
+    endpoint                     = optional(string)
+    bastion_pki_inter_mount_path = optional(string)
   })
+  default = {}
+
+  validation {
+    condition     = try(coalesce(var.vault_config.endpoint, var.vault_endpoint), "") != ""
+    error_message = "vault_config.endpoint must be a non-empty string."
+  }
+
+  validation {
+    condition     = try(coalesce(var.vault_config.bastion_pki_inter_mount_path, var.bastion_pki_inter_mount_path), "") != ""
+    error_message = "vault_config.bastion_pki_inter_mount_path must be a non-empty string."
+  }
+}
+
+# Transitional Expand-Contract shim; removed after layer callers migrate.
+variable "vault_endpoint" {
+  description = "Deprecated flat Downstream Vault endpoint superseded by vault_config.endpoint."
+  type        = string
+  default     = null
+}
+
+# Transitional Expand-Contract shim; removed after layer callers migrate.
+variable "bastion_pki_inter_mount_path" {
+  description = "Deprecated flat Bastion intermediate PKI mount path superseded by vault_config.bastion_pki_inter_mount_path."
+  type        = string
+  default     = null
 }
 
 variable "pki_settings" {

@@ -31,7 +31,7 @@ resource "vault_pki_secret_backend_intermediate_cert_request" "pki_issuer_csr" {
 
 resource "vault_pki_secret_backend_root_sign_intermediate" "pki_issuer_signed" {
   provider = vault.signing
-  backend  = var.vault_config.bastion_pki_inter_mount_path
+  backend  = local.bastion_pki_inter_mount_path
 
   csr                  = vault_pki_secret_backend_intermediate_cert_request.pki_issuer_csr.csr
   common_name          = var.pki_settings.intermediate_ca_common_name

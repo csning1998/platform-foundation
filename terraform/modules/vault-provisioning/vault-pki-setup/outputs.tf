@@ -7,6 +7,17 @@ output "pki_issuer" {
   }
 }
 
+# Transitional Expand-Contract shims; removed after layer callers migrate.
+output "pki_issuer_mount_path" {
+  description = "Deprecated flat mount path superseded by pki_issuer.mount_path."
+  value       = vault_mount.pki_issuer.path
+}
+
+output "pki_issuer_cert_b64" {
+  description = "Deprecated flat signed intermediate CA certificate superseded by pki_issuer.cert_b64."
+  value       = base64encode(vault_pki_secret_backend_root_sign_intermediate.pki_issuer_signed.certificate)
+}
+
 output "pki_leaf_roles" {
   description = "Map of provisioned PKI Roles with encapsulated attributes"
   value = {
