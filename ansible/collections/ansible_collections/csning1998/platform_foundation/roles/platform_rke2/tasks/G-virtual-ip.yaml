@@ -53,6 +53,16 @@
             else (platform_rke2_api_server_vip.split('.')[2] | int)
           }}
 
+    - name: "G1e-check. Assert resolved VRRP router ID is within 1..255"
+      ansible.builtin.assert:
+        that:
+          - (_platform_rke2_vip_vrid_effective | int) >= 1
+          - (_platform_rke2_vip_vrid_effective | int) <= 255
+        fail_msg: >-
+          Resolved VRRP virtual_router_id ({{ _platform_rke2_vip_vrid_effective }})
+          MUST be between 1 and 255; set platform_rke2_vip_vrid explicitly when the
+          VIP third octet is 0.
+
     - name: "G1f. Render /etc/keepalived/keepalived.conf"
       ansible.builtin.template:
         src: keepalived.conf.j2
@@ -60,6 +70,7 @@
         owner: root
         group: root
         mode: "0600"
+      no_log: true
       notify: Restart keepalived
 
     - name: "G1g. Enable and start keepalived service"

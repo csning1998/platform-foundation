@@ -119,6 +119,20 @@
         - _platform_rke2_api_cidrs | length > 0
         - (platform_rke2_extra_firewall_ports | default([])) | length > 0
 
+    - name: "B1h. Allow VRRP (IP protocol 112) from node CIDRs for Keepalived VIP"
+      ansible.posix.firewalld:
+        rich_rule: >-
+          rule family="ipv4" source address="{{ item }}"
+          protocol value="vrrp" accept
+        permanent: true
+        immediate: true
+        state: enabled
+      loop: "{{ _platform_rke2_node_cidrs_clean }}"
+      when:
+        - _platform_rke2_firewalld_stat.stat.exists | default(false)
+        - platform_rke2_manage_vip | bool
+        - _platform_rke2_node_cidrs_clean | length > 0
+
   rescue:
     - name: "Block B1: Configure firewalld rules for RKE2 HA control plane failed"
       ansible.builtin.fail:

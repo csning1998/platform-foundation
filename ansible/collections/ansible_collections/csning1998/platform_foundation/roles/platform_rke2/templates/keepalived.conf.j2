@@ -8,11 +8,10 @@ global_defs {
 vrrp_script chk_rke2_api {
     script "/usr/bin/curl -sfk --max-time 2 https://127.0.0.1:{{ platform_rke2_api_server_port }}/readyz"
     interval 2
-    weight -20
 }
 
 vrrp_instance VI_RKE2_VIP {
-    state {{ 'MASTER' if inventory_hostname in (groups['primary'] | default([inventory_hostname])) else 'BACKUP' }}
+    state BACKUP
     interface {{ _platform_rke2_vip_iface }}
     virtual_router_id {{ _platform_rke2_vip_vrid_effective }}
     priority {{ 100 if inventory_hostname in (groups['primary'] | default([inventory_hostname])) else 90 }}

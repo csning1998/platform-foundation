@@ -1,4 +1,15 @@
 ---
+- name: "A0. Record whether rke2-server.service is already active before configuration"
+  become: true
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - is-active
+      - rke2-server.service
+  register: _platform_rke2_server_was_active
+  changed_when: false
+  failed_when: false
+
 - name: "Block A1: Establish Certificate Trust for Rocky/RedHat OS and containerd"
   become: true
   block:
