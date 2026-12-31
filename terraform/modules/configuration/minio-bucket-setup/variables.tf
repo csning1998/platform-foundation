@@ -9,9 +9,10 @@ variable "minio_tenants" {
 }
 
 variable "minio_config" {
-  description = "MinIO server endpoint and Vault KV prefix for storing generated S3 credentials."
+  description = "MinIO server endpoint, Vault KV prefix, and write-only secret rotation version."
   type = object({
     server_url               = string
     vault_secret_path_prefix = string
+    secret_version           = optional(number, 1)
   })
 }
