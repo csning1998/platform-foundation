@@ -33,7 +33,7 @@ resource "terraform_data" "node_mac_uniqueness" {
 
 resource "libvirt_network" "nat_net" {
 
-  for_each = var.create_networks ? {
+  for_each = var.domain_config.create_networks ? {
     for k, v in var.libvirt_infrastructure : k => v
     if v.network.nat.mode != "route"
   } : {}
@@ -67,7 +67,7 @@ resource "libvirt_network" "nat_net" {
 
 resource "libvirt_network" "hostonly_net" {
 
-  for_each = var.create_networks ? {
+  for_each = var.domain_config.create_networks ? {
     for k, v in var.libvirt_infrastructure : k => v
     if v.network.hostonly.mode != "route"
   } : {}
@@ -123,24 +123,22 @@ resource "terraform_data" "node_base_image" {
   input    = local.node_base_image_key[each.key]
 }
 
-# The backing_store overlay mechanism is qcow2-only. A raw target volume is declared
-# empty here at the target capacity. An Ansible role converts base_image content into
-# the raw volume path (qemu-img convert) before first boot.
+# Raw OS disks start empty because backing_store overlays require qcow2; Ansible populates them before first boot.
 resource "libvirt_volume" "os_disk" {
   depends_on = [libvirt_volume.base_image]
 
   for_each = local.os_disk_map
-  name     = "${each.value.node_name}-${substr(sha256(each.value.base_image_key), 0, 8)}-os.${var.os_disk_format}"
+  name     = "${each.value.node_name}-${substr(sha256(each.value.base_image_key), 0, 8)}-os.${var.domain_config.os_disk_format}"
   pool     = values(var.libvirt_infrastructure)[0].storage_pool_name
   capacity = each.value.os_disk_capacity_gib * 1024 * 1024 * 1024
 
   target = {
     format = {
-      type = var.os_disk_format
+      type = var.domain_config.os_disk_format
     }
   }
 
-  backing_store = var.os_disk_format == "qcow2" ? {
+  backing_store = var.domain_config.os_disk_format == "qcow2" ? {
     path = libvirt_volume.base_image[each.value.base_image_key].path
     format = {
       type = "qcow2"
@@ -148,8 +146,7 @@ resource "libvirt_volume" "os_disk" {
   } : null
 }
 
-# Host SSH keys MUST be generated locally prior to guest deployment
-# to establish trust relationships without relying on trust-on-first-use network inspection.
+# This resource generates guest SSH host keys locally to avoid trust-on-first-use network scanning.
 resource "tls_private_key" "guest_host_key" {
   for_each  = var.guest_config.all_nodes_map
   algorithm = "ED25519"
@@ -237,7 +234,7 @@ resource "libvirt_domain" "nodes" {
   memory      = each.value.ram_size
   memory_unit = "MiB"
   autostart   = false
-  running     = var.start_domains
+  running     = var.domain_config.start_domains
 
   # 2. OS Configuration
   os = {
@@ -266,7 +263,7 @@ resource "libvirt_domain" "nodes" {
           }
         }
         driver = {
-          type = var.os_disk_format
+          type = var.domain_config.os_disk_format
         }
         boot = {
           order = 1

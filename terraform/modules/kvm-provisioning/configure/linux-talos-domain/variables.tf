@@ -1,23 +1,15 @@
 
-variable "create_networks" {
-  description = "Controls network resource creation within the module. Set false when networks are pre-provisioned by foundation-libvirt-resources."
-  type        = bool
-  default     = true
-}
-
-variable "talos_iso_path" {
-  description = "Absolute file path to the shared Talos Metal installation ISO boot media."
-  type        = string
-}
-
-variable "os_disk_format" {
-  description = "OS disk volume format. Talos runs etcd, which performs poorly on copy-on-write formats stacked over a copy-on-write host filesystem. Defaults to raw; set qcow2 to opt back into thin provisioning and snapshots."
-  type        = string
-  default     = "raw"
+variable "domain_config" {
+  description = "Network creation flag, Talos Metal ISO path, and OS disk image format."
+  type = object({
+    create_networks = optional(bool, true)
+    talos_iso_path  = string
+    os_disk_format  = optional(string, "raw")
+  })
 
   validation {
-    condition     = contains(["raw", "qcow2"], var.os_disk_format)
-    error_message = "os_disk_format must be 'raw' or 'qcow2'."
+    condition     = contains(["raw", "qcow2"], var.domain_config.os_disk_format)
+    error_message = "domain_config.os_disk_format must be 'raw' or 'qcow2'."
   }
 }
 
@@ -89,4 +81,14 @@ variable "talos_cluster_service_segments" {
     cidr        = string
     tags        = optional(list(string))
   }))
+}
+
+variable "node_trust_config" {
+  description = "Optional UEFI SecureBoot, persistent vTPM 2.0, and swtpm encryption secret UUID settings. Note dmacvicar/libvirt 0.9.7 exposes domain uuid as read-only."
+  type = object({
+    enable_secure_boot = optional(bool, false)
+    enable_vtpm        = optional(bool, false)
+    swtpm_secret_uuid  = optional(string)
+  })
+  default = {}
 }
