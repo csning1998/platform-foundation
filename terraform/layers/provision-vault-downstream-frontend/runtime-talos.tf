@@ -1,16 +1,15 @@
 
-# Declarations of the Talos runtime alone. Each data source, ephemeral resource, resource, and module declares
-# count = local.is_runtime_talos ? 1 : 0, and every local below remains null on the VM runtime.
+# Gates every Talos-only resource with count to keep locals null on the VM runtime.
 locals {
   vault_downstream_talos_cluster = local.state.platform_vault_downstream_frontend.talos_cluster
 
-  # The Downstream Vault precedes Harbor Origin, hence every chart comes from its upstream repository.
+  # This map pulls charts from upstream repositories because Downstream Vault precedes Harbor Origin.
   vault_downstream_chart_repository = {
     local_path_provisioner = "oci://ghcr.io/rancher/local-path-provisioner/charts"
     vault                  = "https://helm.releases.hashicorp.com"
   }
 
-  # Each registry field stores one category in JSON. The facts are not secret, while the provider marks every KV value as sensitive.
+  # registry_bastion unwraps JSON-encoded non-secret registry fields marked sensitive by the Vault provider.
   registry_bastion = local.is_runtime_talos ? {
     for field, value in nonsensitive(data.vault_generic_secret.registry_bastion[0].data) : field => jsondecode(value)
   } : null
@@ -28,6 +27,8 @@ locals {
     client_certificate = null
     client_key         = null
   }
+
+  vault_cluster_instance_id = local.is_runtime_talos ? sha256(trimspace(data.kubernetes_config_map_v1.root_ca[0].data["ca.crt"])) : null
 
   ansible_config = {
     root_path      = abspath("${path.root}/../../../ansible")
@@ -59,14 +60,21 @@ resource "terraform_data" "talos_inputs_validation" {
       condition     = var.helm_chart_version != null
       error_message = "The Talos runtime of vault-downstream requires helm_chart_version."
     }
+    precondition {
+      condition = alltrue([
+        for crd in ["certificates.cert-manager.io", "clusterissuers.cert-manager.io"] :
+        lookup(try(local.state.platform_vault_downstream_operators.required_crds_ready, {}), crd, false)
+      ])
+      error_message = "platform-vault-downstream-operators must establish certificates.cert-manager.io and clusterissuers.cert-manager.io before applying provision-vault-downstream-frontend."
+    }
   }
 }
 
-# parent-group-governance publishes the Bastion facts of the tenant in the registry, in place of its Terraform state.
+# This data source reads tenant Bastion facts from the Vault registry instead of parent-group-governance state.
 data "vault_generic_secret" "registry_bastion" {
   count    = local.is_runtime_talos ? 1 : 0
   provider = vault.bastion
-  path     = "registry/${local.foundation_project_code}/bastion"
+  path     = "registry/${local.foundation_owner_code}/bastion"
 }
 
 ephemeral "vault_kv_secret_v2" "vault_cluster" {
@@ -76,7 +84,7 @@ ephemeral "vault_kv_secret_v2" "vault_cluster" {
   name     = local.foundation_kv_paths.cluster_config
 }
 
-# Cluster readiness checks MUST re-validate quorum convergence during apply operations.
+# Re-checks etcd quorum convergence before Kubernetes API reads during apply.
 ephemeral "talos_cluster_health" "this" {
   count = local.is_runtime_talos ? 1 : 0
 
@@ -91,7 +99,7 @@ ephemeral "talos_cluster_health" "this" {
   timeout = "10m"
 }
 
-# Every read of the Kubernetes API waits for the health check, since the OpenAPI request of the provider times out on a converging API server.
+# This data source waits for cluster health to prevent provider OpenAPI timeouts against a converging API server.
 data "kubernetes_config_map_v1" "root_ca" {
   count      = local.is_runtime_talos ? 1 : 0
   depends_on = [ephemeral.talos_cluster_health.this]
@@ -102,29 +110,7 @@ data "kubernetes_config_map_v1" "root_ca" {
   }
 }
 
-# Guards against early CRD admission failures before the webhook endpoints are ready.
-data "kubernetes_resource" "cert_manager_webhook" {
-  count      = local.is_runtime_talos ? 1 : 0
-  depends_on = [ephemeral.talos_cluster_health.this]
-
-  api_version = "apps/v1"
-  kind        = "Deployment"
-
-  metadata {
-    name      = "cert-manager-webhook"
-    namespace = local.vault_downstream_talos_cluster.cluster_issuer.namespace
-  }
-
-  lifecycle {
-    postcondition {
-      condition     = coalesce(self.object.status.availableReplicas, 0) >= 1
-      error_message = "The cert-manager webhook is not available yet. Apply again after the Deployment reports an available replica."
-    }
-  }
-}
-
-# Vault validates the ServiceAccount tokens of this cluster through the TokenReview API of the cluster.
-# The token reviewer authenticates to the API server on its own, with the VIP of the cluster and its root CA.
+# Configures Vault TokenReview authentication using the cluster VIP and root CA.
 module "manifest_vault_token_reviewer" {
   count      = local.is_runtime_talos ? 1 : 0
   source     = "../../modules/kubernetes-addons/manifest-vault-token-reviewer"
@@ -132,27 +118,34 @@ module "manifest_vault_token_reviewer" {
   providers  = { vault = vault.bastion }
 
   api_server_connection = {
-    host    = "https://${local.vault_endpoint.service_vip}:6443"
+    host    = "https://${local.vault_downstream_endpoint.service_vip}:6443"
     ca_cert = data.kubernetes_config_map_v1.root_ca[0].data["ca.crt"]
   }
-  vault_auth_path          = local.vault_downstream_talos_cluster.cluster_issuer.auth_path
-  reviewer_service_account = { namespace = local.vault_downstream_talos_cluster.cluster_issuer.namespace }
+  token_review_config = {
+    auth_path = local.vault_downstream_talos_cluster.cluster_issuer.auth_path
+    delegator_subjects = [
+      {
+        name      = local.vault_downstream_talos_cluster.cluster_issuer.service_account
+        namespace = local.vault_downstream_talos_cluster.cluster_issuer.namespace
+      }
+    ]
+  }
 }
 
 module "manifest_cluster_issuer" {
   count      = local.is_runtime_talos ? 1 : 0
   source     = "../../modules/kubernetes-addons/manifest-cluster-issuer"
-  depends_on = [data.kubernetes_resource.cert_manager_webhook, module.manifest_vault_token_reviewer]
+  depends_on = [terraform_data.talos_inputs_validation, module.manifest_vault_token_reviewer]
 
   vault_config = {
     address   = local.registry_bastion.vault.endpoint
-    auth_path = module.manifest_vault_token_reviewer[0].vault_auth_path
+    auth_path = module.manifest_vault_token_reviewer[0].auth_config.auth_path
     ca_cert   = local.registry_bastion.vault.listener_ca_cert_pem
   }
   issuer_config = local.vault_downstream_talos_cluster.cluster_issuer
 }
 
-# The raft data resides on the Talos user volume of each node, which outlives the pods.
+# This module stores Raft data on each node's Talos user volume to outlive pod replacement.
 module "helm_chart_local_path_provisioner" {
   count      = local.is_runtime_talos ? 1 : 0
   source     = "../../modules/kubernetes-addons/helm-chart-local-path-provisioner"
@@ -182,7 +175,7 @@ resource "kubernetes_namespace_v1" "vault" {
   }
 }
 
-# pki-leaf-platform rejects a loopback and a bare name, hence the certificate contains the cluster domain names of the chart.
+# This certificate includes chart cluster DNS names because pki-leaf-platform rejects loopback and bare names.
 module "manifest_certificate" {
   count  = local.is_runtime_talos ? 1 : 0
   source = "../../modules/kubernetes-addons/manifest-certificate"
@@ -210,40 +203,48 @@ module "helm_chart_vault" {
     replicas = length(local.vault_downstream_talos_cluster.hostonly_addresses)
   }
   vault_config = {
-    tls_secret_name = module.manifest_certificate[0].secret_name
-    storage_class   = module.helm_chart_local_path_provisioner[0].storage_class_name
-    storage_size    = var.vault_config.storage_size
-    service_account = local.vault_downstream_talos_cluster.vault_workload.service_account
+    tls_secret_name   = module.manifest_certificate[0].certificate.secret_name
+    storage_class     = module.helm_chart_local_path_provisioner[0].storage_class.name
+    storage_size      = var.vault_config.storage_size
+    service_account   = local.vault_downstream_talos_cluster.vault_workload.service_account
+    static_local_path = local.vault_downstream_talos_cluster.volume_mount_path
   }
   service_config = {
-    external_ip = local.vault_endpoint.service_vip
+    external_ip = local.vault_downstream_endpoint.service_vip
   }
 
-  # The servers auto-unseal against the Bastion Vault transit engine per decisions.md.
   transit_seal_config = merge(local.vault_downstream_talos_cluster.transit_unseal, {
     ca_cert_pem = local.registry_bastion.vault.listener_ca_cert_pem
   })
 }
 
-# The play initializes the first server and writes the root token and the recovery keys to the init leaf of the
-# Bastion Vault through the platform-foundation Vault Proxy. The servers unseal through the transit seal.
-# The play reruns on a new release revision.
+# Initializes the first server on release changes and writes init credentials to Bastion Vault via the proxy.
 module "vault_bootstrap" {
   count  = local.is_runtime_talos ? 1 : 0
   source = "../../modules/kvm-provisioning/configure/ansible-runner"
 
-  ansible_config = local.ansible_config
+  ansible_config = merge(local.ansible_config, {
+    playbook_paths = ["${local.ansible_config.root_path}/playbooks/playbook_provision.yaml"]
+  })
   inventory_data = local.inventory_data
-  playbook_paths = ["${local.ansible_config.root_path}/playbooks/playbook_provision.yaml"]
-  status_trigger = { (module.helm_chart_vault[0].vault_servers.namespace) = module.helm_chart_vault[0].vault_servers.release }
+  status_trigger = {
+    (module.helm_chart_vault[0].vault_servers.namespace) = module.helm_chart_vault[0].vault_servers.release
+    cluster_instance_id                                  = local.vault_cluster_instance_id
+  }
   extra_vars = {
-    provision_vault_downstream_kubeconfig_kv_path = local.foundation_kv_paths.cluster_config
-    provision_vault_downstream_init_kv_path       = local.foundation_kv_paths.init
-    provision_vault_downstream_ca_cert_path       = local.vault_endpoint.ca_cert_path
-    provision_vault_downstream_namespace          = module.helm_chart_vault[0].vault_servers.namespace
-    provision_vault_downstream_container          = module.helm_chart_vault[0].vault_servers.container
-    provision_vault_downstream_seal               = module.helm_chart_vault[0].vault_servers.seal
-    provision_vault_downstream_pods               = jsonencode(module.helm_chart_vault[0].vault_servers.pods)
-    provision_vault_downstream_health_url         = "https://${local.vault_endpoint.service_vip}:443/v1/sys/health"
+    provision_vault_downstream_owner_code                      = local.foundation_owner_code
+    provision_vault_downstream_vault_operator_url              = "{{ vault_operator_url }}"
+    provision_vault_downstream_vault_operator_ca_cert_path     = "{{ vault_operator_ca_cert_path }}"
+    provision_vault_downstream_vault_operator_client_cert_path = "{{ vault_operator_client_cert_path }}"
+    provision_vault_downstream_vault_operator_client_key_path  = "{{ vault_operator_client_key_path }}"
+    provision_vault_downstream_kubeconfig_kv_path              = local.foundation_kv_paths.cluster_config
+    provision_vault_downstream_init_kv_path                    = local.foundation_kv_paths.init
+    provision_vault_downstream_cluster_instance_id             = local.vault_cluster_instance_id
+    provision_vault_downstream_ca_cert_path                    = local.vault_downstream_endpoint.ca_cert_path
+    provision_vault_downstream_namespace                       = module.helm_chart_vault[0].vault_servers.namespace
+    provision_vault_downstream_container                       = module.helm_chart_vault[0].vault_servers.container
+    provision_vault_downstream_seal                            = module.helm_chart_vault[0].vault_servers.seal
+    provision_vault_downstream_pods                            = jsonencode(module.helm_chart_vault[0].vault_servers.pods)
+    provision_vault_downstream_health_url                      = "https://${local.vault_downstream_endpoint.service_vip}:443/v1/sys/health"
   }
 }
