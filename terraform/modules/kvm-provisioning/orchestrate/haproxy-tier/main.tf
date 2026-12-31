@@ -29,14 +29,16 @@ locals {
     }
   ]
 
-  fronted_segment_vrids = [for seg in local.service_segments : seg.vrid]
-
   extra_network_offset_conflicts = flatten([
     for seg_key, seg in local.fronted_segments : [
       for idx in range(length(local.sorted_node_keys)) :
       seg_key
-      if contains(
-        concat([for server in seg.backend_servers : server.ip], [seg.service_vip_config.vip]),
+      if var.segment_config.extra_ip_offset + idx >= pow(2, 32 - seg.network.hostonly.prefix) - 1
+      || contains(
+        concat(
+          [for server in seg.backend_servers : server.ip],
+          [seg.service_vip_config.vip, seg.network.hostonly.gateway]
+        ),
         cidrhost(seg.network.hostonly.cidr, var.segment_config.extra_ip_offset + idx)
       )
     ]
@@ -70,22 +72,4 @@ module "interface_alias" {
   for_each = local.fronted_segments
 
   name = each.key
-}
-
-check "haproxy_vrid_valid" {
-  assert {
-    condition     = alltrue([for v in local.fronted_segment_vrids : v >= 1 && v <= 255])
-    error_message = "Every fronted segment's derived VRID must fall within the valid VRRP range [1, 255]."
-  }
-  assert {
-    condition     = length(local.fronted_segment_vrids) == length(distinct(local.fronted_segment_vrids))
-    error_message = "Two fronted segments derived the same VRID; VRRP requires a unique virtual_router_id per L2 segment."
-  }
-}
-
-check "haproxy_extra_network_offsets_safe" {
-  assert {
-    condition     = length(local.extra_network_offset_conflicts) == 0
-    error_message = "extra_ip_offset collides with a fronted segment's reserved node IPs or VIP for: ${join(", ", local.extra_network_offset_conflicts)}."
-  }
 }

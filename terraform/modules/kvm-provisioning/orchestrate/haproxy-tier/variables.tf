@@ -59,6 +59,64 @@ variable "segment_config" {
     ])
     error_message = "All infrastructure_map hostonly CIDRs must be valid IPv4 CIDRs."
   }
+
+  validation {
+    condition = alltrue([
+      for key, seg in var.segment_config.infrastructure_map :
+      (
+        key == var.segment_config.excluded_cluster_name ||
+        contains(var.runtime_config.kubernetes_native_runtimes, seg.runtime) ||
+        seg.service_vip_config.vip == null ||
+        length(seg.backend_servers) == 0 ||
+        (
+          tonumber(split(".", seg.network.hostonly.cidr)[2]) >= 1 &&
+          tonumber(split(".", seg.network.hostonly.cidr)[2]) <= 255
+        )
+      )
+    ])
+    error_message = "Every fronted segment's derived VRID must fall within the valid VRRP range [1, 255]."
+  }
+
+  validation {
+    condition = length([
+      for key, seg in var.segment_config.infrastructure_map :
+      tonumber(split(".", seg.network.hostonly.cidr)[2])
+      if key != var.segment_config.excluded_cluster_name
+      && !contains(var.runtime_config.kubernetes_native_runtimes, seg.runtime)
+      && seg.service_vip_config.vip != null
+      && length(seg.backend_servers) > 0
+      ]) == length(distinct([
+        for key, seg in var.segment_config.infrastructure_map :
+        tonumber(split(".", seg.network.hostonly.cidr)[2])
+        if key != var.segment_config.excluded_cluster_name
+        && !contains(var.runtime_config.kubernetes_native_runtimes, seg.runtime)
+        && seg.service_vip_config.vip != null
+        && length(seg.backend_servers) > 0
+    ]))
+    error_message = "Two fronted segments derived the same VRID; VRRP requires a unique virtual_router_id per L2 segment."
+  }
+
+  validation {
+    condition = alltrue(flatten([
+      for key, seg in var.segment_config.infrastructure_map : [
+        for idx in range(length(var.node_config.node_keys)) : (
+          var.segment_config.extra_ip_offset + idx < pow(2, 32 - seg.network.hostonly.prefix) - 1 &&
+          !contains(
+            concat(
+              [for server in seg.backend_servers : server.ip],
+              [seg.service_vip_config.vip, seg.network.hostonly.gateway]
+            ),
+            cidrhost(seg.network.hostonly.cidr, var.segment_config.extra_ip_offset + idx)
+          )
+        )
+      ]
+      if key != var.segment_config.excluded_cluster_name
+      && !contains(var.runtime_config.kubernetes_native_runtimes, seg.runtime)
+      && seg.service_vip_config.vip != null
+      && length(seg.backend_servers) > 0
+    ]))
+    error_message = "extra_ip_offset collides with a fronted segment's gateway, backend IP, VIP, or broadcast bounds."
+  }
 }
 
 variable "node_config" {

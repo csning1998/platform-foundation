@@ -205,6 +205,6 @@ run "rejects_duplicate_vrid_segments" {
   }
 
   expect_failures = [
-    check.haproxy_vrid_valid,
+    var.segment_config,
   ]
 }
