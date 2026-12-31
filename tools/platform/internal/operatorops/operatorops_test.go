@@ -535,3 +535,72 @@ func TestPrepareTerraform_PropagatesFetchJWTError(t *testing.T) {
 		t.Fatalf("PrepareTerraform error = %v, want ErrWrapperMissing", err)
 	}
 }
+
+func TestPrepareTerraform_PopulatesOperatorSubject(t *testing.T) {
+	cases := []struct {
+		name           string
+		locals         string
+		wantHasSubject bool
+		wantSubject    OperatorSubject
+	}{
+		{
+			name:           "with subject",
+			locals:         keycloakSubjectLocals,
+			wantHasSubject: true,
+			wantSubject:    OperatorSubject{Service: "keycloak", Component: "frontend"},
+		},
+		{
+			name:           "without subject",
+			locals:         "locals {\n  state = {}\n}\n",
+			wantHasSubject: false,
+			wantSubject:    OperatorSubject{},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := newPrepareFixture(t, c.locals)
+			got, err := PrepareTerraform(context.Background(), f.cfg, f.layerDir, []string{"plan"}, nil)
+			if err != nil {
+				t.Fatalf("PrepareTerraform: %v", err)
+			}
+			if got.HasSubject != c.wantHasSubject || got.Subject != c.wantSubject {
+				t.Errorf("Invocation subject = (%+v, %v), want (%+v, %v)", got.Subject, got.HasSubject, c.wantSubject, c.wantHasSubject)
+			}
+		})
+	}
+}
+
+func TestIsDestroyInvocation_ClassifiesTerraformArgs(t *testing.T) {
+	cases := []struct {
+		name string
+		args []string
+		want bool
+	}{
+		{name: "destroy", args: []string{"destroy"}, want: true},
+		{name: "destroy auto approve", args: []string{"destroy", "-auto-approve"}, want: true},
+		{name: "chdir equals destroy", args: []string{"-chdir=layers/example", "destroy", "-auto-approve"}, want: true},
+		{name: "chdir split destroy", args: []string{"-chdir", "layers/example", "destroy"}, want: true},
+		{name: "apply destroy", args: []string{"apply", "-destroy"}, want: true},
+		{name: "apply destroy true", args: []string{"apply", "-destroy=true", "-auto-approve"}, want: true},
+		{name: "chdir apply destroy", args: []string{"-chdir=layers/example", "apply", "-destroy"}, want: true},
+		{name: "apply destroy false", args: []string{"apply", "-destroy=false"}, want: false},
+		{name: "apply normal", args: []string{"apply", "-auto-approve"}, want: false},
+		{name: "plan destroy", args: []string{"plan", "-destroy"}, want: false},
+		{name: "plan destroy out", args: []string{"plan", "-destroy", "-out=tfplan"}, want: false},
+		{name: "destroy help short", args: []string{"destroy", "-h"}, want: false},
+		{name: "destroy help single dash", args: []string{"destroy", "-help"}, want: false},
+		{name: "destroy help double dash", args: []string{"destroy", "--help"}, want: false},
+		{name: "apply destroy help", args: []string{"apply", "-destroy", "--help"}, want: false},
+		{name: "apply double dash stops flags", args: []string{"apply", "--", "-destroy"}, want: false},
+		{name: "init", args: []string{"init"}, want: false},
+		{name: "state rm", args: []string{"state", "rm", "example_resource.this"}, want: false},
+		{name: "empty args", args: nil, want: false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := IsDestroyInvocation(c.args); got != c.want {
+				t.Errorf("IsDestroyInvocation(%q) = %v, want %v", c.args, got, c.want)
+			}
+		})
+	}
+}

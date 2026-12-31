@@ -44,9 +44,11 @@ type Config struct {
 }
 
 type Invocation struct {
-	Path string
-	Args []string
-	Env  []string
+	Path       string
+	Args       []string
+	Env        []string
+	Subject    OperatorSubject
+	HasSubject bool
 }
 
 type subjectDeclaration struct {
@@ -203,6 +205,67 @@ func removeJWTEnv(base []string) []string {
 	})
 }
 
+// IsDestroyInvocation reports whether terraform args execute a destructive apply or destroy command.
+func IsDestroyInvocation(args []string) bool {
+	subcmd, rest := findTerraformSubcommand(args)
+	if hasHelpFlag(rest) {
+		return false
+	}
+	switch subcmd {
+	case "destroy":
+		return true
+	case "apply":
+		return hasDestroyFlag(rest)
+	default:
+		return false
+	}
+}
+
+func findTerraformSubcommand(args []string) (string, []string) {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			return "", nil
+		}
+		if arg == "-chdir" {
+			i++
+			continue
+		}
+		if strings.HasPrefix(arg, "-") {
+			continue
+		}
+		return arg, args[i+1:]
+	}
+	return "", nil
+}
+
+func hasHelpFlag(args []string) bool {
+	for _, arg := range args {
+		switch arg {
+		case "--":
+			return false
+		case "-h", "-help", "--help":
+			return true
+		}
+	}
+	return false
+}
+
+func hasDestroyFlag(args []string) bool {
+	destroy := false
+	for _, arg := range args {
+		switch arg {
+		case "--":
+			return destroy
+		case "-destroy", "-destroy=true":
+			destroy = true
+		case "-destroy=false":
+			destroy = false
+		}
+	}
+	return destroy
+}
+
 // PrepareTerraform resolves the terraform executable prior to fetching a JWT-SVID, preventing credential issuance when terraform is absent from PATH.
 func PrepareTerraform(ctx context.Context, cfg Config, layerDir string, args, environ []string) (Invocation, error) {
 	terraform, err := exec.LookPath("terraform")
@@ -222,6 +285,8 @@ func PrepareTerraform(ctx context.Context, cfg Config, layerDir string, args, en
 	if !found {
 		return inv, nil
 	}
+	inv.Subject = subject
+	inv.HasSubject = true
 	jwt, err := FetchJWT(ctx, ResolveWrapperPath(cfg, subject), "-spiffeID", FormatOperatorSPIFFEPath(cfg.OwnerCode, subject))
 	if err != nil {
 		return Invocation{}, err
