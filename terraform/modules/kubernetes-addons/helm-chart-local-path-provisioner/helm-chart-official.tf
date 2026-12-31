@@ -1,5 +1,5 @@
 
-# The helper pods mount host paths, which the default Talos pod security admission rejects outside a privileged namespace.
+# This namespace carries privileged PSS labels to allow host-path mounts on Talos.
 resource "kubernetes_namespace_v1" "local_path_storage" {
   metadata {
     name = var.helm_config.namespace
