@@ -84,7 +84,7 @@ Local `fronted_segments` maps `foundation_topology.infrastructure` entries to se
 
 1. Segment Exclusion: Omits the key matching `foundation_topology.identity["cilium"]["hubble"].cluster_name` to eliminate circular routing and self-referential load balancing, and keeps only segments whose runtime is Kubernetes-native (`talos`, `kubeadm`, `microk8s`, `minikube`), because `platform-haproxy-frontend` exposes every other runtime.
 2. Selector-less Service Pair: `kubernetes_service_v1.catalog` sets `type = LoadBalancer` without pod selectors, linking to a matching `kubernetes_endpoints_v1.catalog` object. Endpoint target addresses iterate over `backend_servers`; Service ports bind `frontend_port` and forward to `backend_port`.
-3. VIP Allocation: Annotation `io.cilium/lb-ipam-ips` requests `lb_config.vip` per Service, with pool `spec.blocks` assigning corresponding `/32` CIDR prefixes. Field `spec.loadBalancerIP` remains unset per Kubernetes v1.24 deprecation. `CiliumL2AnnouncementPolicy` sets `loadBalancerIPs = true` to enable Layer 2 VIP advertisement.
+3. VIP Allocation: Annotation `io.cilium/lb-ipam-ips` requests `service_vip_config.vip` per Service, with pool `spec.blocks` assigning corresponding `/32` CIDR prefixes. Field `spec.loadBalancerIP` remains unset per Kubernetes v1.24 deprecation. `CiliumL2AnnouncementPolicy` sets `loadBalancerIPs = true` to enable Layer 2 VIP advertisement.
 
 ### Item E. Hubble UI Exposure
 
