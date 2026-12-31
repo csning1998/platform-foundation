@@ -11,5 +11,6 @@ talos_config = {
 }
 
 helm_chart_version = {
-  cilium = "1.20.2"
+  cilium       = "1.20.2"
+  cert_manager = "v1.21.2"
 }
