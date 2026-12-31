@@ -55,6 +55,26 @@ argument_specs:
         type: str
         required: true
         description: Common Name requested on the HAProxy stats listener certificate.
+      platform_haproxy_vault_operator_use_ambient:
+        type: bool
+        required: false
+        default: true
+        description: Use the ambient Vault Proxy route instead of explicit JWT wrapper authentication.
+      platform_haproxy_vault_operator_wrapper:
+        type: str
+        required: false
+        default: ""
+        description: Local wrapper command issuing the operator SPIFFE JWT-SVID when not using ambient auth.
+      platform_haproxy_vault_operator_role:
+        type: str
+        required: false
+        default: ""
+        description: Operator Vault JWT auth role used when not using ambient auth.
+      platform_haproxy_vault_operator_auth_mount:
+        type: str
+        required: false
+        default: ""
+        description: Operator Vault JWT auth mount used when not using ambient auth.
       platform_haproxy_vault_operator_client_cert_path:
         type: str
         required: false
