@@ -1,0 +1,12 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: flux-sync-heartbeat
+  namespace: flux-system
+data:
+  cluster: '${CLUSTER_NAME}'
+  owner: '${OWNER_CODE}'
+  vault_url: '${VAULT_URL}'
+  keycloak_hostname: '${KEYCLOAK_HOSTNAME}'
+  unit: 'workloads'
