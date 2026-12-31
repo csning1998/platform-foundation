@@ -1,0 +1,153 @@
+---
+- name: Verify MicroK8s, RKE2, Harbor Upstream, and Keycloak role contracts
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    collection_root: "{{ playbook_dir | dirname }}"
+    repo_root: "{{ collection_root | dirname | dirname | dirname | dirname | dirname }}"
+    roles_dir: "{{ collection_root }}/roles"
+    frontend_playbook_path: "{{ repo_root }}/ansible/playbooks/playbook_infra_frontend.yaml"
+    _contract_failures: []
+  tasks:
+    - name: Read K8s, Harbor Upstream, Keycloak, and frontend playbook files
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop:
+        - "{{ roles_dir }}/platform_microk8s/tasks/main.yaml"
+        - "{{ roles_dir }}/platform_microk8s/tasks/B-prerequisites.yaml"
+        - "{{ roles_dir }}/platform_rke2/tasks/B-firewall.yaml"
+        - "{{ roles_dir }}/platform_rke2/templates/keepalived.conf.j2"
+        - "{{ roles_dir }}/platform_rke2/tasks/G-virtual-ip.yaml"
+        - "{{ roles_dir }}/platform_rke2/handlers/main.yaml"
+        - "{{ roles_dir }}/provision_harbor_upstream/tasks/main.yaml"
+        - "{{ roles_dir }}/platform_harbor_upstream/meta/argument_specs.yml"
+        - "{{ roles_dir }}/platform_keycloak/meta/argument_specs.yml"
+        - "{{ frontend_playbook_path }}"
+      register: _src_raw
+
+    - name: Parse YAML sources
+      ansible.builtin.set_fact:
+        _microk8s_main: "{{ _src_raw.results[0].content | b64decode }}"
+        _microk8s_pre: "{{ _src_raw.results[1].content | b64decode }}"
+        _rke2_fw: "{{ _src_raw.results[2].content | b64decode }}"
+        _rke2_ka_tpl: "{{ _src_raw.results[3].content | b64decode }}"
+        _rke2_vip: "{{ (_src_raw.results[4].content | b64decode) | from_yaml }}"
+        _rke2_vip_text: "{{ _src_raw.results[4].content | b64decode }}"
+        _rke2_handlers: "{{ (_src_raw.results[5].content | b64decode) | from_yaml }}"
+        _prov_harbor_text: "{{ _src_raw.results[6].content | b64decode }}"
+        _harbor_argspec: "{{ (_src_raw.results[7].content | b64decode) | from_yaml }}"
+        _keycloak_argspec: "{{ (_src_raw.results[8].content | b64decode) | from_yaml }}"
+        _frontend_plays: "{{ (_src_raw.results[9].content | b64decode) | from_yaml }}"
+
+    - name: Case 1 - Render microk8s-config.yaml.j2 and assert valid YAML with version key
+      vars:
+        platform_microk8s_service_cidr: "10.152.183.0/24"
+        platform_microk8s_pod_cidr: "10.1.0.0/16"
+        _rendered: >-
+          {{ lookup('ansible.builtin.template',
+          roles_dir ~ '/platform_microk8s/templates/microk8s-config.yaml.j2') }}
+        _parsed: "{{ _rendered | from_yaml }}"
+      ansible.builtin.set_fact:
+        _contract_failures: >-
+          {{
+            _contract_failures + (
+              ['microk8s-config.yaml.j2 did not parse cleanly with top-level version key']
+              if (_parsed is not mapping or (_parsed.version | default('')) != '0.2.0') else []
+            )
+          }}
+
+    - name: Case 2 - Check platform_microk8s RedHat wait_file and CA trust idempotency
+      ansible.builtin.set_fact:
+        _contract_failures: >-
+          {{
+            _contract_failures +
+            (['platform_microk8s wait_file does not branch to /etc/pki/tls/certs/ca-bundle.crt on RedHat']
+             if ('/etc/pki/tls/certs/ca-bundle.crt' not in _microk8s_main) else []) +
+            (['platform_microk8s B1e changed_when does not handle silent RedHat update-ca-trust extract']
+             if ("ansible_os_family != 'RedHat'" not in _microk8s_pre) else [])
+          }}
+
+    - name: Case 3 - Check platform_rke2 firewalld VRRP, Keepalived failover, VRID bounds, no_log, and handler guard
+      vars:
+        _vip_block: "{{ _rke2_vip[0].block }}"
+        _g1f: "{{ _vip_block | selectattr('name', 'search', '^G1f\\.') | list | first }}"
+        _restart_handler: "{{ _rke2_handlers | selectattr('name', 'equalto', 'Restart rke2-server') | list | first }}"
+      ansible.builtin.set_fact:
+        _contract_failures: >-
+          {{
+            _contract_failures +
+            (['platform_rke2 B-firewall.yaml missing VRRP protocol allow rule']
+             if ('protocol value="vrrp" accept' not in _rke2_fw) else []) +
+            (['platform_rke2 keepalived.conf.j2 must use state BACKUP and omit weight -20']
+             if ('state BACKUP' not in _rke2_ka_tpl or 'weight -20' in _rke2_ka_tpl) else []) +
+            (['platform_rke2 G-virtual-ip.yaml lacks 1..255 VRID range assertion']
+             if ('<= 255' not in _rke2_vip_text) else []) +
+            (['platform_rke2 G1f lacks no_log: true']
+             if (not (_g1f.no_log | default(false) | bool)) else []) +
+            (['platform_rke2 Restart rke2-server handler lacks active-service guard']
+             if ('_platform_rke2_server_was_active' not in (_restart_handler.when | default('') | string)) else [])
+          }}
+
+    - name: Case 4 - Check provision_harbor_upstream Flux OCI empty-string and per-artifact kv_path handling
+      ansible.builtin.set_fact:
+        _contract_failures: >-
+          {{
+            _contract_failures +
+            (['provision_harbor_upstream does not guard empty/whitespace string before from_json']
+             if ('trim | length' not in _prov_harbor_text) else []) +
+            (['provision_harbor_upstream Step 4a hardcodes _provision_harbor_upstream_flux_artifacts[0].kv_path']
+             if ('_provision_harbor_upstream_flux_artifacts[0].kv_path' in _prov_harbor_text) else [])
+          }}
+
+    - name: Case 5 - Check platform_harbor_upstream and platform_keycloak argument_specs declare SPIRE x509pop/JWT vars
+      vars:
+        _harbor_opts: "{{ _harbor_argspec.argument_specs.main.options.keys() | list }}"
+        _keycloak_opts: "{{ _keycloak_argspec.argument_specs.main.options.keys() | list }}"
+        _suffixes:
+          - spire_child_api_server_url
+          - spire_child_api_server_ca_cert_b64
+          - spire_child_jwt_audience
+          - spire_child_jwt_spiffe_id
+          - spire_attestation_mode
+          - spire_x509pop_node_alias_spiffe_id
+          - spire_x509pop_subject_cn
+          - spire_x509pop_pki_mount
+          - spire_x509pop_pki_role
+        _harbor_missing: >-
+          {{
+            _suffixes | map('regex_replace', '^', 'platform_harbor_upstream_') | list |
+            difference(_harbor_opts)
+          }}
+        _keycloak_missing: >-
+          {{
+            _suffixes | map('regex_replace', '^', 'platform_keycloak_') | list |
+            difference(_keycloak_opts)
+          }}
+      ansible.builtin.set_fact:
+        _contract_failures: >-
+          {{
+            _contract_failures +
+            (['platform_harbor_upstream argument_specs missing: ' ~ (_harbor_missing | join(', '))]
+             if (_harbor_missing | length > 0) else []) +
+            (['platform_keycloak argument_specs missing: ' ~ (_keycloak_missing | join(', '))]
+             if (_keycloak_missing | length > 0) else [])
+          }}
+
+    - name: Case 6 - Check playbook_infra_frontend Harbor play passes utils_spire_agent_vault_operator_spiffe_id
+      vars:
+        _harbor_play: "{{ _frontend_plays | selectattr('name', 'search', 'Harbor Upstream') | list | first }}"
+      ansible.builtin.set_fact:
+        _contract_failures: >-
+          {{
+            _contract_failures + (
+              ['playbook_infra_frontend Harbor play omits utils_spire_agent_vault_operator_spiffe_id']
+              if ('utils_spire_agent_vault_operator_spiffe_id' not in (_harbor_play.vars.keys() | list)) else []
+            )
+          }}
+
+    - name: Assert zero K8s, Harbor Upstream, and Keycloak role contract failures
+      ansible.builtin.assert:
+        that:
+          - _contract_failures | length == 0
+        fail_msg: "Role contract failures: {{ _contract_failures }}"
