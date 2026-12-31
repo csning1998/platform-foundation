@@ -12,7 +12,6 @@ hypervisor_baseline_libvirt_modular_sockets:
   - virtstoraged
 
 # Shared target and suffix arguments for firewalld direct rules in mss-clamp.yaml.
-hypervisor_baseline_mss_clamp_cidr: ""
 hypervisor_baseline_mss_clamp_value: "1360"
 hypervisor_baseline_mss_clamp_check_verb:
   - firewall-cmd
