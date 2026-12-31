@@ -14,11 +14,54 @@
         key: "{{ node_role | replace('-', '_') }}"
       changed_when: false
 
-- name: "Play [Harbor]: Configure Harbor Origin Cluster"
-  hosts: "{{ 'harbor_origin' if 'harbor_origin' in groups else [] }}"
+- name: "Play [Harbor]: Configure Harbor Upstream Cluster"
+  hosts: "{{ 'harbor_upstream' if 'harbor_upstream' in groups else ('harbor_origin' if 'harbor_origin' in groups else []) }}"
   become: true
+  vars:
+    utils_spire_agent_spire_child_join_token_kv_path: "{{ spire_child_join_token_kv_path | default('') }}"
+    utils_spire_agent_vault_operator_url: "{{ vault_operator_url | default('') }}"
+    utils_spire_agent_vault_operator_ca_cert_path: "{{ vault_operator_ca_cert_path | default('') }}"
+    utils_spire_agent_vault_operator_client_cert_path: "{{ vault_operator_client_cert_path | default('') }}"
+    utils_spire_agent_vault_operator_client_key_path: "{{ vault_operator_client_key_path | default('') }}"
+    utils_spire_agent_vault_operator_auth_mount: "{{ vault_operator_auth_mount | default('') }}"
+    utils_spire_agent_vault_operator_role_name: "{{ vault_operator_role_name | default('') }}"
+    utils_spire_agent_vault_operator_wrapper: "{{ vault_operator_wrapper | default('') }}"
+    utils_spire_workload_entry_spire_child_join_token_kv_path: "{{ spire_child_join_token_kv_path | default('') }}"
+    utils_spire_workload_entry_vault_operator_url: "{{ vault_operator_url | default('') }}"
+    utils_spire_workload_entry_vault_operator_ca_cert_path: "{{ vault_operator_ca_cert_path | default('') }}"
+    utils_spire_workload_entry_vault_operator_auth_mount: "{{ vault_operator_auth_mount | default('') }}"
+    utils_spire_workload_entry_vault_operator_role_name: "{{ vault_operator_role_name | default('') }}"
+    utils_spire_workload_entry_vault_operator_wrapper: "{{ vault_operator_wrapper | default('') }}"
   roles:
-    - csning1998.platform_foundation.platform_harbor_origin
+    - role: csning1998.platform_foundation.platform_harbor_upstream
+      vars:
+        platform_harbor_upstream_advertise_ip: "{{ advertise_ip }}"
+        platform_harbor_upstream_attached_volumes: "{{ attached_volumes | default([]) }}"
+        platform_harbor_upstream_spire_trust_domain: "{{ spire_trust_domain | default('') }}"
+        platform_harbor_upstream_spire_cluster_name: "{{ spire_cluster_name | default('') }}"
+        platform_harbor_upstream_spire_child_agent_ip: "{{ spire_child_agent_ip | default('') }}"
+        platform_harbor_upstream_spire_child_agent_port: "{{ spire_child_agent_port | default(8081) | int }}"
+        platform_harbor_upstream_spire_child_kubeconfig_kv_path: "{{ spire_child_kubeconfig_kv_path | default('') }}"
+        platform_harbor_upstream_spire_child_api_server_url: "{{ spire_child_api_server_url | default('') }}"
+        platform_harbor_upstream_spire_child_api_server_ca_cert_b64: "{{ spire_child_api_server_ca_cert_b64 | default('') }}"
+        platform_harbor_upstream_spire_child_jwt_audience: "{{ spire_child_jwt_audience | default('') }}"
+        platform_harbor_upstream_spire_child_jwt_spiffe_id: "{{ spire_child_jwt_spiffe_id | default('') }}"
+        platform_harbor_upstream_spire_attestation_mode: "{{ spire_attestation_mode | default('join_token') }}"
+        platform_harbor_upstream_spire_x509pop_node_alias_spiffe_id: >-
+          {{ spire_x509pop_node_alias_spiffe_id | default('') }}
+        platform_harbor_upstream_spire_x509pop_subject_cn: "{{ spire_x509pop_subject_cn | default('') }}"
+        platform_harbor_upstream_spire_x509pop_pki_mount: "{{ spire_x509pop_pki_mount | default('') }}"
+        platform_harbor_upstream_spire_x509pop_pki_role: "{{ spire_x509pop_pki_role | default('') }}"
+        platform_harbor_upstream_spire_workload_spiffe_id: "{{ spire_workload_spiffe_id | default('') }}"
+        platform_harbor_upstream_vault_downstream_url: "{{ vault_downstream_url | default('') }}"
+        platform_harbor_upstream_vault_downstream_auth_mount: "{{ vault_downstream_auth_mount | default('') }}"
+        platform_harbor_upstream_vault_downstream_ca_cert_b64: "{{ vault_downstream_ca_cert_b64 | default('') }}"
+        platform_harbor_upstream_vault_downstream_pki_mount: "{{ vault_downstream_pki_mount | default('') }}"
+        platform_harbor_upstream_vault_downstream_role_name: "{{ vault_downstream_role_name | default('') }}"
+        platform_harbor_upstream_vault_downstream_issuer_cert_b64: "{{ vault_downstream_issuer_cert_b64 | default('') }}"
+        platform_harbor_upstream_vault_agent_role_name: "{{ vault_agent_role_name | default('') }}"
+        platform_harbor_upstream_vault_agent_common_name: "{{ vault_agent_common_name | default('') }}"
+        platform_harbor_upstream_vault_agent_jwt_audience: "{{ vault_agent_jwt_audience | default('vault') }}"
 
 - name: "Play [Keycloak]: Configure Keycloak Container"
   hosts: "{{ 'keycloak' if 'keycloak' in groups else [] }}"
@@ -30,7 +73,12 @@
   hosts: "{{ 'haproxy' if 'haproxy' in groups else [] }}"
   become: true
   roles:
-    - csning1998.platform_foundation.platform_haproxy
+    - role: csning1998.platform_foundation.platform_haproxy
+      vars:
+        platform_haproxy_vault_operator_url: "{{ vault_operator_url }}"
+        platform_haproxy_vault_operator_ca_cert_path: "{{ vault_operator_ca_cert_path }}"
+        platform_haproxy_vault_operator_client_cert_path: "{{ vault_operator_client_cert_path | default('') }}"
+        platform_haproxy_vault_operator_client_key_path: "{{ vault_operator_client_key_path | default('') }}"
 
 # Generic Kubernetes Cluster
 - name: "Play [Kubernetes]: Provision and Configure MicroK8s Cluster"
@@ -46,3 +94,84 @@
   gather_facts: true
   roles:
     - csning1998.platform_foundation.platform_kubeadm
+
+- name: "Play [Kubernetes]: Provision and Configure RKE2 Cluster"
+  hosts: "{{ 'rke2' if 'rke2' in groups else [] }}"
+  become: true
+  gather_facts: true
+  pre_tasks:
+    - name: "Ensure SPIRE Child agent is attested before Vault Agent"
+      when: spire_child_agent_ip | default('') | length > 0
+      ansible.builtin.include_role:
+        name: csning1998.platform_foundation.utils_spire_agent
+      vars:
+        utils_spire_agent_server_kind: "child"
+        utils_spire_agent_spire_trust_domain: "{{ spire_trust_domain | default('') }}"
+        utils_spire_agent_spire_cluster_name: "{{ spire_cluster_name | default('') }}"
+        utils_spire_agent_spire_parent_ip: "{{ spire_child_agent_ip | default('') }}"
+        utils_spire_agent_spire_parent_server_port: "{{ spire_child_agent_port | default(443) | int }}"
+        utils_spire_agent_spire_child_join_token_kv_path: "{{ spire_child_join_token_kv_path | default('') }}"
+        utils_spire_agent_child_kubeconfig_kv_path: "{{ spire_child_kubeconfig_kv_path | default('') }}"
+        utils_spire_agent_child_api_server_url: "{{ spire_child_api_server_url | default('') }}"
+        utils_spire_agent_child_api_server_ca_cert_b64: "{{ spire_child_api_server_ca_cert_b64 | default('') }}"
+        utils_spire_agent_child_jwt_audience: "{{ spire_child_jwt_audience | default('') }}"
+        utils_spire_agent_child_jwt_spiffe_id: "{{ spire_child_jwt_spiffe_id | default('') }}"
+        utils_spire_agent_attestation_mode: "{{ spire_attestation_mode | default('join_token') }}"
+        utils_spire_agent_x509pop_subject_cn: "{{ spire_x509pop_subject_cn | default('') }}"
+        utils_spire_agent_x509pop_pki_mount: "{{ spire_x509pop_pki_mount | default('') }}"
+        utils_spire_agent_x509pop_pki_role: "{{ spire_x509pop_pki_role | default('') }}"
+        utils_spire_agent_vault_operator_url: "{{ vault_operator_url | default('') }}"
+        utils_spire_agent_vault_operator_ca_cert_path: "{{ vault_operator_ca_cert_path | default('') }}"
+        utils_spire_agent_vault_operator_auth_mount: "{{ vault_operator_auth_mount | default('') }}"
+        utils_spire_agent_vault_operator_role_name: "{{ vault_operator_role_name | default('') }}"
+        utils_spire_agent_vault_operator_wrapper: "{{ vault_operator_wrapper | default('') }}"
+        utils_spire_agent_vault_operator_spiffe_id: "{{ vault_operator_spiffe_id | default('') }}"
+
+    - name: "Register SPIRE workload entry for native systemd spiffe-helper"
+      when:
+        - spire_child_agent_ip | default('') | length > 0
+        - spire_workload_spiffe_id | default('') | length > 0
+      ansible.builtin.include_role:
+        name: csning1998.platform_foundation.utils_spire_workload_entry
+      vars:
+        utils_spire_workload_entry_spiffe_id: "{{ spire_workload_spiffe_id }}"
+        utils_spire_workload_entry_selector: "unix:uid:0"
+        utils_spire_workload_entry_server_kind: "child"
+        utils_spire_workload_entry_spire_trust_domain: "{{ spire_trust_domain | default('') }}"
+        utils_spire_workload_entry_spire_cluster_name: "{{ spire_cluster_name | default('') }}"
+        utils_spire_workload_entry_spire_child_join_token_kv_path: "{{ spire_child_join_token_kv_path | default('') }}"
+        utils_spire_workload_entry_child_kubeconfig_kv_path: "{{ spire_child_kubeconfig_kv_path | default('') }}"
+        utils_spire_workload_entry_child_api_server_url: "{{ spire_child_api_server_url | default('') }}"
+        utils_spire_workload_entry_child_api_server_ca_cert_b64: "{{ spire_child_api_server_ca_cert_b64 | default('') }}"
+        utils_spire_workload_entry_child_jwt_audience: "{{ spire_child_jwt_audience | default('') }}"
+        utils_spire_workload_entry_child_jwt_spiffe_id: "{{ spire_child_jwt_spiffe_id | default('') }}"
+        utils_spire_workload_entry_node_attestor: "{{ spire_attestation_mode | default('join_token') }}"
+        utils_spire_workload_entry_x509pop_node_alias_spiffe_id: "{{ spire_x509pop_node_alias_spiffe_id | default('') }}"
+        utils_spire_workload_entry_x509pop_subject_cn: "{{ spire_x509pop_subject_cn | default('') }}"
+        utils_spire_workload_entry_vault_operator_url: "{{ vault_operator_url | default('') }}"
+        utils_spire_workload_entry_vault_operator_ca_cert_path: "{{ vault_operator_ca_cert_path | default('') }}"
+        utils_spire_workload_entry_vault_operator_auth_mount: "{{ vault_operator_auth_mount | default('') }}"
+        utils_spire_workload_entry_vault_operator_role_name: "{{ vault_operator_role_name | default('') }}"
+        utils_spire_workload_entry_vault_operator_wrapper: "{{ vault_operator_wrapper | default('') }}"
+  roles:
+    - role: csning1998.platform_foundation.platform_rke2
+      vars:
+        platform_rke2_advertise_ip: "{{ advertise_ip }}"
+        platform_rke2_vault_downstream_url: "{{ vault_downstream_url }}"
+        platform_rke2_spire_cluster_name: "{{ spire_cluster_name }}"
+        platform_rke2_vault_downstream_issuer_cert_b64: "{{ vault_downstream_issuer_cert_b64 }}"
+        platform_rke2_vault_downstream_ca_cert_b64: "{{ vault_downstream_ca_cert_b64 }}"
+        platform_rke2_vault_downstream_auth_mount: "{{ vault_downstream_auth_mount }}"
+        platform_rke2_vault_agent_role_name: "{{ vault_agent_role_name }}"
+        platform_rke2_vault_downstream_pki_mount: "{{ vault_downstream_pki_mount }}"
+        platform_rke2_vault_downstream_role_name: "{{ vault_downstream_role_name }}"
+        platform_rke2_vault_agent_common_name: "{{ vault_agent_common_name }}"
+        platform_rke2_vault_agent_jwt_audience: "{{ vault_agent_jwt_audience | default('vault') }}"
+        platform_rke2_vault_operator_url: "{{ vault_operator_url | default('') }}"
+        platform_rke2_vault_operator_ca_cert_path: "{{ vault_operator_ca_cert_path | default('') }}"
+        platform_rke2_vault_operator_client_cert_path: "{{ vault_operator_client_cert_path | default('') }}"
+        platform_rke2_vault_operator_client_key_path: "{{ vault_operator_client_key_path | default('') }}"
+        platform_rke2_vault_operator_auth_mount: "{{ vault_operator_auth_mount | default('') }}"
+        platform_rke2_vault_operator_role_name: "{{ vault_operator_role_name | default('') }}"
+        platform_rke2_vault_operator_wrapper: "{{ vault_operator_wrapper | default('') }}"
+        platform_rke2_vault_operator_spiffe_id: "{{ vault_operator_spiffe_id | default('') }}"
