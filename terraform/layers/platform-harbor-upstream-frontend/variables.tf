@@ -10,7 +10,7 @@ variable "gitlab_terraform_state_base" {
 }
 
 variable "image_config" {
-  description = "Guest VM OS and Packer image coordinates for Harbor Origin service."
+  description = "Guest VM OS and Packer image coordinates for Harbor Upstream service."
   type = object({
     distro          = string
     version         = string
@@ -20,8 +20,8 @@ variable "image_config" {
   })
 
   validation {
-    condition     = contains(["ubuntu", "fedora", "rhel"], var.image_config.distro)
-    error_message = "image_config.distro must be one of: ubuntu, fedora, rhel."
+    condition     = contains(["ubuntu", "fedora", "rhel", "rocky"], var.image_config.distro)
+    error_message = "image_config.distro must be one of: ubuntu, fedora, rhel, rocky."
   }
 
   validation {
@@ -31,7 +31,7 @@ variable "image_config" {
 }
 
 variable "service_config" {
-  description = "Compute and catalog topology per role for Harbor Origin service."
+  description = "Compute and catalog topology per role for Harbor Upstream service."
   type = map(object({
     catalog = object({
       service   = string
@@ -47,5 +47,31 @@ variable "service_config" {
       os_disk_capacity_gib = optional(number)
       extra_networks       = optional(map(string), {})
     })), {})
+    volume = optional(object({
+      name   = string
+      device = optional(string, "/dev/vdb")
+      }), {
+      name   = "harbor-data"
+      device = "/dev/vdb"
+    })
   }))
+}
+
+variable "talos_config" {
+  description = "Talos settings: the Talos release matching packer/output/talos-<version>/, the Kubernetes version, the installer registry, and the KubePrism port. Required on the Talos runtime."
+  type = object({
+    talos_version      = string
+    kubernetes_version = string
+    installer_registry = string
+    kubeprism_port     = optional(number, 7445)
+  })
+  default = null
+}
+
+variable "helm_chart_version" {
+  description = "Helm chart versions for Talos bootstrap inlineManifests. cilium is required on the Talos runtime; cert-manager and external-secrets reside in platform-harbor-upstream-operators."
+  type = object({
+    cilium = optional(string)
+  })
+  default = null
 }
