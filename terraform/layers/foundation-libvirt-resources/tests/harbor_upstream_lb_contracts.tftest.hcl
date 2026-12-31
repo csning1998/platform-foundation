@@ -92,7 +92,73 @@ run "harbor_upstream_avoids_cilium_l2_bootstrap_deadlock" {
   command = plan
 
   assert {
-    condition     = contains(var.service_catalog["harbor-upstream"].components["frontend"].tags, "self-managed-lb")
-    error_message = "harbor-upstream frontend must carry self-managed-lb to avoid circular bootstrap dependency with provision-cilium-hubble L2 VIP announcements."
+    condition     = contains(output.foundation_topology.infrastructure["platform-foundation-harbor-upstream-frontend"].service_vip_config.tags, "self-managed-lb")
+    error_message = "harbor-upstream frontend derived topology segment must carry self-managed-lb to avoid circular bootstrap dependency with provision-cilium-hubble L2 VIP announcements."
   }
+}
+
+run "rejects_harbor_upstream_without_self_managed_lb_tag" {
+  command = plan
+
+  variables {
+    service_catalog = {
+      "harbor-upstream" = {
+        owner = "devops"
+        stage = "production"
+        components = {
+          "frontend" = {
+            provider       = "kvm"
+            runtime        = "docker"
+            os_disk_format = "qcow2"
+            cidr_index     = 128
+            tags           = []
+            ip_range       = { start_ip = 200, end_ip = 200 }
+            ssh            = { enabled = true, username = "operator" }
+            ports = {
+              "https" = { frontend_port = 443, backend_port = 443 }
+            }
+          }
+        }
+      }
+      "cilium" = {
+        owner = "devops"
+        stage = "production"
+        components = {
+          "hubble" = {
+            provider       = "kvm"
+            runtime        = "talos"
+            os_disk_format = "raw"
+            cidr_index     = 129
+            ip_range       = { start_ip = 200, end_ip = 200 }
+            ssh            = { enabled = false }
+            ports = {
+              "apid"       = { frontend_port = 50000, backend_port = 50000 }
+              "kubernetes" = { frontend_port = 6443, backend_port = 6443 }
+            }
+          }
+        }
+      }
+      "keycloak" = {
+        owner = "secops"
+        stage = "production"
+        components = {
+          "frontend" = {
+            provider       = "kvm"
+            runtime        = "docker"
+            os_disk_format = "qcow2"
+            cidr_index     = 130
+            ip_range       = { start_ip = 200, end_ip = 200 }
+            ssh            = { enabled = true, username = "operator" }
+            ports = {
+              "https" = { frontend_port = 443, backend_port = 8080 }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  expect_failures = [
+    var.service_catalog,
+  ]
 }

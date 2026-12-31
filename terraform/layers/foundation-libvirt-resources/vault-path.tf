@@ -33,7 +33,7 @@ locals {
 
   foundation_addon_paths = {
     for key, item in local.addon_leaves : key =>
-    "${module.foundation_libvirt_resources.vault_path.credential_paths[item.service][item.component]}/${local.kv_leaf.addon}/${item.name}"
+    "${module.foundation_libvirt_resources.vault_path.credential_paths[item.service][item.component]}/${local.kv_leaf.addon}-${item.name}"
   }
 
   oidc_client_base_path = "${module.foundation_libvirt_resources.vault_path.credential_paths["keycloak"]["frontend"]}/oidc-client"

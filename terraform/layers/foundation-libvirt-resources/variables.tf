@@ -44,6 +44,38 @@ variable "external_owner_quotas" {
     ])
     error_message = "Each external owner cidr_index range must satisfy 1 <= first <= last <= 254."
   }
+
+  validation {
+    condition = alltrue([
+      for quota in var.external_owner_quotas : (
+        quota.cidr_index.first > local.network_baseline.cidr_nat_offset &&
+        quota.cidr_index.last <= local.network_baseline.cidr_index_max
+      )
+    ])
+    error_message = "External owner cidr_index ranges must lie within (${local.network_baseline.cidr_nat_offset}, ${local.network_baseline.cidr_index_max}]."
+  }
+
+  validation {
+    condition = length(concat(
+      flatten([for s in var.service_catalog : [for c in s.components : c.cidr_index]]),
+      flatten([for quota in var.external_owner_quotas : range(quota.cidr_index.first, quota.cidr_index.last + 1)]),
+      )) == length(distinct(concat(
+        flatten([for s in var.service_catalog : [for c in s.components : c.cidr_index]]),
+        flatten([for quota in var.external_owner_quotas : range(quota.cidr_index.first, quota.cidr_index.last + 1)]),
+    )))
+    error_message = "Allocated cidr_index values collide across catalog components and external owner quotas."
+  }
+
+  validation {
+    condition = length(concat(
+      keys(var.service_catalog),
+      flatten([for quota in var.external_owner_quotas : quota.services]),
+      )) == length(distinct(concat(
+        keys(var.service_catalog),
+        flatten([for quota in var.external_owner_quotas : quota.services]),
+    )))
+    error_message = "Allocated service names collide across catalog services and external owner quotas."
+  }
 }
 
 variable "service_catalog" {
@@ -98,4 +130,13 @@ variable "service_catalog" {
       }), {})
     }))
   }))
+
+  validation {
+    condition = (
+      !contains(keys(var.service_catalog), "harbor-upstream") ||
+      !contains(keys(var.service_catalog["harbor-upstream"].components), "frontend") ||
+      contains(var.service_catalog["harbor-upstream"].components["frontend"].tags, "self-managed-lb")
+    )
+    error_message = "harbor-upstream frontend must carry self-managed-lb to avoid circular bootstrap dependency with provision-cilium-hubble L2 VIP announcements."
+  }
 }

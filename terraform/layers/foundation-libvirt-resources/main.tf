@@ -55,36 +55,4 @@ locals {
       && !contains(c.tags, local.clustermesh_exclude_tag)
     }
   ]...)
-
-  allocated_cidr_indices = concat(
-    flatten([for s in var.service_catalog : [for c in s.components : c.cidr_index]]),
-    flatten([for quota in var.external_owner_quotas : range(quota.cidr_index.first, quota.cidr_index.last + 1)]),
-  )
-
-  allocated_service_names = concat(
-    keys(var.service_catalog),
-    flatten([for quota in var.external_owner_quotas : quota.services]),
-  )
-}
-
-check "external_owner_quotas_disjoint" {
-  assert {
-    condition = alltrue([
-      for quota in var.external_owner_quotas : (
-        quota.cidr_index.first > local.network_baseline.cidr_nat_offset &&
-        quota.cidr_index.last <= local.network_baseline.cidr_index_max
-      )
-    ])
-    error_message = "External owner cidr_index ranges must lie within (${local.network_baseline.cidr_nat_offset}, ${local.network_baseline.cidr_index_max}]."
-  }
-
-  assert {
-    condition     = length(local.allocated_cidr_indices) == length(distinct(local.allocated_cidr_indices))
-    error_message = "Allocated cidr_index values collide across catalog components and external owner quotas."
-  }
-
-  assert {
-    condition     = length(local.allocated_service_names) == length(distinct(local.allocated_service_names))
-    error_message = "Allocated service names collide across catalog services and external owner quotas."
-  }
 }
