@@ -10,7 +10,8 @@ module "foundation_libvirt_resources" {
 # Local SSH client configuration resources MUST be materialized in this foundation layer
 # because known_hosts verification requires live guest network connectivity realized in later stages.
 module "ssh_identity_bootstrap" {
-  source = "git::https://gitlab.com/csning1998-lab/terraform/terraform-provider-sshclient.git//terraform/modules/ssh-identity-bootstrap?ref=49d7d402b9b40183649139fe0eba8be88856f29d"
+  source  = "gitlab.com/csning1998-lab/ssh-identity-bootstrap/gitlab"
+  version = "0.2.0"
 
   identity_hosts = module.foundation_libvirt_resources.ssh_identity.hosts
 }
