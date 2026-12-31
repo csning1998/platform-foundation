@@ -1,0 +1,6 @@
+---
+- name: "Step A1. Ensure unzip is installed (RedHat)"
+  ansible.builtin.dnf:
+    name: unzip
+    state: present
+    update_cache: true

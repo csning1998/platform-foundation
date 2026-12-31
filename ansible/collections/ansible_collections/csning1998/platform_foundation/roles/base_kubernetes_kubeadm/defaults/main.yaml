@@ -63,11 +63,17 @@ base_kubernetes_kubeadm_base:
 
 # Binaries (crictl)
 _base_kubernetes_kubeadm_crictl_data: >-
-  {{ base_kubernetes_kubeadm_base.binaries
-  | selectattr('name', 'equalto', 'crictl') | first }}
+  {{
+    base_kubernetes_kubeadm_base.binaries |
+    selectattr('name', 'equalto', 'crictl') |
+    first
+  }}
 _base_kubernetes_kubeadm_crictl_archive_name: >-
-  {{ 'crictl-' ~ base_kubernetes_kubeadm_base.versions.binary_full
-  ~ '-linux-amd64.tar.gz' }}
+  {{
+    'crictl-' ~
+    base_kubernetes_kubeadm_base.versions.binary_full ~
+    '-linux-amd64.tar.gz'
+  }}
 _base_kubernetes_kubeadm_crictl_release_url: >-
   {{ _base_kubernetes_kubeadm_crictl_data.url_base }}/{{ base_kubernetes_kubeadm_base.versions.binary_full }}
 _base_kubernetes_kubeadm_crictl_download_url: >-
@@ -98,8 +104,12 @@ _base_kubernetes_kubeadm_repo_docker_string: >
 _base_kubernetes_kubeadm_repo_k8s_version: >-
   {{ base_kubernetes_kubeadm_base.versions[_base_kubernetes_kubeadm_repo_k8s_data.version_key] }}
 _base_kubernetes_kubeadm_repo_k8s_url_full: >-
-  {{ _base_kubernetes_kubeadm_repo_k8s_data.url_base
-  ~ '/' ~ _base_kubernetes_kubeadm_repo_k8s_version ~ '/deb/' }}
+  {{
+    _base_kubernetes_kubeadm_repo_k8s_data.url_base ~
+    '/' ~
+    _base_kubernetes_kubeadm_repo_k8s_version ~
+    '/deb/'
+  }}
 _base_kubernetes_kubeadm_repo_k8s_gpg_url: "{{ _base_kubernetes_kubeadm_repo_k8s_url_full }}Release.key"
 _base_kubernetes_kubeadm_repo_k8s_string: >
   deb [signed-by={{ _base_kubernetes_kubeadm_repo_k8s_data.gpg_keyring_path }}]

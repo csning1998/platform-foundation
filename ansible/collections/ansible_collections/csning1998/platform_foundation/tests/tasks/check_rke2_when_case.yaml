@@ -1,0 +1,19 @@
+---
+- name: Evaluate extracted block when condition for single simulated version output
+  ansible.builtin.include_tasks:
+    file: "{{ eval_when_task_file }}"
+
+- name: Record when condition mismatch if any
+  ansible.builtin.set_fact:
+    _rke2_when_results: >-
+      {{
+        _rke2_when_results
+        + [
+          case_label
+          ~ ': got '
+          ~ (_rke2_gate_triggered | string)
+          ~ ', expected '
+          ~ (expected_triggered | string)
+        ]
+      }}
+  when: (_rke2_gate_triggered | bool) != (expected_triggered | bool)

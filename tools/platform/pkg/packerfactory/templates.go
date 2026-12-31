@@ -14,14 +14,74 @@ import (
 	"text/template"
 )
 
-//go:embed templates/*.tmpl templates/http/*
+//go:embed templates/*.tmpl templates/http/* templates/cloud-init/*
 var embeddedTemplates embed.FS
+
+type provisioningMode string
+
+const (
+	modeNone          provisioningMode = "none"
+	modeAutoinstall   provisioningMode = "autoinstall"
+	modeCloudInitDisk provisioningMode = "cloud-init-disk"
+)
 
 type templateContext struct {
 	ImageSpec
-	UsesAutoinstall   bool
-	BootCommand       []string
-	DistroShellInline []string
+	Mode                  provisioningMode
+	DiskImage             bool
+	UsesAutoinstall       bool
+	UsesCloudInitUserData bool
+	BootCommand           []string
+	DistroShellInline     []string
+}
+
+func resolveProvisioningMode(spec ImageSpec, profile distroProfile) provisioningMode {
+	if spec.Stage == StageServices {
+		if profile.usesCloudInitUserData {
+			return modeCloudInitDisk
+		}
+		return modeNone
+	}
+	if spec.Stage != StageDistro {
+		return modeNone
+	}
+	if spec.OS.DiskImage {
+		return modeCloudInitDisk
+	}
+	if profile.usesCloudInitAutoinstall {
+		return modeAutoinstall
+	}
+	return modeNone
+}
+
+func resolveBootCommand(spec ImageSpec, profile distroProfile, mode provisioningMode) []string {
+	if spec.Stage != StageDistro || mode == modeCloudInitDisk {
+		return nil
+	}
+	if len(spec.OS.BootCommand) > 0 {
+		return spec.OS.BootCommand
+	}
+	return profile.bootCommand
+}
+
+func selectTemplateAssetDirs(mode provisioningMode) []string {
+	if mode == modeCloudInitDisk {
+		return []string{"templates/cloud-init"}
+	}
+	return []string{"templates/http"}
+}
+
+func buildDistroTemplateContext(spec ImageSpec, profile distroProfile, inline []string) templateContext {
+	mode := resolveProvisioningMode(spec, profile)
+	return templateContext{
+		ImageSpec:             spec,
+		Mode:                  mode,
+		DiskImage:             mode == modeCloudInitDisk,
+		UsesAutoinstall:       mode == modeAutoinstall,
+		UsesCloudInitUserData: mode == modeCloudInitDisk,
+		BootCommand:           resolveBootCommand(spec, profile, mode),
+		DistroShellInline:     inline,
+	}
 }
 
 func buildTemplateContext(spec ImageSpec) (templateContext, error) {
@@ -32,18 +92,15 @@ func buildTemplateContext(spec ImageSpec) (templateContext, error) {
 	if err != nil {
 		return templateContext{}, err
 	}
-	ctx := templateContext{
-		ImageSpec:       spec,
-		UsesAutoinstall: spec.Stage == StageDistro && profile.usesCloudInitAutoinstall,
-	}
 	if spec.Stage == StageDistro {
-		ctx.BootCommand = spec.OS.BootCommand
-		if len(ctx.BootCommand) == 0 {
-			ctx.BootCommand = profile.bootCommand
-		}
-		ctx.DistroShellInline = inline
+		return buildDistroTemplateContext(spec, profile, inline), nil
 	}
-	return ctx, nil
+	mode := resolveProvisioningMode(spec, profile)
+	return templateContext{
+		ImageSpec:             spec,
+		Mode:                  mode,
+		UsesCloudInitUserData: mode == modeCloudInitDisk,
+	}, nil
 }
 
 func encodeHCLString(s string) string {
@@ -81,7 +138,13 @@ func MaterializeTemplates(spec ImageSpec, targetDir string) error {
 			return fmt.Errorf("packerfactory: write rendered %s: %w", name, err)
 		}
 	}
-	return copyEmbeddedDir("templates/http", filepath.Join(targetDir, "http"))
+	for _, embedDir := range selectTemplateAssetDirs(tplCtx.Mode) {
+		destDir := filepath.Join(targetDir, filepath.FromSlash(strings.TrimPrefix(embedDir, "templates/")))
+		if err := copyEmbeddedDir(embedDir, destDir); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func copyEmbeddedDir(embedDir, destDir string) error {

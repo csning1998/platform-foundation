@@ -24,8 +24,13 @@
       vars:
         base_docker_spiffe_helper_build_dir: "/tmp/spiffe-helper-build"
         base_docker_spiffe_helper_tarball: >-
-          {{ "spiffe-helper_v" ~ base_docker_spiffe_helper_target_version
-              ~ "_Linux-" ~ base_docker_spiffe_helper_target_arch ~ ".tar.gz" }}
+          {{
+            "spiffe-helper_v" ~
+            base_docker_spiffe_helper_target_version ~
+            "_Linux-" ~
+            base_docker_spiffe_helper_target_arch ~
+            ".tar.gz"
+          }}
       block:
         - name: "Step A1a. Create build directory"
           ansible.builtin.file:
@@ -36,8 +41,12 @@
         - name: "Step A1b. Download spiffe-helper binary with checksum verification"
           ansible.builtin.get_url:
             url: >-
-              {{ "https://github.com/spiffe/spiffe-helper/releases/download/v" ~ base_docker_spiffe_helper_target_version
-                  ~ "/" ~ base_docker_spiffe_helper_tarball }}
+              {{
+                "https://github.com/spiffe/spiffe-helper/releases/download/v" ~
+                base_docker_spiffe_helper_target_version ~
+                "/" ~
+                base_docker_spiffe_helper_tarball
+              }}
             dest: "{{ base_docker_spiffe_helper_build_dir }}/{{ base_docker_spiffe_helper_tarball }}"
             checksum: "sha256:{{ base_docker_spiffe_helper_target_sha256 }}"
             mode: "0644"

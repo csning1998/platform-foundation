@@ -25,6 +25,9 @@ source "qemu" "guest" {
 <%- if eq .Stage "distro" %>
   iso_url      = var.os_spec.iso_url
   iso_checksum = var.os_spec.iso_checksum
+<%- if .DiskImage %>
+  disk_image   = true
+<%- end %>
   cpus         = var.common_spec.cpus
   memory       = var.common_spec.memory
   disk_size    = var.common_spec.disk_size
@@ -53,6 +56,12 @@ source "qemu" "guest" {
   cd_content = {
 <%- if .UsesAutoinstall %>
     "/user-data" = templatefile("${path.root}/http/user-data", {
+      hostname      = local.final_hostname
+      username      = local.ssh_username
+      password_hash = local.ssh_password_hash
+    })
+<%- else if .UsesCloudInitUserData %>
+    "/user-data" = templatefile("${path.root}/cloud-init/user-data", {
       hostname      = local.final_hostname
       username      = local.ssh_username
       password_hash = local.ssh_password_hash

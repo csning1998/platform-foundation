@@ -1,0 +1,16 @@
+---
+name: rocky-10.3
+stage: distro
+vnc_port_min: 5900
+vnc_port_max: 6000
+playbook: ansible/playbooks/provision_base_image.yaml
+common_spec:
+  cpus: 2
+  memory: 4096
+  disk_size: 20480
+os_spec:
+  distro: rocky
+  version: "10.3"
+  disk_image: true
+  iso_url: https://download.rockylinux.org/pub/rocky/10/images/x86_64/Rocky-10-GenericCloud-Base-10.3-20261112.0.x86_64.qcow2
+  iso_checksum: sha256:68eae06d402c8b19e7dca06e85bdc43a3476089afa3ee20d93d0d43cf9871e9e

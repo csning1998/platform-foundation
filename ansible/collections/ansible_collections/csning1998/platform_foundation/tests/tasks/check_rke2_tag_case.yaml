@@ -1,0 +1,19 @@
+---
+- name: Run extracted tag normalization task for single version input
+  ansible.builtin.include_tasks:
+    file: "{{ normalize_task_file }}"
+
+- name: Record tag normalization mismatch if any
+  ansible.builtin.set_fact:
+    _rke2_tag_results: >-
+      {{
+        _rke2_tag_results
+        + [
+          base_kubernetes_rke2_version
+          ~ ': got '
+          ~ (_base_kubernetes_rke2_tag | default(''))
+          ~ ', expected '
+          ~ expected_rke2_tag
+        ]
+      }}
+  when: (_base_kubernetes_rke2_tag | default('')) != expected_rke2_tag

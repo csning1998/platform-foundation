@@ -34,15 +34,29 @@
     - name: "Step A1b. Download SPIRE archive with checksum verification (v{{ base_baremetal_spire_target_version }})"
       vars:
         base_baremetal_spire_platform: >-
-          {{ base_baremetal_spire_target_os ~ "-" ~ base_baremetal_spire_target_arch
-              ~ "-" ~ base_baremetal_spire_target_libc }}
+          {{
+            base_baremetal_spire_target_os ~
+            "-" ~
+            base_baremetal_spire_target_arch ~
+            "-" ~
+            base_baremetal_spire_target_libc
+          }}
         base_baremetal_spire_tarball: >-
-          {{ "spire-" ~ base_baremetal_spire_target_version ~ "-"
-              ~ base_baremetal_spire_platform ~ ".tar.gz" }}
+          {{
+            "spire-" ~
+            base_baremetal_spire_target_version ~
+            "-" ~
+            base_baremetal_spire_platform ~
+            ".tar.gz"
+          }}
       ansible.builtin.get_url:
         url: >-
-          {{ "https://github.com/spiffe/spire/releases/download/v" ~ base_baremetal_spire_target_version
-              ~ "/" ~ base_baremetal_spire_tarball }}
+          {{
+            "https://github.com/spiffe/spire/releases/download/v" ~
+            base_baremetal_spire_target_version ~
+            "/" ~
+            base_baremetal_spire_tarball
+          }}
         dest: "/tmp/spire-install/{{ base_baremetal_spire_tarball }}"
         checksum: "sha256:{{ base_baremetal_spire_target_sha256 }}"
         mode: "0644"
@@ -58,11 +72,21 @@
     - name: "Step A1c. Unarchive SPIRE (v{{ base_baremetal_spire_target_version }})"
       vars:
         base_baremetal_spire_platform: >-
-          {{ base_baremetal_spire_target_os ~ "-" ~ base_baremetal_spire_target_arch
-              ~ "-" ~ base_baremetal_spire_target_libc }}
+          {{
+            base_baremetal_spire_target_os ~
+            "-" ~
+            base_baremetal_spire_target_arch ~
+            "-" ~
+            base_baremetal_spire_target_libc
+          }}
         base_baremetal_spire_tarball: >-
-          {{ "spire-" ~ base_baremetal_spire_target_version ~ "-"
-              ~ base_baremetal_spire_platform ~ ".tar.gz" }}
+          {{
+            "spire-" ~
+            base_baremetal_spire_target_version ~
+            "-" ~
+            base_baremetal_spire_platform ~
+            ".tar.gz"
+          }}
         base_baremetal_spire_extract_dir: "/tmp/spire-install"
       ansible.builtin.unarchive:
         src: "{{ base_baremetal_spire_extract_dir }}/{{ base_baremetal_spire_tarball }}"
@@ -139,11 +163,21 @@
         base_baremetal_spire_oidc_installed_version.stdout | default('') | trim != base_baremetal_spire_target_version
       vars:
         base_baremetal_spire_platform: >-
-          {{ base_baremetal_spire_target_os ~ "-" ~ base_baremetal_spire_target_arch
-              ~ "-" ~ base_baremetal_spire_target_libc }}
+          {{
+            base_baremetal_spire_target_os ~
+            "-" ~
+            base_baremetal_spire_target_arch ~
+            "-" ~
+            base_baremetal_spire_target_libc
+          }}
         base_baremetal_spire_extras_tarball: >-
-          {{ "spire-extras-" ~ base_baremetal_spire_target_version ~ "-"
-              ~ base_baremetal_spire_platform ~ ".tar.gz" }}
+          {{
+            "spire-extras-" ~
+            base_baremetal_spire_target_version ~
+            "-" ~
+            base_baremetal_spire_platform ~
+            ".tar.gz"
+          }}
       block:
         - name: "Step B1a. Create extraction directory"
           ansible.builtin.file:
@@ -156,8 +190,12 @@
             (v{{ base_baremetal_spire_target_version }})
           ansible.builtin.get_url:
             url: >-
-              {{ "https://github.com/spiffe/spire/releases/download/v" ~ base_baremetal_spire_target_version
-                  ~ "/" ~ base_baremetal_spire_extras_tarball }}
+              {{
+                "https://github.com/spiffe/spire/releases/download/v" ~
+                base_baremetal_spire_target_version ~
+                "/" ~
+                base_baremetal_spire_extras_tarball
+              }}
             dest: "/tmp/spire-extras-install/{{ base_baremetal_spire_extras_tarball }}"
             checksum: "sha256:{{ base_baremetal_spire_extras_target_sha256 }}"
             mode: "0644"

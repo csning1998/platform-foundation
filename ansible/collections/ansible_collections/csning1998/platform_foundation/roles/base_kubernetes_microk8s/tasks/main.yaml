@@ -114,7 +114,7 @@
       ansible.builtin.copy:
         dest: "{{ base_kubernetes_microk8s_base.sudoers_snap_env_path }}"
         content: |
-          # Preserve Snap execution context under Ubuntu 26.04+ sudo-rs, which ignores -E.
+          # Ubuntu 26.04+ sudo-rs ignores -E.
           Defaults env_keep += "{{ base_kubernetes_microk8s_base.sudoers_snap_env_vars | join(' ') }}"
         owner: root
         group: root

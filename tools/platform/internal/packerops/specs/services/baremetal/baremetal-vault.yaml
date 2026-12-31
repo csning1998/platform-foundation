@@ -3,6 +3,8 @@ env: baremetal
 service: vault
 versions: ["2.2.0"]
 version_var: base_baremetal_vault_target_version
+distros:
+  - ubuntu
 playbook: ansible/playbooks/provision_base_image.yaml
 common_spec:
   cpus: 2

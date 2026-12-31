@@ -1,0 +1,12 @@
+---
+env: kubernetes
+service: rke2
+versions: ["1.37.4-rke2r1"]
+version_var: base_kubernetes_rke2_version
+distros:
+  - rocky
+playbook: ansible/playbooks/provision_base_image.yaml
+common_spec:
+  cpus: 2
+  memory: 4096
+  disk_size: 20480

@@ -27,8 +27,11 @@ base_baremetal_redis_base:
 
 # Redis apt Repo
 _base_baremetal_redis_repo_data: >-
-  {{ base_baremetal_redis_base.apt_repositories
-  | selectattr('id', 'equalto', 'redis') | first }}
+  {{
+    base_baremetal_redis_base.apt_repositories |
+    selectattr('id', 'equalto', 'redis') |
+    first
+  }}
 _base_baremetal_redis_repo_string: >
   deb [signed-by={{ _base_baremetal_redis_repo_data.gpg_keyring_path }}]
   {{ _base_baremetal_redis_repo_data.url_base }}
