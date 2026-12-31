@@ -35,3 +35,53 @@ run "enables_startupapicheck_and_wait_for_jobs_in_release_mode" {
     error_message = "release mode must enable startupapicheck, wait_for_jobs, and a 600s default timeout for cold-start convergence."
   }
 }
+
+run "rejects_missing_kubernetes_version_in_template_mode" {
+  command = plan
+
+  variables {
+    helm_config = {
+      chart_repository = "oci://registry.example.invalid/charts"
+      version          = "v1.21.2"
+      mode             = "template"
+    }
+  }
+
+  expect_failures = [
+    var.helm_config,
+  ]
+}
+
+run "rejects_empty_kubernetes_version_in_template_mode" {
+  command = plan
+
+  variables {
+    helm_config = {
+      chart_repository   = "oci://registry.example.invalid/charts"
+      version            = "v1.21.2"
+      kubernetes_version = ""
+      mode               = "template"
+    }
+  }
+
+  expect_failures = [
+    var.helm_config,
+  ]
+}
+
+run "rejects_whitespace_kubernetes_version_in_template_mode" {
+  command = plan
+
+  variables {
+    helm_config = {
+      chart_repository   = "oci://registry.example.invalid/charts"
+      version            = "v1.21.2"
+      kubernetes_version = "   "
+      mode               = "template"
+    }
+  }
+
+  expect_failures = [
+    var.helm_config,
+  ]
+}

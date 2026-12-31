@@ -35,3 +35,53 @@ run "installs_external_secrets_with_default_600s_timeout_in_release_mode" {
     error_message = "release mode must wait for External Secrets workloads and hook jobs with a 600s default timeout for cold-start convergence."
   }
 }
+
+run "rejects_missing_kubernetes_version_in_template_mode" {
+  command = plan
+
+  variables {
+    helm_config = {
+      chart_repository = "oci://registry.example.invalid/charts"
+      version          = "2.11.0"
+      mode             = "template"
+    }
+  }
+
+  expect_failures = [
+    var.helm_config,
+  ]
+}
+
+run "rejects_empty_kubernetes_version_in_template_mode" {
+  command = plan
+
+  variables {
+    helm_config = {
+      chart_repository   = "oci://registry.example.invalid/charts"
+      version            = "2.11.0"
+      kubernetes_version = ""
+      mode               = "template"
+    }
+  }
+
+  expect_failures = [
+    var.helm_config,
+  ]
+}
+
+run "rejects_whitespace_kubernetes_version_in_template_mode" {
+  command = plan
+
+  variables {
+    helm_config = {
+      chart_repository   = "oci://registry.example.invalid/charts"
+      version            = "2.11.0"
+      kubernetes_version = "   "
+      mode               = "template"
+    }
+  }
+
+  expect_failures = [
+    var.helm_config,
+  ]
+}

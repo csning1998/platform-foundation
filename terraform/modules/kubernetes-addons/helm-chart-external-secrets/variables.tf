@@ -17,7 +17,7 @@ variable "helm_config" {
   }
 
   validation {
-    condition     = var.helm_config.mode != "template" || coalesce(var.helm_config.kubernetes_version, "") != ""
+    condition     = var.helm_config.mode != "template" || try(trimspace(var.helm_config.kubernetes_version), "") != ""
     error_message = "helm_config.kubernetes_version MUST be set when helm_config.mode is \"template\"."
   }
 }
