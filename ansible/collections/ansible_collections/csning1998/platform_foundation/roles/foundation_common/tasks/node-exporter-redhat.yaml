@@ -16,47 +16,85 @@
         shell: /usr/sbin/nologin
         create_home: false
 
-    - name: "Step 3. Download node_exporter archive with checksum verification"
-      ansible.builtin.get_url:
-        url: >-
-          {{
-            'https://github.com/prometheus/node_exporter/releases/download/v' ~
-            foundation_common_node_exporter_version ~
-            '/node_exporter-' ~
-            foundation_common_node_exporter_version ~
-            '.linux-amd64.tar.gz'
-          }}
-        dest: "/tmp/node_exporter-{{ foundation_common_node_exporter_version }}.linux-amd64.tar.gz"
-        checksum: "sha256:{{ foundation_common_node_exporter_sha256 }}"
-        mode: "0644"
-        timeout: 60
-      register: foundation_common_node_exporter_download
-      retries: 3
-      delay: 5
-      until: foundation_common_node_exporter_download is succeeded
+    - name: "Step 2a. Check installed node_exporter version"
+      ansible.builtin.command: /usr/local/bin/node_exporter --version
+      register: _foundation_common_node_exporter_installed_version
+      changed_when: false
+      failed_when: false
 
-    - name: "Step 4. Extract node_exporter archive"
-      ansible.builtin.unarchive:
-        src: "/tmp/node_exporter-{{ foundation_common_node_exporter_version }}.linux-amd64.tar.gz"
-        dest: /tmp
-        remote_src: true
+    - name: "Step 3. Download, extract, and install node_exporter binary"
+      when: >-
+        _foundation_common_node_exporter_installed_version.rc != 0 or
+        foundation_common_node_exporter_version != (
+          ((_foundation_common_node_exporter_installed_version.stdout | default('')) ~ ' ' ~
+          (_foundation_common_node_exporter_installed_version.stderr | default(''))) |
+          regex_search('[0-9]+\.[0-9]+\.[0-9]+') | default('')
+        )
+      block:
+        - name: "Step 3a. Create private temporary staging directory"
+          ansible.builtin.tempfile:
+            state: directory
+            prefix: node-exporter-
+          register: _foundation_common_node_exporter_tmp_dir
 
-    - name: "Step 5. Install node_exporter binary"
-      ansible.builtin.copy:
-        src: "/tmp/node_exporter-{{ foundation_common_node_exporter_version }}.linux-amd64/node_exporter"
-        dest: /usr/local/bin/node_exporter
-        remote_src: true
-        owner: root
-        group: root
-        mode: "0755"
+        - name: "Step 3b. Download node_exporter archive with checksum verification"
+          ansible.builtin.get_url:
+            url: >-
+              {{
+                'https://github.com/prometheus/node_exporter/releases/download/v' ~
+                foundation_common_node_exporter_version ~
+                '/node_exporter-' ~
+                foundation_common_node_exporter_version ~
+                '.linux-amd64.tar.gz'
+              }}
+            dest: >-
+              {{
+                _foundation_common_node_exporter_tmp_dir.path ~
+                '/node_exporter-' ~
+                foundation_common_node_exporter_version ~
+                '.linux-amd64.tar.gz'
+              }}
+            checksum: "sha256:{{ foundation_common_node_exporter_sha256 }}"
+            mode: "0600"
+            timeout: 60
+          register: foundation_common_node_exporter_download
+          retries: 3
+          delay: 5
+          until: foundation_common_node_exporter_download is succeeded
 
-    - name: "Step 6. Remove staged node_exporter files"
-      ansible.builtin.file:
-        path: "{{ item }}"
-        state: absent
-      loop:
-        - "/tmp/node_exporter-{{ foundation_common_node_exporter_version }}.linux-amd64.tar.gz"
-        - "/tmp/node_exporter-{{ foundation_common_node_exporter_version }}.linux-amd64"
+        - name: "Step 4. Extract node_exporter archive"
+          ansible.builtin.unarchive:
+            src: >-
+              {{
+                _foundation_common_node_exporter_tmp_dir.path ~
+                '/node_exporter-' ~
+                foundation_common_node_exporter_version ~
+                '.linux-amd64.tar.gz'
+              }}
+            dest: "{{ _foundation_common_node_exporter_tmp_dir.path }}"
+            remote_src: true
+
+        - name: "Step 5. Install node_exporter binary"
+          ansible.builtin.copy:
+            src: >-
+              {{
+                _foundation_common_node_exporter_tmp_dir.path ~
+                '/node_exporter-' ~
+                foundation_common_node_exporter_version ~
+                '.linux-amd64/node_exporter'
+              }}
+            dest: /usr/local/bin/node_exporter
+            remote_src: true
+            owner: root
+            group: root
+            mode: "0755"
+          notify: Restart Node Exporter
+      always:
+        - name: "Step 6. Remove staged node_exporter files"
+          ansible.builtin.file:
+            path: "{{ _foundation_common_node_exporter_tmp_dir.path }}"
+            state: absent
+          when: _foundation_common_node_exporter_tmp_dir.path is defined
 
     - name: "Step 7. Ensure textfile collector directory exists"
       ansible.builtin.file:
@@ -83,6 +121,7 @@
         owner: root
         group: root
         mode: "0644"
+      notify: Restart Node Exporter
 
     - name: "Step 10. Enable and start prometheus-node-exporter"
       ansible.builtin.systemd:
