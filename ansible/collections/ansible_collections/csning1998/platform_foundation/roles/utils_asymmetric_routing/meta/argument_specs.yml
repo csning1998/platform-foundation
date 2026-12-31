@@ -1,0 +1,18 @@
+---
+argument_specs:
+  main:
+    short_description: Configure static routes with advertised MSS to avoid asymmetric return drops.
+    description: >-
+      Resolves the host-only egress interface matching the next-hop gateway and configures
+      static routes with advertised TCP MSS via netplan on Debian-family hosts (retiring
+      legacy fix-vault-routes.service) or via NetworkManager on RedHat-family hosts.
+    options:
+      utils_asymmetric_routing_static_routes:
+        type: list
+        elements: dict
+        required: true
+        description: Non-empty list of static route mappings containing to, via, and optional metric.
+      utils_asymmetric_routing_mss:
+        type: int
+        required: true
+        description: Advertised TCP MSS value written into each static route entry.
