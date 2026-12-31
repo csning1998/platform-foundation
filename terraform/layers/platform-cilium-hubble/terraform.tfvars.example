@@ -1,3 +1,4 @@
+
 node_config = {
   "00" = { ip_suffix = 10, vcpu = 2, ram = 3072 }
   "01" = { ip_suffix = 11, vcpu = 2, ram = 3072 }
@@ -5,9 +6,9 @@ node_config = {
 }
 
 talos_config = {
-  target_component    = { service = "cilium", component = "hubble" }
-  talos_version       = "v1.13.8"
-  kubernetes_version  = "v1.36.5"
+  target_component   = { service = "cilium", component = "hubble" }
+  talos_version      = "v1.13.8"
+  kubernetes_version = "v1.36.5"
   gateway_api = {
     version = "v1.6.1"
     sha256  = "24d931f22abd8e40c973264319ead7cfa09d0fb7716b7ab1ee2ff174cb063a73"
@@ -15,7 +16,5 @@ talos_config = {
 }
 
 helm_chart_version = {
-  cilium           = "1.20.2"
-  cert_manager     = "v1.21.2"
-  external_secrets = "2.11.0"
+  cilium = "1.20.2"
 }
