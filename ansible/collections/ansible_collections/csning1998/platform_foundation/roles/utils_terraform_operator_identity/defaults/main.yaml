@@ -60,3 +60,15 @@ utils_terraform_operator_identity_allowed_socket_dirs: >-
       (['/run/spire-agent-parent/public'] if (utils_terraform_operator_identity_parent_spiffe_paths | length > 0) else [])
     ) | unique
   }}
+utils_terraform_operator_identity_allowed_spiffe_ids: >-
+  {{
+    [
+      'spiffe://' ~
+      utils_terraform_operator_identity_spire_trust_domain ~
+      utils_terraform_operator_identity_spiffe_path
+    ]
+    if (
+      utils_terraform_operator_identity_spire_trust_domain | default('') | length > 0 and
+      utils_terraform_operator_identity_spiffe_path | default('') | length > 0
+    ) else []
+  }}

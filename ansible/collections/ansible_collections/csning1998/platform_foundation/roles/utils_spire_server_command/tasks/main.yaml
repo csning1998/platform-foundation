@@ -84,7 +84,11 @@
       delegate_to: localhost
       become: false
       no_log: true
-      when: utils_spire_server_command_child_api_server_url | length > 0
+      when: >-
+        utils_spire_server_command_child_api_server_url | length > 0 and
+        utils_spire_server_command_child_api_server_ca_cert_b64 | length > 0 and
+        utils_spire_server_command_child_jwt_audience | length > 0 and
+        utils_spire_server_command_vault_operator_wrapper | length > 0
 
     - name: "Step B1b. Render bearer-token kubeconfig for direct JWT-SVID auth"
       ansible.builtin.set_fact:
@@ -117,7 +121,11 @@
             } | to_nice_yaml | b64encode
           }}
       no_log: true
-      when: utils_spire_server_command_child_api_server_url | length > 0
+      when: >-
+        utils_spire_server_command_child_api_server_url | length > 0 and
+        utils_spire_server_command_child_api_server_ca_cert_b64 | length > 0 and
+        utils_spire_server_command_child_jwt_audience | length > 0 and
+        utils_spire_server_command_vault_operator_wrapper | length > 0
 
     - name: "Step B1. Read the kubeconfig of the Child cluster from the operator Vault KV"
       ansible.builtin.include_role:
@@ -133,13 +141,25 @@
           - path: "{{ utils_spire_server_command_child_kubeconfig_kv_path }}"
             as: child_kubeconfig
             fields: [content_b64]
-      when: utils_spire_server_command_child_api_server_url | length == 0
+      when: >-
+        not (
+          utils_spire_server_command_child_api_server_url | length > 0 and
+          utils_spire_server_command_child_api_server_ca_cert_b64 | length > 0 and
+          utils_spire_server_command_child_jwt_audience | length > 0 and
+          utils_spire_server_command_vault_operator_wrapper | length > 0
+        )
 
     - name: "Step B2. Keep the kubeconfig of the Child cluster"
       ansible.builtin.set_fact:
         _utils_spire_server_command_kubeconfig_content_b64: "{{ utils_vault_kv2_read_result.child_kubeconfig.content_b64 }}"
       no_log: true
-      when: utils_spire_server_command_child_api_server_url | length == 0
+      when: >-
+        not (
+          utils_spire_server_command_child_api_server_url | length > 0 and
+          utils_spire_server_command_child_api_server_ca_cert_b64 | length > 0 and
+          utils_spire_server_command_child_jwt_audience | length > 0 and
+          utils_spire_server_command_vault_operator_wrapper | length > 0
+        )
 
     - name: "Step B3. Write the kubeconfig to a private temporary file"
       ansible.builtin.tempfile:

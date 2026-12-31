@@ -437,25 +437,29 @@
   when: utils_spire_agent_attestation_mode == 'x509pop'
   become: true
   block:
-    - name: "Step Fx0-pre. Reset existing x509pop validity fact"
+    - name: "Step Fx0-pre. Reset x509pop state facts from role inputs"
       ansible.builtin.set_fact:
         _utils_spire_agent_x509pop_existing_valid: false
+        _utils_spire_agent_x509pop_cert_b64: "{{ utils_spire_agent_x509pop_cert_b64 | default('') }}"
+        _utils_spire_agent_x509pop_key_b64: "{{ utils_spire_agent_x509pop_key_b64 | default('') }}"
+        _utils_spire_agent_trust_bundle_pem: "{{ utils_spire_agent_trust_bundle_pem | default('') }}"
+      no_log: true
 
     - name: "Step Fx0-pre-1. Check if x509pop leaf certificate exists on disk"
       ansible.builtin.stat:
         path: "{{ utils_spire_agent_dir_config }}/x509pop.crt"
       register: _utils_spire_agent_x509pop_cert_stat
       when: >-
-        utils_spire_agent_x509pop_cert_b64 | default('') | length == 0 or
-        utils_spire_agent_x509pop_key_b64 | default('') | length == 0
+        _utils_spire_agent_x509pop_cert_b64 | length == 0 or
+        _utils_spire_agent_x509pop_key_b64 | length == 0
 
     - name: "Step Fx0-pre-2. Check if x509pop private key exists on disk"
       ansible.builtin.stat:
         path: "{{ utils_spire_agent_dir_config }}/x509pop.key"
       register: _utils_spire_agent_x509pop_key_stat
       when: >-
-        utils_spire_agent_x509pop_cert_b64 | default('') | length == 0 or
-        utils_spire_agent_x509pop_key_b64 | default('') | length == 0
+        _utils_spire_agent_x509pop_cert_b64 | length == 0 or
+        _utils_spire_agent_x509pop_key_b64 | length == 0
 
     - name: "Step Fx0-pre-3. Validate existing on-disk x509pop certificate expiry"
       ansible.builtin.command:
@@ -607,8 +611,8 @@
     - name: "Step Fx0a. Issue x509pop leaf certificate on demand from Vault PKI"
       when: >-
         not (_utils_spire_agent_x509pop_existing_valid | default(false) | bool) and
-        (utils_spire_agent_x509pop_cert_b64 | default('') | length == 0 or
-         utils_spire_agent_x509pop_key_b64 | default('') | length == 0) and
+        (_utils_spire_agent_x509pop_cert_b64 | length == 0 or
+         _utils_spire_agent_x509pop_key_b64 | length == 0) and
         (utils_spire_agent_x509pop_pki_mount | default('') | length > 0 and
          utils_spire_agent_x509pop_pki_role | default('') | length > 0 and
          utils_spire_agent_x509pop_subject_cn | default('') | length > 0)
@@ -646,7 +650,7 @@
           vars:
             _pem_nl: "\n"
           ansible.builtin.set_fact:
-            utils_spire_agent_x509pop_cert_b64: >-
+            _utils_spire_agent_x509pop_cert_b64: >-
               {{
                 (
                   [
@@ -655,12 +659,12 @@
                   ] | reject('equalto', '') | join(_pem_nl) ~ _pem_nl
                 ) | b64encode
               }}
-            utils_spire_agent_x509pop_key_b64: >-
+            _utils_spire_agent_x509pop_key_b64: >-
               {{ utils_vault_api_response.json.data.private_key | b64encode }}
           no_log: true
 
     - name: "Step Fx0b. Fetch trust bundle from SPIRE server when inline bundle is omitted"
-      when: "'BEGIN CERTIFICATE' not in (utils_spire_agent_trust_bundle_pem | default(''))"
+      when: "'BEGIN CERTIFICATE' not in _utils_spire_agent_trust_bundle_pem"
       block:
         - name: "Step Fx0b-1. Read trust bundle via spire-server bundle show"
           ansible.builtin.include_role:
@@ -672,7 +676,7 @@
 
         - name: "Step Fx0b-2. Record fetched trust bundle"
           ansible.builtin.set_fact:
-            utils_spire_agent_trust_bundle_pem: "{{ utils_spire_server_command_result.stdout }}"
+            _utils_spire_agent_trust_bundle_pem: "{{ utils_spire_server_command_result.stdout }}"
 
     - name: "Step Fx0. Assert x509pop credentials and trust bundle are provided"
       ansible.builtin.assert:
@@ -680,10 +684,10 @@
           - >-
             (_utils_spire_agent_x509pop_existing_valid | default(false) | bool) or
             (
-              utils_spire_agent_x509pop_cert_b64 | default('') | length > 0 and
-              utils_spire_agent_x509pop_key_b64 | default('') | length > 0
+              _utils_spire_agent_x509pop_cert_b64 | length > 0 and
+              _utils_spire_agent_x509pop_key_b64 | length > 0
             )
-          - "'BEGIN CERTIFICATE' in (utils_spire_agent_trust_bundle_pem | default(''))"
+          - "'BEGIN CERTIFICATE' in _utils_spire_agent_trust_bundle_pem"
         fail_msg: >-
           x509pop mode requires utils_spire_agent_x509pop_cert_b64,
           utils_spire_agent_x509pop_key_b64, and utils_spire_agent_trust_bundle_pem
@@ -692,7 +696,7 @@
 
     - name: "Step Fx1. Deploy inline trust bundle"
       ansible.builtin.copy:
-        content: "{{ utils_spire_agent_trust_bundle_pem }}"
+        content: "{{ _utils_spire_agent_trust_bundle_pem }}"
         dest: "{{ utils_spire_agent_dir_config }}/bundle.pem"
         owner: root
         group: root
@@ -701,7 +705,7 @@
 
     - name: "Step Fx2. Deploy x509pop leaf certificate"
       ansible.builtin.copy:
-        content: "{{ utils_spire_agent_x509pop_cert_b64 | b64decode }}"
+        content: "{{ _utils_spire_agent_x509pop_cert_b64 | b64decode }}"
         dest: "{{ utils_spire_agent_dir_config }}/x509pop.crt"
         owner: root
         group: root
@@ -712,7 +716,7 @@
 
     - name: "Step Fx3. Deploy x509pop private key"
       ansible.builtin.copy:
-        content: "{{ utils_spire_agent_x509pop_key_b64 | b64decode }}"
+        content: "{{ _utils_spire_agent_x509pop_key_b64 | b64decode }}"
         dest: "{{ utils_spire_agent_dir_config }}/x509pop.key"
         owner: root
         group: root

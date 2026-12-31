@@ -146,3 +146,8 @@ argument_specs:
         elements: str
         required: false
         description: SPIRE agent socket directories permitted in the rendered sudoers drop-in.
+      utils_terraform_operator_identity_allowed_spiffe_ids:
+        type: list
+        elements: str
+        required: false
+        description: Explicit SPIFFE IDs permitted with -spiffeID in the rendered sudoers drop-in.

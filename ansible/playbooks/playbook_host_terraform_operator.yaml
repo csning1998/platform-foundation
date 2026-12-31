@@ -67,6 +67,8 @@
         utils_spire_agent_spire_child_join_token_kv_path: "{{ spire_child_join_token_kv_path | default('') }}"
         utils_spire_agent_vault_operator_url: "{{ vault_operator_url }}"
         utils_spire_agent_vault_operator_ca_cert_path: "{{ vault_operator_ca_cert_path }}"
+        utils_spire_agent_vault_operator_client_cert_path: "{{ vault_operator_client_cert_path | default('') }}"
+        utils_spire_agent_vault_operator_client_key_path: "{{ vault_operator_client_key_path | default('') }}"
         utils_spire_agent_vault_operator_auth_mount: "{{ vault_operator_auth_mount | default('') }}"
         utils_spire_agent_vault_operator_role_name: "{{ vault_operator_role_name | default('') }}"
         utils_spire_agent_vault_operator_wrapper: "{{ vault_operator_wrapper | default('') }}"
@@ -204,17 +206,27 @@
             .get(_operator_identity_name, [])
           }}
         utils_terraform_operator_identity_allowed_audiences: >-
-          {{
-            (
-              (utils_terraform_operator_identity_allowed_audiences_override is string) |
-              ternary(
-                utils_terraform_operator_identity_allowed_audiences_override | from_json,
-                utils_terraform_operator_identity_allowed_audiences_override
-              )
-            )
-            if (utils_terraform_operator_identity_allowed_audiences_override | default('') | string | length > 0)
-            else [utils_terraform_operator_identity_jwt_audience | default('vault')]
-          }}
+          {% set _raw = utils_terraform_operator_identity_allowed_audiences_override | default([]) %}
+          {% set _parsed = (_raw | from_json)
+            if (_raw is string and (_raw | trim | length > 0))
+            else (_raw if (_raw is sequence and _raw is not string) else []) %}
+          {{ _parsed if (_parsed | length > 0) else [utils_terraform_operator_identity_jwt_audience | default('vault')] }}
+        utils_terraform_operator_identity_allowed_spiffe_ids: >-
+          {% set _wrapper = _utils_terraform_operator_identity_wrapper_name_map
+            .get(_operator_identity_name, 'spire-fetch-' ~ _operator_identity_name) %}
+          {% set _paths = [] %}
+          {% for _name, _path in _utils_terraform_operator_identity_spiffe_paths.items() %}
+            {% set _w = _utils_terraform_operator_identity_wrapper_name_map
+              .get(_name, 'spire-fetch-' ~ _name) %}
+            {% if _w == _wrapper %}
+              {% set _ = _paths.append('spiffe://' ~ spire_trust_domain ~ _path) %}
+            {% endif %}
+          {% endfor %}
+          {% for _p in _utils_terraform_operator_identity_parent_spiffe_paths_map
+            .get(_operator_identity_name, []) %}
+            {% set _ = _paths.append('spiffe://' ~ spire_trust_domain ~ _p) %}
+          {% endfor %}
+          {{ _paths | unique | list }}
         utils_terraform_operator_identity_service_user: >-
           {{
             _utils_terraform_operator_identity_service_user_map
