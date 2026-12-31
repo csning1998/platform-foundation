@@ -1,24 +1,43 @@
 
-variable "create_networks" {
-  description = "Controls network resource creation within the module. Set false when networks are pre-provisioned by foundation-libvirt-resources."
-  type        = bool
-  default     = true
-}
-
-variable "talos_iso_path" {
-  description = "Absolute file path to the shared Talos Metal installation ISO boot media."
-  type        = string
-}
-
-variable "os_disk_format" {
-  description = "OS disk volume format. Talos runs etcd, which performs poorly on copy-on-write formats stacked over a copy-on-write host filesystem. Defaults to raw; set qcow2 to opt back into thin provisioning and snapshots."
-  type        = string
-  default     = "raw"
+variable "domain_config" {
+  description = "Network creation flag, Talos Metal ISO path, and OS disk image format."
+  type = object({
+    create_networks = optional(bool)
+    talos_iso_path  = optional(string)
+    os_disk_format  = optional(string)
+  })
+  default = {}
 
   validation {
-    condition     = contains(["raw", "qcow2"], var.os_disk_format)
-    error_message = "os_disk_format must be 'raw' or 'qcow2'."
+    condition     = contains(["raw", "qcow2"], coalesce(var.domain_config.os_disk_format, var.os_disk_format, "raw"))
+    error_message = "domain_config.os_disk_format must be 'raw' or 'qcow2'."
   }
+
+  validation {
+    condition     = try(coalesce(var.domain_config.talos_iso_path, var.talos_iso_path), "") != ""
+    error_message = "domain_config.talos_iso_path must be a non-empty string."
+  }
+}
+
+# Transitional Expand-Contract shim; removed after orchestrate callers migrate.
+variable "create_networks" {
+  description = "Deprecated flat network creation flag superseded by domain_config.create_networks."
+  type        = bool
+  default     = null
+}
+
+# Transitional Expand-Contract shim; removed after orchestrate callers migrate.
+variable "talos_iso_path" {
+  description = "Deprecated flat Talos Metal ISO path superseded by domain_config.talos_iso_path."
+  type        = string
+  default     = null
+}
+
+# Transitional Expand-Contract shim; removed after orchestrate callers migrate.
+variable "os_disk_format" {
+  description = "Deprecated flat OS disk format superseded by domain_config.os_disk_format."
+  type        = string
+  default     = null
 }
 
 variable "talos_cluster_vm_config" {
@@ -89,4 +108,14 @@ variable "talos_cluster_service_segments" {
     cidr        = string
     tags        = optional(list(string))
   }))
+}
+
+variable "node_trust_config" {
+  description = "Optional UEFI SecureBoot, persistent vTPM 2.0, and swtpm encryption secret UUID settings. Note dmacvicar/libvirt 0.9.7 exposes domain uuid as read-only."
+  type = object({
+    enable_secure_boot = optional(bool, false)
+    enable_vtpm        = optional(bool, false)
+    swtpm_secret_uuid  = optional(string)
+  })
+  default = {}
 }

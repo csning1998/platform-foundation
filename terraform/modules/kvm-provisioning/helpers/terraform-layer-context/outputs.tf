@@ -1,107 +1,160 @@
 
+output "primary" {
+  description = "Primary cluster identity, network, PKI role, FQDN, storage pool, context, and network infrastructure config."
+  value = {
+    identity          = local.cluster_identity
+    network           = local.cluster_network
+    pki_role          = local.cluster_pki_role
+    fqdn              = local.cluster_fqdn
+    storage_pool_name = local.storage_pool_name
+    context           = local.primary_context
+    network_config    = local.primary_network_config
+  }
+}
+
+output "network" {
+  description = "Tier-keyed network infrastructure, topology maps, and global baseline parameters."
+  value = {
+    infrastructure_map      = local.network_infrastructure_map
+    tier_topology_map       = local.network_tier_topology_map
+    global_mss              = var.global_network_baseline.global_mss
+    global_mtu              = var.global_network_baseline.global_mtu
+    node_exporter_port      = var.global_network_baseline.node_exporter_port
+    global_topology_network = var.global_topology_network
+  }
+}
+
+output "compute" {
+  description = "Assembled cluster topology, node identities, role contexts, and guest SSH username."
+  value = {
+    topology_cluster     = local.topology_cluster
+    node_identities      = local.node_identities
+    components_context   = local.components_context
+    guest_vm_credentials = local.guest_vm_credentials
+  }
+}
+
+output "vault_downstream" {
+  description = "Downstream Vault HTTPS endpoint and raw VIP address."
+  value = {
+    url         = local.vault_downstream_url
+    service_vip = local.effective_vault_downstream_service_vip
+  }
+}
+
+output "vault_agent" {
+  description = "Sensitive partial Vault Agent identity bases for primary and per-role targets."
+  sensitive   = true
+  value = {
+    identity_base      = local.vault_agent_identity_base
+    all_identity_bases = local.all_vault_agent_identity_bases
+  }
+}
+
+# Transitional Expand-Contract shims; removed after layer callers migrate.
 output "cluster_identity" {
-  description = "SSoT identity object for the primary cluster."
+  description = "Deprecated flat output superseded by primary.identity."
   value       = local.cluster_identity
 }
 
 output "cluster_network" {
-  description = "SSoT network object for the primary cluster."
+  description = "Deprecated flat output superseded by primary.network."
   value       = local.cluster_network
 }
 
 output "cluster_pki_role" {
-  description = "PKI role object for the primary cluster."
+  description = "Deprecated flat output superseded by primary.pki_role."
   value       = local.cluster_pki_role
 }
 
 output "cluster_fqdn" {
-  description = "Primary FQDN derived from PKI DNS SANs."
+  description = "Deprecated flat output superseded by primary.fqdn."
   value       = local.cluster_fqdn
 }
 
 output "network_infrastructure_map" {
-  description = "Physical network infrastructure map keyed by network_tier, ready for middleware consumption."
+  description = "Deprecated flat output superseded by network.infrastructure_map."
   value       = local.network_infrastructure_map
 }
 
 output "primary_network_config" {
-  description = "Network infrastructure configuration for the primary role's network tier."
+  description = "Deprecated flat output superseded by primary.network_config."
   value       = local.primary_network_config
 }
 
 output "network_tier_topology_map" {
-  description = "Full global_topology_network entry keyed by network_tier, exposing ports and node_ips for downstream layers needing non-LB topology data (e.g. metrics endpoints)."
+  description = "Deprecated flat output superseded by network.tier_topology_map."
   value       = local.network_tier_topology_map
 }
 
 output "guest_vm_credentials" {
-  description = "Login account of the guest VMs. The guests accept SSH keys only."
+  description = "Deprecated flat output superseded by compute.guest_vm_credentials."
   value       = local.guest_vm_credentials
 }
 
 output "vault_downstream_url" {
-  description = "Downstream Vault HTTPS address constructed from vault_downstream_service_vip. Null for layers without Vault Agent integration."
+  description = "Deprecated flat output superseded by vault_downstream.url."
   value       = local.vault_downstream_url
 }
 
 output "storage_pool_name" {
-  description = "Storage pool name from primary SSoT identity."
+  description = "Deprecated flat output superseded by primary.storage_pool_name."
   value       = local.storage_pool_name
 }
 
 output "topology_cluster" {
-  description = "Assembled topology_cluster object for the linux-generic-cluster middleware."
+  description = "Deprecated flat output superseded by compute.topology_cluster."
   value       = local.topology_cluster
 }
 
 output "node_identities" {
-  description = "Map of role to SSoT identity, for middleware node name resolution."
+  description = "Deprecated flat output superseded by compute.node_identities."
   value       = local.node_identities
 }
 
 output "vault_agent_identity_base" {
-  description = "Partial Vault Agent identity (excludes secret_id). Null for layers without Vault PKI integration."
+  description = "Deprecated flat output superseded by vault_agent.identity_base."
   value       = local.vault_agent_identity_base
   sensitive   = true
 }
 
 output "global_mss" {
-  description = "Global MSS value from network baseline."
+  description = "Deprecated flat output superseded by network.global_mss."
   value       = var.global_network_baseline.global_mss
 }
 
 output "global_mtu" {
-  description = "Global MTU value from network baseline."
+  description = "Deprecated flat output superseded by network.global_mtu."
   value       = var.global_network_baseline.global_mtu
 }
 
 output "node_exporter_port" {
-  description = "Global Node Exporter listen port from network baseline, for VM fleet observability scrape targets."
+  description = "Deprecated flat output superseded by network.node_exporter_port."
   value       = var.global_network_baseline.node_exporter_port
 }
 
 output "primary_context" {
-  description = "Full primary context entry from segments_map. Exposes s_name/c_name for layer-specific filter logic."
+  description = "Deprecated flat output superseded by primary.context."
   value       = local.primary_context
 }
 
 output "components_context" {
-  description = "Full components_context map. Used by multi-role layers that need per-role context beyond the primary."
+  description = "Deprecated flat output superseded by compute.components_context."
   value       = local.components_context
 }
 
 output "vault_downstream_service_vip" {
-  description = "Raw Downstream Vault system VIP address without protocol or port. Null for layers without Vault integration."
-  value       = var.vault_downstream_service_vip
+  description = "Deprecated flat output superseded by vault_downstream.service_vip."
+  value       = local.effective_vault_downstream_service_vip
 }
 
 output "all_vault_agent_identity_bases" {
-  description = "Per-role Vault Agent identity bases (excludes secret_id). Keyed by target_clusters role. Empty map for layers without Vault integration."
+  description = "Deprecated flat output superseded by vault_agent.all_identity_bases."
   value       = local.all_vault_agent_identity_bases
   sensitive   = true
 }
 
 output "global_topology_network" {
-  description = "Pass-through of SSoT network map for resolving external component ports safely through context."
+  description = "Deprecated flat output superseded by network.global_topology_network."
   value       = var.global_topology_network
 }

@@ -625,3 +625,96 @@ run "rejects_non_frontend_subdomain_colliding_with_frontend_default_hostname" {
     var.service_catalog,
   ]
 }
+
+run "deduplicates_trailing_service_segment_in_cluster_name" {
+  command = plan
+
+  variables {
+    service_catalog = {
+      "observability" = {
+        owner        = "sre"
+        project_code = "example-observability"
+        stage        = "production"
+        components = {
+          "minio" = {
+            provider       = "kvm"
+            runtime        = "baremetal"
+            cidr_index     = 156
+            os_disk_format = "qcow2"
+            ip_range       = { start_ip = 200, end_ip = 200 }
+          }
+        }
+      }
+      "distinct" = {
+        owner        = "sre"
+        project_code = "example-observability"
+        stage        = "production"
+        components = {
+          "frontend" = {
+            provider       = "kvm"
+            runtime        = "baremetal"
+            cidr_index     = 157
+            os_disk_format = "qcow2"
+            ip_range       = { start_ip = 200, end_ip = 200 }
+          }
+        }
+      }
+    }
+  }
+
+  assert {
+    condition     = output.topology_identity["observability"]["minio"].cluster_name == "example-observability-minio"
+    error_message = "cluster_name must drop the duplicated trailing service segment."
+  }
+
+  assert {
+    condition     = output.topology_identity["observability"]["minio"].storage_pool_name == "example-observability-minio-pool"
+    error_message = "storage_pool_name must derive from the deduplicated cluster_name."
+  }
+
+  assert {
+    condition     = output.topology_identity["distinct"]["frontend"].cluster_name == "example-observability-distinct-frontend"
+    error_message = "cluster_name must retain non-duplicated service segments."
+  }
+}
+
+run "rejects_colliding_deduplicated_cluster_name" {
+  command = plan
+
+  variables {
+    service_catalog = {
+      "observability" = {
+        owner        = "sre"
+        project_code = "example-observability"
+        stage        = "production"
+        components = {
+          "distinct-frontend" = {
+            provider       = "kvm"
+            runtime        = "baremetal"
+            cidr_index     = 156
+            os_disk_format = "qcow2"
+            ip_range       = { start_ip = 200, end_ip = 200 }
+          }
+        }
+      }
+      "distinct" = {
+        owner        = "sre"
+        project_code = "example-observability"
+        stage        = "production"
+        components = {
+          "frontend" = {
+            provider       = "kvm"
+            runtime        = "baremetal"
+            cidr_index     = 157
+            os_disk_format = "qcow2"
+            ip_range       = { start_ip = 200, end_ip = 200 }
+          }
+        }
+      }
+    }
+  }
+
+  expect_failures = [
+    var.service_catalog,
+  ]
+}

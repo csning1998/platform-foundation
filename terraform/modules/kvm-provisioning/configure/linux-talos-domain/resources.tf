@@ -1,6 +1,6 @@
 
 resource "libvirt_network" "nat_networks" {
-  for_each = var.create_networks ? var.network_infrastructure : {}
+  for_each = local.domain_config.create_networks ? var.network_infrastructure : {}
 
   name      = each.value.nat.name
   autostart = true
@@ -20,7 +20,7 @@ resource "libvirt_network" "nat_networks" {
 }
 
 resource "libvirt_network" "hostonly_networks" {
-  for_each = var.create_networks ? var.network_infrastructure : {}
+  for_each = local.domain_config.create_networks ? var.network_infrastructure : {}
 
   name      = each.value.hostonly.name
   autostart = true
@@ -34,7 +34,7 @@ resource "libvirt_network" "hostonly_networks" {
 }
 
 resource "libvirt_network" "service_networks" {
-  for_each = var.create_networks ? { for seg in var.talos_cluster_service_segments : seg.name => seg } : {}
+  for_each = local.domain_config.create_networks ? { for seg in var.talos_cluster_service_segments : seg.name => seg } : {}
 
   name      = each.value.name
   autostart = true
@@ -47,10 +47,9 @@ resource "libvirt_network" "service_networks" {
   }]
 }
 
-# Shared boot media volume. Talos defers disk partitioning and OS installation until network
-# machine configuration deployment, maintaining this volume attached as a read-only CD-ROM device.
+# Read-only boot media attached across boots while Talos installs over network machine configuration.
 resource "libvirt_volume" "talos_iso" {
-  name = "talos-metal-amd64-${basename(dirname(var.talos_iso_path))}.iso"
+  name = "talos-metal-amd64-${basename(dirname(local.domain_config.talos_iso_path))}.iso"
   pool = var.talos_cluster_vm_config.storage_pool_name
 
   target = {
@@ -61,25 +60,28 @@ resource "libvirt_volume" "talos_iso" {
 
   create = {
     content = {
-      url = abspath(var.talos_iso_path)
+      url = abspath(local.domain_config.talos_iso_path)
     }
   }
 }
 
-# Unformatted OS target volume. Talos partitions and installs the operating system directly
-# upon machine configuration receipt, bypassing base image and cloud-init dependencies.
+# Empty target disk partitioned by Talos upon receiving machine configuration without cloud-init.
 resource "libvirt_volume" "os_disk" {
   for_each = var.talos_cluster_vm_config.nodes
 
   pool     = var.talos_cluster_vm_config.storage_pool_name
-  name     = "${each.key}-os.${var.os_disk_format}"
+  name     = "${each.key}-os.${local.domain_config.os_disk_format}"
   capacity = each.value.os_disk_capacity_gib * 1024 * 1024 * 1024
 
   target = {
     format = {
-      type = var.os_disk_format
+      type = local.domain_config.os_disk_format
     }
   }
+}
+
+resource "terraform_data" "node_trust_config" {
+  input = var.node_trust_config
 }
 
 resource "libvirt_domain" "nodes" {
@@ -87,8 +89,6 @@ resource "libvirt_domain" "nodes" {
     libvirt_network.service_networks,
     libvirt_network.nat_networks,
     libvirt_network.hostonly_networks,
-    libvirt_volume.os_disk,
-    libvirt_volume.talos_iso,
   ]
 
   for_each = var.talos_cluster_vm_config.nodes
@@ -101,22 +101,37 @@ resource "libvirt_domain" "nodes" {
   autostart   = false
   running     = true
 
-  os  = { type = "hvm", arch = "x86_64" }
+  os = {
+    type         = "hvm"
+    arch         = "x86_64"
+    type_machine = var.node_trust_config.enable_secure_boot ? "q35" : null
+    firmware     = var.node_trust_config.enable_secure_boot ? "efi" : null
+    firmware_info = var.node_trust_config.enable_secure_boot ? {
+      features = [
+        { name = "secure-boot", enabled = "yes" },
+        { name = "enrolled-keys", enabled = "no" },
+      ]
+    } : null
+  }
+  features = var.node_trust_config.enable_secure_boot ? {
+    acpi = true
+    apic = {}
+    smm  = { state = "on" }
+  } : null
   cpu = { mode = "host-passthrough" }
 
-  # Per-cluster pinning cannot detect the cores of other clusters, hence the caller assigns host CPUs explicitly.
+  # CPU pinning requires explicit caller CPU sets because per-cluster pinning cannot see sibling clusters.
   cpu_tune = each.value.cpu_pin == null ? null : {
     vcpu_pin = [for i, cpu in each.value.cpu_pin : { vcpu = i, cpu_set = tostring(cpu) }]
   }
 
   devices = {
     disks = concat([
-      # Primary boot device. Unpartitioned volumes lack bootable sectors, causing firmware boot
-      # sequence fallthrough to secondary ISO media prior to OS installation.
+      # Unpartitioned vda falls through to ISO boot order 2 before Talos installation completes.
       {
         device = "disk"
         target = { dev = "vda", bus = "virtio" }
-        driver = { type = var.os_disk_format }
+        driver = { type = local.domain_config.os_disk_format }
         boot   = { order = 1 }
         source = {
           volume = {
@@ -125,8 +140,7 @@ resource "libvirt_domain" "nodes" {
           }
         }
       },
-      # Secondary boot device for installation ISO. Kernel parameter `talos.halt_if_installed`
-      # halts execution on subsequent boots to prevent redundant OS re-installation.
+      # talos.halt_if_installed prevents ISO re-installation on subsequent reboots.
       {
         device = "cdrom"
         target = { dev = "sda", bus = "sata" }
@@ -139,7 +153,7 @@ resource "libvirt_domain" "nodes" {
         }
       }
       ],
-      # Data disks follow the OS disk in declaration order. The guest names the devices vdb, vdc, and the following letters.
+      # Attaches data disks sequentially starting at vdb.
       [
         for idx, vol in each.value.attached_volumes : {
           device = "disk"
@@ -161,7 +175,7 @@ resource "libvirt_domain" "nodes" {
         model       = { type = "virtio" }
         source      = { network = { network = iface.network_name } }
         wait_for_ip = idx == 0 ? { timeout = 300, source = "lease" } : null
-        # Network readiness validation MUST monitor DHCP lease acquisition exclusively on primary NAT interfaces.
+        # wait_for_ip monitors DHCP lease readiness on the primary NAT interface only.
       }
     ]
 
@@ -176,8 +190,7 @@ resource "libvirt_domain" "nodes" {
       }
     ]
 
-    # The console listens on the loopback interface of the hypervisor.
-    # Remote console access MUST pass through an SSH tunnel to the hypervisor.
+    # VNC binds to loopback to require SSH tunneling through the hypervisor.
     graphics = [{
       vnc = { listen = "127.0.0.1", autoport = "yes" }
     }]
@@ -190,11 +203,31 @@ resource "libvirt_domain" "nodes" {
         heads   = 1
       }
     }]
+
+    tpms = var.node_trust_config.enable_vtpm ? [{
+      model = "tpm-crb"
+      backend = {
+        emulator = merge(
+          {
+            version          = "2.0"
+            persistent_state = "yes"
+          },
+          var.node_trust_config.swtpm_secret_uuid == null ? {} : {
+            encryption = {
+              secret = var.node_trust_config.swtpm_secret_uuid
+            }
+          }
+        )
+      }
+    }] : null
   }
 
-  # Lifecycle management MUST ignore disk and interface attribute drift
-  # because the Libvirt provider computes false difference states following initial guest bootstrap.
+  # lifecycle ignores device drift caused by libvirt recomputing XML attributes after initial bootstrap.
   lifecycle {
     ignore_changes = [devices]
+    replace_triggered_by = [
+      libvirt_volume.os_disk[each.key],
+      terraform_data.node_trust_config,
+    ]
   }
 }

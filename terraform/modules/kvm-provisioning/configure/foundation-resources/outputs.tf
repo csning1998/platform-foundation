@@ -11,14 +11,20 @@ output "topology" {
         # 1. Physical Infrastructure (Libvirt bridges, IPs)
         network = local.network_infrastructure[seg.name]
 
+        service_vip_config = {
+          vip   = seg.vip
+          ports = seg.ports
+          tags  = seg.tags
+        }
+
+        # Transitional Expand-Contract shim; removed after layer callers migrate.
         lb_config = {
           vip   = seg.vip
           ports = seg.ports
           tags  = seg.tags
         }
 
-        # Runtime enum from service_catalog (baremetal, docker, podman, microk8s, kubeadm, rke2, minikube, talos, external).
-        # provision-cilium-hubble and platform-haproxy-frontend read the runtime to decide which of the two owns a segment VIP.
+        # Consumers use runtime to split VIP ownership between Cilium and HAProxy.
         runtime = seg.runtime
 
         # 3. Available Node IP slots for downstream consumption
@@ -26,7 +32,7 @@ output "topology" {
       }
     }
 
-    # Runtimes which run Kubernetes. The consumers split the Kubernetes backends from the external backends by this list.
+    # List used by consumers to separate Kubernetes-native backends from external backends.
     kubernetes_native_runtimes = module.service_catalog.kubernetes_runtimes
   }
 }

@@ -151,9 +151,7 @@ variable "service_catalog" {
     error_message = "Component runtime contains invalid values."
   }
 
-  # Each component MUST explicitly declare an os_disk_format setting. Raft-family consensus engines
-  # (e.g., etcd, Vault Raft) REQUIRE raw disk formats for fsync latency compliance, whereas non-consensus
-  # runtimes MAY utilize qcow2 for thin provisioning and snapshot capability.
+  # Raft/consensus workloads require raw disks to preserve fsync latency; qcow2 suits other runtimes.
   validation {
     condition = alltrue(flatten([
       for s in var.service_catalog : [
@@ -243,9 +241,7 @@ variable "service_catalog" {
     error_message = "Component names (keys) must only contain lowercase letters, numbers, and single hyphens between words."
   }
 
-  # Validate Composite Key Uniqueness. _flat_catalog concatenates service and component
-  # names as "${s_name}-${c_name}" with no delimiter, letting "a-b" plus "c" collide with
-  # "a" plus "b-c". The rule above only bounds characters and does not catch this case.
+  # This validation catches delimiter-free collisions such as "a-b"+"c" vs "a"+"b-c" inside _flat_catalog keys.
   validation {
     condition = (
       length(flatten([
@@ -259,6 +255,24 @@ variable "service_catalog" {
       ])))
     )
     error_message = "Two (service, component) pairs produce the same composite key after concatenation. Rename one of the colliding service or component names to remove the ambiguity."
+  }
+
+  # Catches cross-service cluster_name collisions introduced when project_code deduplicates the service segment.
+  validation {
+    condition = (
+      length(flatten([
+        for k, v in var.service_catalog : [
+          for c_k, c_v in v.components :
+          (v.project_code == k || endswith(v.project_code, "-${k}")) ? "${v.project_code}-${c_k}" : "${v.project_code}-${k}-${c_k}"
+        ]
+        ])) == length(distinct(flatten([
+          for k, v in var.service_catalog : [
+            for c_k, c_v in v.components :
+            (v.project_code == k || endswith(v.project_code, "-${k}")) ? "${v.project_code}-${c_k}" : "${v.project_code}-${k}-${c_k}"
+          ]
+      ])))
+    )
+    error_message = "Two (service, component) pairs produce the same deduplicated cluster_name. Rename one colliding service or component name."
   }
 
   # Validate Project Code Format

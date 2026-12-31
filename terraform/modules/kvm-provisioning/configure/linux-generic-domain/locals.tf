@@ -1,5 +1,11 @@
 
 locals {
+  domain_config = {
+    create_networks = coalesce(var.domain_config.create_networks, var.create_networks, true)
+    start_domains   = coalesce(var.domain_config.start_domains, var.start_domains, true)
+    os_disk_format  = coalesce(var.domain_config.os_disk_format, var.os_disk_format, "qcow2")
+  }
+
   # Deduplicates base image paths while preserving the distro directory in the volume key.
   unique_base_images = toset([for k, v in var.guest_config.all_nodes_map : abspath(v.base_image_path)])
 
@@ -12,7 +18,7 @@ locals {
     node_name => "${basename(dirname(abspath(node_config.base_image_path)))}-${basename(abspath(node_config.base_image_path))}"
   }
 
-  # Keys os_disk by node and base image to destroy and recreate volumes on image changes.
+  # node_os_disk_key indexes os_disk by node and base image to destroy and recreate volumes on image changes.
   node_os_disk_key = {
     for node_name, _ in var.guest_config.all_nodes_map :
     node_name => "${node_name}/${local.node_base_image_key[node_name]}"
@@ -38,8 +44,7 @@ locals {
 
       hostonly_ip_cidr = "${node_config.ip}/${var.libvirt_infrastructure[node_config.network_tier].network.hostonly.ips.prefix}"
 
-      # Maps extra networks to deterministic MACs, static CIDRs, and systemd-networkd stable aliases.
-      # Precludes reliance on kernel PCI-slot probe order for VRRP and routing bindings.
+      # This map assigns deterministic MACs and stable aliases to avoid PCI probe-order drift in VRRP and routing.
       extra_network_interfaces = {
         for net, cidr in node_config.extra_networks : net => {
           mac     = module.deterministic_mac.macs["${node_name}/${net}"]
@@ -51,7 +56,7 @@ locals {
   }
 }
 
-# The NAT seed is the node IP, the HostOnly seed adds a suffix, and each extra network seed adds the network name.
+# This module uses IP-derived seeds with network suffixes to keep per-NIC MACs deterministic and distinct.
 module "deterministic_mac" {
   source = "../../helpers/deterministic-mac"
 
