@@ -1,0 +1,100 @@
+---
+- name: Verify utils_vault_agent MR 128 native helper, flush_handlers, and handler become contracts
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    collection_root: "{{ playbook_dir | dirname }}"
+    tasks_file: "{{ collection_root }}/roles/utils_vault_agent/tasks/main.yaml"
+    handlers_file: "{{ collection_root }}/roles/utils_vault_agent/handlers/main.yaml"
+  tasks:
+    - name: Read utils_vault_agent tasks and handlers
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop:
+        - "{{ tasks_file }}"
+        - "{{ handlers_file }}"
+      register: _va_files
+
+    - name: Parse tasks and handlers
+      ansible.builtin.set_fact:
+        _va_tasks_text: "{{ _va_files.results[0].content | b64decode }}"
+        _va_tasks: "{{ _va_files.results[0].content | b64decode | from_yaml }}"
+        _va_handlers: "{{ _va_files.results[1].content | b64decode | from_yaml }}"
+
+    - name: Extract Block A tasks
+      ansible.builtin.set_fact:
+        _va_block_a: "{{ (_va_tasks | selectattr('block', 'defined') | list)[0].block }}"
+
+    - name: Evaluate TOCTOU, version check, notify, flush_handlers, and handler become contracts
+      vars:
+        _va_has_predictable_tmp: "{{ '/tmp/spiffe-helper-native' in _va_tasks_text }}"
+        _va_n2_tempfile_always: >-
+          {%- set found = namespace(ok=false) -%}
+          {%- for t in _va_block_a -%}
+          {%- if 'Step N2.' in (t.name | default('')) and 'block' in t and 'always' in t -%}
+          {%- set b_keys = [] -%}
+          {%- for bt in t.block -%}{%- for k in bt.keys() -%}{%- set _ = b_keys.append(k) -%}{%- endfor -%}{%- endfor -%}
+          {%- set a_keys = [] -%}
+          {%- for at in t.always -%}{%- for k in at.keys() -%}{%- set _ = a_keys.append(k) -%}{%- endfor -%}{%- endfor -%}
+          {%- if 'ansible.builtin.tempfile' in b_keys and 'ansible.builtin.file' in a_keys -%}
+          {%- set found.ok = true -%}
+          {%- endif -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {{ found.ok }}
+        _va_has_version_check: >-
+          {%- set found = namespace(ok=false) -%}
+          {%- for t in _va_block_a -%}
+          {%- if 'ansible.builtin.command' in t and
+                  'utils_vault_agent_helper_binary_path' in (t['ansible.builtin.command'] | string) and
+                  '-version' in (t['ansible.builtin.command'] | string) -%}
+          {%- if t.changed_when == false and t.failed_when == false -%}
+          {%- set found.ok = true -%}
+          {%- endif -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {{ found.ok }}
+        _va_n2d_has_notify: >-
+          {%- set found = namespace(ok=false) -%}
+          {%- for t in _va_block_a -%}
+          {%- for bt in (t.block | default([])) -%}
+          {%- if 'Step N2d.' in (bt.name | default('')) and
+                  bt.notify | default('') == 'Restart spiffe-helper Service' -%}
+          {%- set found.ok = true -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {%- endfor -%}
+          {{ found.ok }}
+        _va_flush_has_when: >-
+          {%- set bad = namespace(found=false) -%}
+          {%- for t in _va_block_a -%}
+          {%- if t['ansible.builtin.meta'] | default('') == 'flush_handlers' and 'when' in t -%}
+          {%- set bad.found = true -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {{ bad.found }}
+        _va_handler_has_become: >-
+          {%- set found = namespace(ok=false) -%}
+          {%- for h in _va_handlers -%}
+          {%- if h.name | default('') == 'Restart spiffe-helper Service' and h.become | default(false) == true -%}
+          {%- set found.ok = true -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {{ found.ok }}
+      ansible.builtin.assert:
+        that:
+          - not (_va_has_predictable_tmp | bool)
+          - _va_n2_tempfile_always | bool
+          - _va_has_version_check | bool
+          - _va_n2d_has_notify | bool
+          - not (_va_flush_has_when | bool)
+          - _va_handler_has_become | bool
+        fail_msg: >-
+          utils_vault_agent failed MR 128 contracts:
+          predictable_tmp={{ _va_has_predictable_tmp }},
+          n2_tempfile_always={{ _va_n2_tempfile_always }},
+          version_check={{ _va_has_version_check }},
+          n2d_notify={{ _va_n2d_has_notify }},
+          flush_has_when={{ _va_flush_has_when }},
+          handler_become={{ _va_handler_has_become }}.

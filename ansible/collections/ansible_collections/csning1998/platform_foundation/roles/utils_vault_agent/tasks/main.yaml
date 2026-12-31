@@ -83,18 +83,23 @@
           - "{{ utils_vault_agent_config_dir }}/spiffe-helper.conf:/config/spiffe-helper.conf:ro"
       when: utils_vault_agent_helper_runtime == 'docker'
 
-    - name: "Step N1. Check native spiffe-helper binary"
-      ansible.builtin.stat:
-        path: "{{ utils_vault_agent_helper_binary_path }}"
-      register: _utils_vault_agent_helper_bin_stat
+    - name: "Step N1. Check installed native spiffe-helper version"
+      ansible.builtin.command: "{{ utils_vault_agent_helper_binary_path }} -version"
+      register: _utils_vault_agent_helper_installed_version
+      changed_when: false
+      failed_when: false
       when: utils_vault_agent_helper_runtime == 'systemd'
 
     - name: "Step N2. Download and install native spiffe-helper binary"
       when:
         - utils_vault_agent_helper_runtime == 'systemd'
-        - not (_utils_vault_agent_helper_bin_stat.stat.exists | default(false))
+        - >-
+          (_utils_vault_agent_helper_installed_version.rc | default(1)) != 0 or
+          utils_vault_agent_helper_version not in (
+            (_utils_vault_agent_helper_installed_version.stdout | default('')) ~ ' ' ~
+            (_utils_vault_agent_helper_installed_version.stderr | default(''))
+          )
       vars:
-        _helper_tmp_dir: "/tmp/spiffe-helper-native"
         _helper_tarball: >-
           {{
             "spiffe-helper_v" ~
@@ -104,11 +109,11 @@
             ".tar.gz"
           }}
       block:
-        - name: "Step N2a. Create temporary extraction directory"
-          ansible.builtin.file:
-            path: "{{ _helper_tmp_dir }}"
+        - name: "Step N2a. Create private temporary extraction directory"
+          ansible.builtin.tempfile:
             state: directory
-            mode: "0755"
+            prefix: spiffe-helper-native-
+          register: _utils_vault_agent_helper_tmp_dir
 
         - name: "Step N2b. Download spiffe-helper tarball with checksum verification"
           ansible.builtin.get_url:
@@ -119,9 +124,9 @@
                 "/" ~
                 _helper_tarball
               }}
-            dest: "{{ _helper_tmp_dir }}/{{ _helper_tarball }}"
+            dest: "{{ _utils_vault_agent_helper_tmp_dir.path }}/{{ _helper_tarball }}"
             checksum: "sha256:{{ utils_vault_agent_helper_sha256 }}"
-            mode: "0644"
+            mode: "0600"
             timeout: 60
           register: _utils_vault_agent_helper_download
           retries: 3
@@ -130,23 +135,25 @@
 
         - name: "Step N2c. Extract spiffe-helper archive"
           ansible.builtin.unarchive:
-            src: "{{ _helper_tmp_dir }}/{{ _helper_tarball }}"
-            dest: "{{ _helper_tmp_dir }}"
+            src: "{{ _utils_vault_agent_helper_tmp_dir.path }}/{{ _helper_tarball }}"
+            dest: "{{ _utils_vault_agent_helper_tmp_dir.path }}"
             remote_src: true
 
         - name: "Step N2d. Install spiffe-helper binary"
           ansible.builtin.copy:
-            src: "{{ _helper_tmp_dir }}/spiffe-helper"
+            src: "{{ _utils_vault_agent_helper_tmp_dir.path }}/spiffe-helper"
             dest: "{{ utils_vault_agent_helper_binary_path }}"
             remote_src: true
             owner: root
             group: root
             mode: "0755"
-
+          notify: Restart spiffe-helper Service
+      always:
         - name: "Step N2e. Clean up temporary extraction directory"
           ansible.builtin.file:
-            path: "{{ _helper_tmp_dir }}"
+            path: "{{ _utils_vault_agent_helper_tmp_dir.path }}"
             state: absent
+          when: _utils_vault_agent_helper_tmp_dir.path is defined
 
     - name: "Step N3. Render native spiffe-helper systemd unit"
       ansible.builtin.template:
@@ -168,7 +175,6 @@
 
     - name: "Step N5. Flush handlers so spiffe-helper restarts before waiting for JWT-SVID"
       ansible.builtin.meta: flush_handlers
-      when: utils_vault_agent_helper_runtime == 'systemd'
 
     - name: "Step A4. Wait for a JWT-SVID to be issued"
       ansible.builtin.wait_for:
