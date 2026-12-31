@@ -1,5 +1,5 @@
 
-# The apply waits for the Ready condition, hence a workload which mounts the Secret starts after the issuance.
+# This resource blocks until Ready to ensure dependent workloads mount an already-issued Secret.
 resource "kubernetes_manifest" "certificate" {
   manifest = {
     apiVersion = "cert-manager.io/v1"
@@ -17,10 +17,10 @@ resource "kubernetes_manifest" "certificate" {
       duration    = var.certificate_config.duration
       renewBefore = var.certificate_config.renew_before
       issuerRef   = var.issuer_ref
-      # The PKI roles of vault-kubernetes-auth sign only a P-256 key, and every renewal draws a new key.
+      # cert-manager rotates a fresh P-256 key on renewal to satisfy vault-kubernetes-auth PKI role constraints.
       privateKey = {
         algorithm      = "ECDSA"
-        size           = 256
+        size           = var.certificate_config.private_key_size
         rotationPolicy = "Always"
       }
     }
