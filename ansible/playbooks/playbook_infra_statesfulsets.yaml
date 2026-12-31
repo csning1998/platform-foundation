@@ -18,8 +18,10 @@
 # (HA) ETCD
 - name: "Play [ETCD]: Configure etcd Cluster"
   hosts: >-
-    {{ (groups['etcd'] | default([]))
-        + (groups['praefect_patroni'] | default([])) }}
+    {{
+      (groups['etcd'] | default([])) +
+      (groups['praefect_patroni'] | default([]))
+    }}
   become: true
   roles:
     - csning1998.platform_foundation.base_baremetal_etcd
@@ -28,8 +30,10 @@
 # Patroni
 - name: "Play [Postgres]: Configure Patroni and Postgres Cluster"
   hosts: >-
-    {{ (groups['postgres'] | default([]))
-        + (groups['praefect_patroni'] | default([])) }}
+    {{
+      (groups['postgres'] | default([])) +
+      (groups['praefect_patroni'] | default([]))
+    }}
   become: true
   roles:
     - csning1998.platform_foundation.platform_postgres
