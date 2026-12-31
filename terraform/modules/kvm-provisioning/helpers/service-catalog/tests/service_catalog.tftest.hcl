@@ -677,3 +677,44 @@ run "deduplicates_trailing_service_segment_in_cluster_name" {
     error_message = "cluster_name must retain non-duplicated service segments."
   }
 }
+
+run "rejects_colliding_deduplicated_cluster_name" {
+  command = plan
+
+  variables {
+    service_catalog = {
+      "observability" = {
+        owner        = "sre"
+        project_code = "example-observability"
+        stage        = "production"
+        components = {
+          "distinct-frontend" = {
+            provider       = "kvm"
+            runtime        = "baremetal"
+            cidr_index     = 156
+            os_disk_format = "qcow2"
+            ip_range       = { start_ip = 200, end_ip = 200 }
+          }
+        }
+      }
+      "distinct" = {
+        owner        = "sre"
+        project_code = "example-observability"
+        stage        = "production"
+        components = {
+          "frontend" = {
+            provider       = "kvm"
+            runtime        = "baremetal"
+            cidr_index     = 157
+            os_disk_format = "qcow2"
+            ip_range       = { start_ip = 200, end_ip = 200 }
+          }
+        }
+      }
+    }
+  }
+
+  expect_failures = [
+    var.service_catalog,
+  ]
+}

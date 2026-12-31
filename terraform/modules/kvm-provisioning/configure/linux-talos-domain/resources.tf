@@ -80,6 +80,10 @@ resource "libvirt_volume" "os_disk" {
   }
 }
 
+resource "terraform_data" "node_trust_config" {
+  input = var.node_trust_config
+}
+
 resource "libvirt_domain" "nodes" {
   depends_on = [
     libvirt_network.service_networks,
@@ -98,9 +102,10 @@ resource "libvirt_domain" "nodes" {
   running     = true
 
   os = {
-    type     = "hvm"
-    arch     = "x86_64"
-    firmware = var.node_trust_config.enable_secure_boot ? "efi" : null
+    type         = "hvm"
+    arch         = "x86_64"
+    type_machine = var.node_trust_config.enable_secure_boot ? "q35" : null
+    firmware     = var.node_trust_config.enable_secure_boot ? "efi" : null
     firmware_info = var.node_trust_config.enable_secure_boot ? {
       features = [
         { name = "secure-boot", enabled = "yes" },
@@ -108,6 +113,11 @@ resource "libvirt_domain" "nodes" {
       ]
     } : null
   }
+  features = var.node_trust_config.enable_secure_boot ? {
+    acpi = true
+    apic = {}
+    smm  = { state = "on" }
+  } : null
   cpu = { mode = "host-passthrough" }
 
   # CPU pinning requires explicit caller CPU sets because per-cluster pinning cannot see sibling clusters.
@@ -217,6 +227,7 @@ resource "libvirt_domain" "nodes" {
     ignore_changes = [devices]
     replace_triggered_by = [
       libvirt_volume.os_disk[each.key],
+      terraform_data.node_trust_config,
     ]
   }
 }

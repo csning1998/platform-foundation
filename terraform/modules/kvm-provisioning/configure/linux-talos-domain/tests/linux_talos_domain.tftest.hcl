@@ -61,6 +61,26 @@ run "configures_secureboot_and_vtpm" {
   }
 
   assert {
+    condition     = libvirt_domain.nodes["example-owner-app-frontend-00"].os.type_machine == "q35"
+    error_message = "SecureBoot requires os.type_machine = q35 for OVMF SecureBoot firmware descriptors."
+  }
+
+  assert {
+    condition     = try(libvirt_domain.nodes["example-owner-app-frontend-00"].features.smm.state, null) == "on"
+    error_message = "SecureBoot requires features.smm.state = on."
+  }
+
+  assert {
+    condition     = try(libvirt_domain.nodes["example-owner-app-frontend-00"].features.acpi, false) == true
+    error_message = "SecureBoot requires features.acpi = true on q35 machines."
+  }
+
+  assert {
+    condition     = try(libvirt_domain.nodes["example-owner-app-frontend-00"].features.apic, null) != null
+    error_message = "SecureBoot requires features.apic on q35 machines."
+  }
+
+  assert {
     condition     = libvirt_domain.nodes["example-owner-app-frontend-00"].devices.tpms[0].model == "tpm-crb"
     error_message = "vTPM model must be tpm-crb."
   }
@@ -168,5 +188,42 @@ run "replacing_os_disk_replaces_domain" {
   assert {
     condition     = output.domain_ids["example-owner-app-frontend-00"] != run.bootstrap_domain_for_os_disk_replace_check.domain_ids["example-owner-app-frontend-00"]
     error_message = "Replacing os_disk must also replace libvirt_domain so QEMU never keeps running on a deleted inode."
+  }
+}
+
+run "bootstrap_domain_for_node_trust_replace_check" {
+  command = apply
+
+  plan_options {
+    target = [
+      libvirt_volume.talos_iso,
+      libvirt_volume.os_disk["example-owner-app-frontend-00"],
+      libvirt_domain.nodes["example-owner-app-frontend-00"],
+    ]
+  }
+}
+
+run "changing_node_trust_config_replaces_domain" {
+  command = apply
+
+  variables {
+    node_trust_config = {
+      enable_secure_boot = false
+      enable_vtpm        = true
+      swtpm_secret_uuid  = "00000000-0000-4000-8000-000000000002"
+    }
+  }
+
+  plan_options {
+    target = [
+      libvirt_volume.talos_iso,
+      libvirt_volume.os_disk["example-owner-app-frontend-00"],
+      libvirt_domain.nodes["example-owner-app-frontend-00"],
+    ]
+  }
+
+  assert {
+    condition     = output.domain_ids["example-owner-app-frontend-00"] != run.bootstrap_domain_for_node_trust_replace_check.domain_ids["example-owner-app-frontend-00"]
+    error_message = "Changing node_trust_config must replace libvirt_domain because lifecycle.ignore_changes suppresses devices.tpms updates."
   }
 }

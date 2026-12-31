@@ -257,6 +257,24 @@ variable "service_catalog" {
     error_message = "Two (service, component) pairs produce the same composite key after concatenation. Rename one of the colliding service or component names to remove the ambiguity."
   }
 
+  # Catches cross-service cluster_name collisions introduced when project_code deduplicates the service segment.
+  validation {
+    condition = (
+      length(flatten([
+        for k, v in var.service_catalog : [
+          for c_k, c_v in v.components :
+          (v.project_code == k || endswith(v.project_code, "-${k}")) ? "${v.project_code}-${c_k}" : "${v.project_code}-${k}-${c_k}"
+        ]
+        ])) == length(distinct(flatten([
+          for k, v in var.service_catalog : [
+            for c_k, c_v in v.components :
+            (v.project_code == k || endswith(v.project_code, "-${k}")) ? "${v.project_code}-${c_k}" : "${v.project_code}-${k}-${c_k}"
+          ]
+      ])))
+    )
+    error_message = "Two (service, component) pairs produce the same deduplicated cluster_name. Rename one colliding service or component name."
+  }
+
   # Validate Project Code Format
   validation {
     condition = alltrue([
