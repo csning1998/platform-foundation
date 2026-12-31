@@ -1,0 +1,14 @@
+[Unit]
+Description=Harbor Upstream Service
+After=docker.service vault-agent.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory={{ platform_harbor_upstream_harbor_install_dir }}
+ExecStart={{ platform_harbor_upstream_docker_executable | default('/usr/bin/docker') }} compose up -d
+ExecStop={{ platform_harbor_upstream_docker_executable | default('/usr/bin/docker') }} compose down --remove-orphans
+
+[Install]
+WantedBy=multi-user.target

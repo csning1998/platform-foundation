@@ -1,5 +1,7 @@
 ---
-provision_harbor_origin_helm_charts_to_sync: # List of Helm Charts to Synchronize
+provision_harbor_upstream_vault_operator_spiffe_id: ""
+provision_harbor_upstream_flux_oci_artifacts: []
+provision_harbor_upstream_helm_charts_to_sync: # List of Helm Charts to Synchronize
   - name: "alloy"
     version: "1.10.0"
     repo: "https://grafana.github.io/helm-charts"
@@ -29,6 +31,11 @@ provision_harbor_origin_helm_charts_to_sync: # List of Helm Charts to Synchroniz
     version: "2.11.0"
     repo: "https://charts.external-secrets.io"
     is_oci: false
+
+  - name: "flux2"
+    version: "2.20.0"
+    repo: "oci://ghcr.io/fluxcd-community/charts"
+    is_oci: true
 
   - name: "gitlab"
     version: "9.8.2"
