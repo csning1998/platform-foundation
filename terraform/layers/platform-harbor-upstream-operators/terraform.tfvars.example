@@ -1,0 +1,5 @@
+operator_chart_versions = {
+  cert_manager     = "v1.21.2"
+  external_secrets = "2.11.0"
+  timeout          = 600
+}
