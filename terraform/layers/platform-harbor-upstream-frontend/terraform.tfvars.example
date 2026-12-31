@@ -1,0 +1,34 @@
+
+image_config = {
+  distro          = "rocky"
+  version         = "9.9"
+  service         = "rke2"
+  service_version = "1.37.4-rke2r1"
+  # baremetal Docker example: distro = "ubuntu", version = "26.04", service = "harbor", service_version = "2.14.2"
+}
+
+service_config = {
+  "harbor_upstream" = {
+    catalog      = { service = "harbor-upstream", component = "frontend" }
+    role         = "rke2"
+    network_tier = "default"
+    nodes = {
+      "00" = {
+        ip_suffix = 200
+        vcpu      = 2
+        ram_size  = 4096
+      }
+    }
+  }
+}
+
+# Required when foundation-libvirt-resources declares runtime = "talos" for harbor-upstream.
+# cert-manager and external-secrets reside in platform-harbor-upstream-operators.
+# helm_chart_version = {
+#   cilium = "1.20.2"
+# }
+# talos_config = {
+#   talos_version      = "v1.15.0"
+#   kubernetes_version = "v1.36.5"
+#   installer_registry = "factory.talos.dev"
+# }
