@@ -14,7 +14,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/config"
-	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/operatorops"
 	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/packerops"
 	"gitlab.com/csning1998-lab/platform-engineering-lab/platform-foundation/tools/platform/internal/ui"
 )
@@ -37,13 +36,16 @@ type app struct {
 	readGuestCredentialEnv     func(context.Context) ([]string, error)
 	readHypervisorMSSClampCIDR func(context.Context) (string, error)
 	resolveOwnerCode           func() (string, error)
+	operatorWrapperDir         string
+	execTerraform              func(string, []string, []string) error
 }
 
 func (a *app) currentOwnerCode() (string, error) {
 	if a.resolveOwnerCode != nil {
 		return a.resolveOwnerCode()
 	}
-	return operatorops.CurrentOwnerCode()
+	// Match foundation-libvirt-resources owner_code instead of the host Unix username.
+	return config.ProjectCode, nil
 }
 
 func main() {

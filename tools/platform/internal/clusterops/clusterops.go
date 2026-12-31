@@ -108,9 +108,9 @@ func DecodeCoordinates(outputJSON []byte) (Coordinates, error) {
 		name   string
 		target any
 	}{
-		{"downstream_vault_endpoint", &c.Address},
-		{"downstream_vault_ca_cert_path", &c.CACertPath},
-		{"downstream_vault_operators", &operators},
+		{"vault_downstream_url", &c.Address},
+		{"vault_downstream_ca_cert_path", &c.CACertPath},
+		{"vault_downstream_operators", &operators},
 	} {
 		err := outputs.decode(output.name, output.target)
 		if err != nil {

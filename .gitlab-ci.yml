@@ -103,3 +103,15 @@ lint:go:
     - >-
       git config --global
       url."https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/".insteadOf "https://${CI_SERVER_HOST}/"
+
+# Exports TMPDIR in before_script to keep artifact downloads off the missing directory while
+# staging ansible-galaxy extraction on the s0 builds volume to prevent random MCS labels.
+test:ansible:
+  variables:
+    ANSIBLE_LOCAL_TEMP: '${CI_PROJECT_DIR}/.ci-cache/tmp'
+  before_script:
+    - mkdir -p "${CI_PROJECT_DIR}/.ci-cache/tmp"
+    - export TMPDIR="${CI_PROJECT_DIR}/.ci-cache/tmp"
+    - pip install "ansible-core==${ANSIBLE_CORE_VERSION}"
+  after_script:
+    - rm -rf "${CI_PROJECT_DIR}/.ci-cache/tmp"

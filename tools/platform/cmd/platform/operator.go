@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -19,11 +20,20 @@ func (a *app) runLayerTerraform(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("terraform: %w", err)
 	}
-	cfg := operatorops.Config{WrapperDir: operatorops.DefaultWrapperDir, OwnerCode: ownerCode}
+	cfg := operatorops.Config{
+		WrapperDir: cmp.Or(a.operatorWrapperDir, operatorops.DefaultWrapperDir),
+		OwnerCode:  ownerCode,
+	}
 	inv, err := operatorops.PrepareTerraform(ctx, cfg, layerDir, args, os.Environ())
 	if err != nil {
 		return err
 	}
-	err = syscall.Exec(inv.Path, inv.Args, inv.Env)
-	return fmt.Errorf("terraform: exec %s: %w", inv.Path, err)
+	execFn := a.execTerraform
+	if execFn == nil {
+		execFn = syscall.Exec
+	}
+	if err := execFn(inv.Path, inv.Args, inv.Env); err != nil {
+		return fmt.Errorf("terraform: exec %s: %w", inv.Path, err)
+	}
+	return nil
 }
