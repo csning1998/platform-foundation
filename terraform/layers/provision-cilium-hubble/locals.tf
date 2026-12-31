@@ -6,6 +6,7 @@ locals {
 locals {
   state = {
     platform_cilium_hubble            = data.terraform_remote_state.platform_cilium_hubble.outputs
+    platform_cilium_hubble_operators  = data.terraform_remote_state.platform_cilium_hubble_operators.outputs
     foundation_libvirt_resources      = data.terraform_remote_state.foundation_libvirt_resources.outputs
     security_vault_downstream_tenants = data.terraform_remote_state.security_vault_downstream_tenants.outputs
   }
@@ -13,9 +14,11 @@ locals {
 
 locals {
   cilium_hubble_cluster_issuer   = local.state.platform_cilium_hubble.talos_cluster.cluster_issuer
+  cilium_hubble_mesh_issuer      = local.state.platform_cilium_hubble.talos_cluster.mesh_cluster_issuer
   cilium_hubble_external_secrets = local.state.platform_cilium_hubble.talos_cluster.external_secrets
+  cilium_hubble_flux             = local.state.platform_cilium_hubble_operators.flux
   foundation_infrastructure_map  = local.state.foundation_libvirt_resources.foundation_topology.infrastructure
-  foundation_project_code        = local.state.foundation_libvirt_resources.foundation_vault_path.project_code
+  foundation_owner_code          = local.state.foundation_libvirt_resources.foundation_vault_path.owner_code
 }
 
 locals {
@@ -35,32 +38,73 @@ locals {
 locals {
   cilium_cluster_name = local.state.foundation_libvirt_resources.foundation_topology.identity["cilium"]["hubble"].cluster_name
 
-  # Kubernetes-native runtimes only. Any other runtime is an external service owned end to
-  # end by platform-haproxy-frontend, per the decisions.md entry retiring Cilium Service
-  # exposure for non-Kubernetes backends. Registering both here and there double-owns the VIP.
+  # Restrict to Kubernetes-native runtimes to avoid double-owning external VIPs managed by platform-haproxy-frontend.
   kubernetes_native_runtimes = local.state.foundation_libvirt_resources.foundation_topology.kubernetes_native_runtimes
 
-  # Excludes entries missing an SSoT VIP (an open ADR defect) or a backend server, both
-  # of which fail downstream against Cilium or the Kubernetes API.
-  # A cluster tagged self-managed-lb announces its own VIP. An announcement of the VIP from this layer duplicates the announcement of the cluster.
+  # Skip entries without a VIP, without backends, or tagged self-managed-lb to avoid API failures and duplicate announcements.
   fronted_segments = {
     for key, seg in local.foundation_infrastructure_map : key => seg
     if key != local.cilium_cluster_name
-    && !contains(seg.lb_config.tags, "self-managed-lb")
+    && !contains(seg.service_vip_config.tags, "self-managed-lb")
     && contains(local.kubernetes_native_runtimes, seg.runtime)
-    && seg.lb_config.vip != null
+    && seg.service_vip_config.vip != null
     && length(seg.backend_servers) > 0
   }
 
-  # Selector label binding generated Services to Cilium IPAM pools and L2 announcement
-  # policies, isolating address allocations from unmanaged cluster workloads.
-  lb_managed_label = {
-    "platform.io/lb-managed" = "cilium-hubble"
+  # This label binds generated Services to Cilium IPAM pools and L2 policies to isolate allocations from unmanaged workloads.
+  l2_announcement_label_key = "platform.io/l2-announcement-owner"
+  l2_announcement_label = {
+    (local.l2_announcement_label_key) = local.foundation_owner_code
   }
+
+  owner_l2_quotas = local.state.foundation_libvirt_resources.foundation_external_owners.quotas
+  owner_l2_namespaces = {
+    for owner, _ in local.owner_l2_quotas : owner => "${owner}-l2-announcement"
+  }
+  owner_l2_labels = {
+    for owner, _ in local.owner_l2_quotas : owner => {
+      (local.l2_announcement_label_key) = owner
+    }
+  }
+  owner_cidr_checks = {
+    for owner, quota in local.owner_l2_quotas : owner => join(
+      " || ",
+      [for cidr in quota.cidr_blocks : "cidr('${cidr}').containsIP(addr)"]
+    )
+  }
+  owner_admission_policies = {
+    for owner, quota in local.owner_l2_quotas : owner => {
+      service_validations = [
+        {
+          expression = "!has(object.spec.externalIPs) || size(object.spec.externalIPs) == 0"
+          message    = "spec.externalIPs is forbidden in ${owner}-l2-announcement."
+        },
+        {
+          expression = "!has(object.spec.selector) || size(object.spec.selector) == 0"
+          message    = "spec.selector must be empty in ${owner}-l2-announcement."
+        },
+        {
+          expression = "(!has(object.spec.loadBalancerIP) || object.spec.loadBalancerIP == '' || [object.spec.loadBalancerIP].all(addr, ${local.owner_cidr_checks[owner]})) && (!has(object.metadata.annotations) || !('io.cilium/lb-ipam-ips' in object.metadata.annotations) || object.metadata.annotations['io.cilium/lb-ipam-ips'].split(',').map(ip, ip.trim()).all(addr, ${local.owner_cidr_checks[owner]})) && (!has(object.metadata.annotations) || !('lbipam.cilium.io/ips' in object.metadata.annotations) || object.metadata.annotations['lbipam.cilium.io/ips'].split(',').map(ip, ip.trim()).all(addr, ${local.owner_cidr_checks[owner]}))"
+          message    = "Service LoadBalancer IPv4 addresses must stay within approved CIDRs for ${owner}."
+        },
+      ]
+      endpointslice_validations = [
+        {
+          expression = "object.addressType == 'IPv4' && (!has(object.endpoints) || object.endpoints.all(ep, ep.addresses.all(addr, ${local.owner_cidr_checks[owner]})))"
+          message    = "EndpointSlice IPv4 addresses must stay within approved CIDRs for ${owner}."
+        },
+      ]
+    }
+  }
+
+  clustermesh_apiserver_vip = cidrhost(
+    local.state.foundation_libvirt_resources.foundation_topology.network["cilium"]["hubble"].cidr_block,
+    local.state.foundation_libvirt_resources.foundation_network_global.network_baseline.host_vip_offset + 2
+  )
 }
 
-# The operator of this component logs in to the Downstream Vault with the JWT-SVID of the SPIRE Parent.
+# Authenticates this component operator to Downstream Vault with a SPIRE Parent JWT-SVID.
 locals {
   terraform_operator_subject = { service = "cilium", component = "hubble" }
-  terraform_operator         = local.state.security_vault_downstream_tenants.downstream_vault_operators[local.terraform_operator_subject.service][local.terraform_operator_subject.component]
+  terraform_operator         = local.state.security_vault_downstream_tenants.vault_downstream_operators[local.terraform_operator_subject.service][local.terraform_operator_subject.component]
 }
