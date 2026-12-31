@@ -70,16 +70,35 @@ locals {
 
 # Ansible Configuration
 locals {
+  effective_paths_config = var.paths_config != null ? var.paths_config : {
+    ansible_root = var.ansible_root_path != null ? var.ansible_root_path : ""
+    scripts_root = var.scripts_root_path != null ? var.scripts_root_path : ""
+    ssh_config   = var.ssh_config_path != null ? var.ssh_config_path : ""
+  }
+
+  effective_vault_agent_identity = var.vault_agent_identity != null ? var.vault_agent_identity : (
+    var.security_vault_agent_identity != null ? {
+      vault_endpoint  = var.security_vault_agent_identity.vault_endpoint
+      auth_role_name  = var.security_vault_agent_identity.auth_role_name
+      role_name       = var.security_vault_agent_identity.role_name
+      ca_cert_b64     = var.security_vault_agent_identity.ca_cert_b64
+      issuer_cert_b64 = var.security_vault_agent_identity.issuer_ca_b64
+      common_name     = var.security_vault_agent_identity.common_name
+      auth_mount      = var.security_vault_agent_identity.auth_path
+      pki_mount       = var.security_vault_agent_identity.pki_mount_path
+    } : null
+  )
+
   ansible = {
-    root_path      = var.ansible_root_path
+    root_path      = local.effective_paths_config.ansible_root
     inventory_file = var.cluster_identity.ansible_inventory
   }
 
   ansible_playbook_paths = [
-    "${var.ansible_root_path}/playbooks/playbook_platform.yaml",
-    "${var.ansible_root_path}/playbooks/playbook_infra_statesfulsets.yaml",
-    "${var.ansible_root_path}/playbooks/playbook_infra_frontend.yaml",
-    "${var.ansible_root_path}/playbooks/playbook_provision.yaml",
+    "${local.effective_paths_config.ansible_root}/playbooks/playbook_platform.yaml",
+    "${local.effective_paths_config.ansible_root}/playbooks/playbook_infra_statesfulsets.yaml",
+    "${local.effective_paths_config.ansible_root}/playbooks/playbook_infra_frontend.yaml",
+    "${local.effective_paths_config.ansible_root}/playbooks/playbook_provision.yaml",
   ]
 
   ansible_inventory_data = {
@@ -96,8 +115,7 @@ locals {
         # Primary Group: contains the leading node of each role.
         primary = {
           hosts = {
-            # Inventory host declarations MUST omit ansible_host definitions
-            # because OpenSSH client routing relies on hostname alias resolution for cluster configurations.
+            # Inventory entries omit ansible_host because OpenSSH routes via per-cluster Host block aliases.
             for role, nodes in local.nodes_by_role : keys(nodes)[0] => {
               node_id          = keys(nodes)[0]
               node_role        = role
@@ -126,21 +144,21 @@ locals {
     ansible_user = var.credentials_system.username
   }
 
-  ansible_extra_vars_vault = var.security_vault_agent_identity != null ? {
-    vault_endpoint             = var.security_vault_agent_identity.vault_endpoint
-    vault_ca_cert_b64          = var.security_vault_agent_identity.ca_cert_b64
-    vault_intermediate_ca_b64  = var.security_vault_agent_identity.issuer_ca_b64
-    vault_agent_auth_role_name = var.security_vault_agent_identity.auth_role_name
-    vault_role_name            = var.security_vault_agent_identity.role_name
-    vault_agent_common_name    = var.security_vault_agent_identity.common_name
-    vault_auth_path            = var.security_vault_agent_identity.auth_path
-    vault_pki_mount_path       = var.security_vault_agent_identity.pki_mount_path
+  ansible_extra_vars_vault = local.effective_vault_agent_identity != null ? {
+    vault_downstream_url             = local.effective_vault_agent_identity.vault_endpoint
+    vault_downstream_ca_cert_b64     = local.effective_vault_agent_identity.ca_cert_b64
+    vault_downstream_issuer_cert_b64 = local.effective_vault_agent_identity.issuer_cert_b64
+    vault_agent_role_name            = local.effective_vault_agent_identity.auth_role_name
+    vault_downstream_role_name       = local.effective_vault_agent_identity.role_name
+    vault_agent_common_name          = local.effective_vault_agent_identity.common_name
+    vault_downstream_auth_mount      = local.effective_vault_agent_identity.auth_mount
+    vault_downstream_pki_mount       = local.effective_vault_agent_identity.pki_mount
   } : {}
 
   ansible_extra_vars_pki = var.security_pki_bundle_b64 != null && length(keys(var.security_pki_bundle_b64)) > 0 ? {
-    vault_server_cert_b64 = var.security_pki_bundle_b64.server_cert_b64
-    vault_server_key_b64  = var.security_pki_bundle_b64.server_key_b64
-    vault_ca_cert_b64     = var.security_pki_bundle_b64.ca_cert_b64
+    vault_server_cert_b64        = var.security_pki_bundle_b64.server_cert_b64
+    vault_server_key_b64         = var.security_pki_bundle_b64.server_key_b64
+    vault_downstream_ca_cert_b64 = var.security_pki_bundle_b64.ca_cert_b64
   } : {}
 
   ansible_extra_vars = merge(

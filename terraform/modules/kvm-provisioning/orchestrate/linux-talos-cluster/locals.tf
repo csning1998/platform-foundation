@@ -8,8 +8,9 @@ locals {
     for key, spec in var.node_config : local.cluster_naming_map[key] => spec
   }
 
-  cluster_sorted_keys   = sort(keys(local.cluster_nodes))
-  cluster_bootstrap_key = local.cluster_sorted_keys[0]
+  cluster_sorted_keys    = sort(keys(local.cluster_nodes))
+  cluster_bootstrap_key  = local.cluster_sorted_keys[0]
+  cluster_secondary_keys = slice(local.cluster_sorted_keys, 1, length(local.cluster_sorted_keys))
 }
 
 # Network Infrastructure & Service Routing
@@ -18,7 +19,7 @@ locals {
   network_infrastructure     = var.network_infrastructure_map[var.cluster_identity.cluster_name]
   network_hostonly_addresses = module.linux_talos_domain.hostonly_addresses
 
-  # The rule priorities start ahead of the main table rule at 32766, and the table number avoids the reserved 253 to 255.
+  # network_hostonly_link places rule priorities ahead of main (32766) and uses table 100 outside reserved tables 253..255.
   network_hostonly_link = {
     alias         = "hostonly"
     route_table   = "100"
@@ -34,7 +35,7 @@ locals {
 
 # Storage Infrastructure & Volume Patches
 locals {
-  # The foundation layer names a data volume "<node prefix>-<ip suffix>-<name>". The attached volumes follow the sorted volume keys.
+  # storage_attached_volumes matches data volumes named "<node prefix>-<ip suffix>-<name>" in sorted key order.
   storage_attached_volumes = {
     for name, spec in local.cluster_nodes : name => [
       for vol_key in sort(keys(var.storage_infrastructure_map)) : {
@@ -53,21 +54,33 @@ locals {
       kind       = "UserVolumeConfig"
       name       = var.volume_config.name
       volumeType = "directory"
-      }) : yamlencode({
-      apiVersion = "v1alpha1"
-      kind       = "UserVolumeConfig"
-      name       = var.volume_config.name
-      provisioning = {
-        diskSelector = { match = "disk.dev_path == '${var.volume_config.device}'" }
-        minSize      = "1GiB"
-      }
-    })
+      }) : yamlencode(merge({
+        apiVersion = "v1alpha1"
+        kind       = "UserVolumeConfig"
+        name       = var.volume_config.name
+        provisioning = {
+          diskSelector = { match = "disk.dev_path == '${var.volume_config.device}'" }
+          minSize      = "1GiB"
+        }
+        }, var.volume_config.encryption == null ? {} : {
+        encryption = {
+          provider = var.volume_config.encryption.provider
+          keys = [{
+            slot        = 0
+            lockToState = var.volume_config.encryption.lock_to_state
+            tpm = {
+              checkSecurebootStatusOnEnroll = var.talos_config.secureboot
+            }
+          }]
+          options = ["no_read_workqueue", "no_write_workqueue"]
+        }
+    }))
   ]
 }
 
 # Machine Configuration & Manifests
 locals {
-  # Talos 1.13 declares registry mirrors as separate documents. overridePath keeps the project path of the pull-through cache.
+  # overridePath preserves the pull-through cache project prefix on Talos 1.13+ mirror documents.
   config_registry_patches = var.registry_mirror_config == null ? [] : concat(
     [
       for domain, project in var.registry_mirror_config.mirrors : yamlencode({
@@ -87,8 +100,7 @@ locals {
     ]
   )
 
-  # Talos 1.13 lacks a field for the AuthenticationConfiguration, hence a machine file delivers the document to kube-apiserver.
-  # A path directly below /var/lib exists before the file is created at boot.
+  # This patch delivers AuthenticationConfiguration under /var/lib because Talos 1.13+ lacks a native field.
   apiserver_authentication_config_path = "/var/lib/kube-apiserver-authentication-config.yaml"
   apiserver_authentication_patches = var.apiserver_config.authentication_config == null ? [] : [yamlencode({
     machine = {
@@ -111,17 +123,22 @@ locals {
     }
   })]
 
-  # The cilium manifest comes first. The other manifests follow in key order.
+  effective_bootstrap_config = var.bootstrap_config != null ? var.bootstrap_config : {
+    iso_path             = var.talos_iso_path != null ? var.talos_iso_path : ""
+    inline_manifests     = var.inline_manifests != null ? var.inline_manifests : {}
+    platform_route_cidrs = var.platform_route_cidrs != null ? var.platform_route_cidrs : ["172.16.0.0/16"]
+  }
+
+  # config_inline_manifests places cilium first before remaining manifests in sorted key order.
   config_inline_manifests = concat(
-    [{ name = "cilium", contents = var.inline_manifests["cilium"] }],
-    [for name in sort(keys(var.inline_manifests)) : { name = name, contents = var.inline_manifests[name] } if name != "cilium"]
+    contains(keys(local.effective_bootstrap_config.inline_manifests), "cilium") ? [{ name = "cilium", contents = local.effective_bootstrap_config.inline_manifests["cilium"] }] : [],
+    [for name in sort(keys(local.effective_bootstrap_config.inline_manifests)) : { name = name, contents = local.effective_bootstrap_config.inline_manifests[name] } if name != "cilium"]
   )
 }
 
 # Cluster VM Specification & Endpoint
 locals {
-  # The control plane VIP MUST bind to the canonical service catalog address
-  # through Talos leader election to provide a resilient cluster endpoint.
+  # cluster_endpoint binds the control plane endpoint to the catalog VIP elected by Talos Layer2VIPConfig.
   cluster_endpoint = "https://${local.network_primary.vip}:6443"
 
   cluster_vm_config = {
@@ -141,8 +158,8 @@ locals {
 
 check "talos_iso_present" {
   assert {
-    condition     = fileexists(var.talos_iso_path)
-    error_message = "Talos ISO missing at ${var.talos_iso_path}. Build it via packer before applying this layer."
+    condition     = fileexists(local.effective_bootstrap_config.iso_path)
+    error_message = "Talos ISO missing at ${local.effective_bootstrap_config.iso_path}. Build it via packer before applying this layer."
   }
 }
 

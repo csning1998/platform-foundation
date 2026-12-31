@@ -1,10 +1,17 @@
 
+# Talos provider on_destroy graceful reset leaves NotReady Node objects; remove them before scaling re-checks health.
 data "talos_cluster_health" "this" {
-  depends_on = [talos_machine_bootstrap.this]
+  depends_on = [
+    talos_machine_configuration_apply.bootstrap,
+    talos_machine_configuration_apply.secondary_0,
+    talos_machine_configuration_apply.secondary_rest,
+    talos_machine_bootstrap.this,
+  ]
 
-  client_configuration = talos_machine_secrets.this.client_configuration
-  control_plane_nodes  = values(local.network_hostonly_addresses)
-  endpoints            = values(local.network_hostonly_addresses)
+  client_configuration   = talos_machine_secrets.this.client_configuration
+  control_plane_nodes    = values(local.network_hostonly_addresses)
+  endpoints              = values(local.network_hostonly_addresses)
+  skip_kubernetes_checks = var.talos_config.skip_kubernetes_checks
 
   timeouts = {
     read = var.talos_config.health_timeout
@@ -32,10 +39,9 @@ data "talos_machine_configuration" "this" {
           # Explicitly set installer image URI to align installed image release with running ISO media version.
           install = {
             disk  = "/dev/vda"
-            image = "ghcr.io/siderolabs/installer:${var.talos_config.talos_version}"
+            image = "${var.talos_config.installer_registry}/${var.talos_config.secureboot ? "metal-installer-secureboot" : "metal-installer"}/${var.talos_config.installer_schematic_id}:${var.talos_config.talos_version}"
           }
-          # A node with network documents runs DHCP on declared interfaces alone, and the apply reaches the node on the
-          # NAT lease. The hostonly interface is declared in the documents below, and service segments use static addresses.
+          # This block declares NAT with DHCP explicitly because adding network documents disables implicit DHCP elsewhere.
           network = {
             interfaces = concat(
               [{
@@ -47,12 +53,15 @@ data "talos_machine_configuration" "this" {
                   deviceSelector = { hardwareAddr = iface.mac }
                   dhcp           = false
                   addresses      = iface.addresses
+                  # Bridge drops oversized frames without ICMP fragmentation-needed reply.
+                  mtu = local.network_infrastructure.hostonly.mtu
                 }
               ],
             )
           }
           # Pin kubelet node IP binding explicitly to the service subnet CIDR block.
-          kubelet = { nodeIP = { validSubnets = [local.network_primary.cidr_block] } }
+          kubelet    = { nodeIP = { validSubnets = [local.network_primary.cidr_block] } }
+          nodeLabels = { "platform.homelab-infra.dev/node-key" = each.key }
         }
         cluster = {
           network = merge(
@@ -64,8 +73,7 @@ data "talos_machine_configuration" "this" {
           allowSchedulingOnControlPlanes = var.talos_config.allow_scheduling_on_control_planes
           etcd = {
             advertisedSubnets = [local.network_primary.cidr_block]
-            # Heartbeat intervals MUST be increased beyond baseline defaults
-            # because hypervisor scheduling jitter triggers spurious etcd leader elections.
+            # Raises heartbeat and election intervals to prevent spurious leader elections from hypervisor jitter.
             extraArgs = {
               "election-timeout"   = "2500"
               "heartbeat-interval" = "250"
@@ -74,7 +82,7 @@ data "talos_machine_configuration" "this" {
           inlineManifests = local.config_inline_manifests
         }
       }),
-      # The dnsmasq of the hostonly gateway resolves the platform names, which the Talos default public resolvers lack.
+      # This ResolverConfig uses the hostonly gateway dnsmasq to resolve platform hostnames absent from public DNS.
       yamlencode({
         apiVersion  = "v1alpha1"
         kind        = "ResolverConfig"
@@ -86,17 +94,16 @@ data "talos_machine_configuration" "this" {
         name       = local.network_hostonly_link.alias
         selector   = { match = "mac(link.permanent_addr) == \"${each.value.interfaces[1].mac}\"" }
       }),
-      # Platform networks without a direct leg route through the hostonly gateway. A reply from a hostonly address
-      # follows the table of the rule below since a reply over the direct leg of a service segment bypasses the host,
-      # and the host conntrack then drops the next forwarded packet of the connection as invalid.
+      # This LinkConfig policy-routes hostonly replies through the hostonly gateway to keep host conntrack symmetric.
       yamlencode({
         apiVersion = "v1alpha1"
         kind       = "LinkConfig"
         name       = local.network_hostonly_link.alias
         up         = true
+        mtu        = local.network_infrastructure.hostonly.mtu
         addresses  = [for address in each.value.interfaces[1].addresses : { address = address }]
         routes = concat(
-          [for cidr in var.platform_route_cidrs : { destination = cidr, gateway = local.network_infrastructure.hostonly.gateway, metric = 100 }],
+          [for cidr in local.effective_bootstrap_config.platform_route_cidrs : { destination = cidr, gateway = local.network_infrastructure.hostonly.gateway, metric = 100 }],
           [
             { destination = local.network_primary.cidr_block, table = local.network_hostonly_link.route_table },
             { gateway = local.network_infrastructure.hostonly.gateway, table = local.network_hostonly_link.route_table },
@@ -106,7 +113,7 @@ data "talos_machine_configuration" "this" {
     ],
     # A rule without a destination prefix would also catch replies to pods, whose routes live in the main table alone.
     [
-      for idx, cidr in var.platform_route_cidrs : yamlencode({
+      for idx, cidr in local.effective_bootstrap_config.platform_route_cidrs : yamlencode({
         apiVersion = "v1alpha1"
         kind       = "RoutingRuleConfig"
         name       = tostring(local.network_hostonly_link.rule_priority + idx)

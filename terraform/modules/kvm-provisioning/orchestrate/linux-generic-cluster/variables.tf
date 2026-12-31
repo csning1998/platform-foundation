@@ -1,17 +1,39 @@
 
+variable "paths_config" {
+  description = "Absolute consuming-repository paths for Ansible, scripts, and per-cluster SSH config."
+  type = object({
+    ansible_root = string
+    scripts_root = string
+    ssh_config   = string
+  })
+  default = null
+
+  validation {
+    condition = (
+      var.paths_config != null ||
+      (var.ansible_root_path != null && var.scripts_root_path != null && var.ssh_config_path != null)
+    )
+    error_message = "Either paths_config or all deprecated path shims (ansible_root_path, scripts_root_path, ssh_config_path) must be set."
+  }
+}
+
+# Deprecated Expand-Contract shims kept until Wave 4 layers migrate to paths_config.
 variable "ansible_root_path" {
-  description = "Absolute path to the consuming repository's ansible/ directory, supplied by the calling layer via path.root. A module-relative path.module lookup breaks once this module is fetched from the Terraform Module Registry."
+  description = "Deprecated Expand-Contract shim for paths_config.ansible_root."
   type        = string
+  default     = null
 }
 
 variable "scripts_root_path" {
-  description = "Absolute path to the consuming repository's scripts/ directory, supplied by the calling layer via path.root. A module-relative path.module lookup breaks once this module is fetched from the Terraform Module Registry."
+  description = "Deprecated Expand-Contract shim for paths_config.scripts_root."
   type        = string
+  default     = null
 }
 
 variable "ssh_config_path" {
-  description = "Absolute path of this cluster's ssh_config Host block file, written by foundation-libvirt-resources' sshclient_host_config resource and read by the calling layer from that layer's remote state."
+  description = "Deprecated Expand-Contract shim for paths_config.ssh_config."
   type        = string
+  default     = null
 }
 
 variable "cluster_identity" {
@@ -34,8 +56,7 @@ variable "node_identities" {
   }))
 }
 
-# This is a temporary attribute as all services will gradually migrate to 'host-passthrough'.
-# Once the migration is complete, this field will be removed from the schema.
+# Deprecated placeholder kept until all callers finish migrating to host-passthrough.
 variable "topology_cluster" {
   description = "Compute topology supporting multi-component architecture."
   type = object({
@@ -59,9 +80,7 @@ variable "topology_cluster" {
           os_disk_format = optional(string, "qcow2")
         })), [])
 
-        # Passed through unchanged to linux-generic-domain.
-        # Map key: Target libvirt network name.
-        # Map value: Guest static CIDR address assigned to the corresponding target libvirt network.
+        # Forwarded unchanged to linux-generic-domain as libvirt network name to static guest CIDR.
         extra_networks = optional(map(string), {})
       }))
     }))
@@ -77,8 +96,11 @@ variable "network_infrastructure_map" {
         bridge_name = string
         gateway     = string
         cidr        = string
-        dhcp        = optional(any)
-        mtu         = number
+        dhcp = optional(object({
+          start = optional(string)
+          end   = optional(string)
+        }))
+        mtu = number
       })
       hostonly = object({
         name        = string
@@ -88,6 +110,22 @@ variable "network_infrastructure_map" {
         mtu         = number
       })
     })
+    service_vip_config = optional(object({
+      vip  = optional(string)
+      tags = optional(list(string))
+      ports = optional(map(object({
+        frontend_port            = number
+        backend_port             = optional(number)
+        protocol                 = optional(string)
+        health_check_type        = optional(string)
+        health_check_http_path   = optional(string)
+        health_check_http_expect = optional(string)
+        health_check_ssl         = optional(bool)
+        health_check_sni         = optional(string)
+        health_check_port        = optional(number)
+        send_proxy_v2            = optional(bool)
+      })))
+    }))
     lb_config = optional(any)
   }))
 
@@ -125,8 +163,25 @@ variable "credentials_system" {
   })
 }
 
-variable "security_vault_agent_identity" {
+variable "vault_agent_identity" {
   description = "Identity configurations for Vault Agent"
+  type = object({
+    vault_endpoint  = string
+    auth_role_name  = string
+    role_name       = string
+    ca_cert_b64     = string
+    issuer_cert_b64 = string
+    common_name     = string
+    auth_mount      = string
+    pki_mount       = string
+  })
+  sensitive = true
+  default   = null
+}
+
+# Deprecated Expand-Contract shim kept until Wave 4 layers migrate to vault_agent_identity.
+variable "security_vault_agent_identity" {
+  description = "Deprecated Expand-Contract shim for vault_agent_identity."
   type = object({
     vault_endpoint = string
     auth_role_name = string
