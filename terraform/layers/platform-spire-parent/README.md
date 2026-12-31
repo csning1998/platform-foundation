@@ -43,18 +43,18 @@ The commands MUST run on the operator workstation in the account of the operator
 
 The commands run in the environment of the platform-foundation Vault Proxy, which exports the Proxy address, the listener CA, and the client certificate.
 
-The Downstream Vault address is the field `address` of the output `vault_endpoint` of `platform-vault-downstream-frontend`.
+The Downstream Vault address is the field `address` of the output `vault_downstream_endpoint` of `platform-vault-downstream-frontend`.
 
 The CA chain of the Downstream Vault listener is the file `tls/listener-ca-chain.crt` of `platform-vault-downstream-frontend`.
 
-The address of SPIRE Parent is the value `spire_parent_node_ip` in `ansible/inventory-host-terraform-operator.yaml`.
+The address of SPIRE Parent is the `node_ips` entry of `platform-spire-parent`, derived from `cidr_index` of service `spire` component `parent` and node `ip_suffix`.
 
 The ports are the `api` and `oidc` entries of component `parent` of service `spire` in `terraform/layers/foundation-libvirt-resources/terraform.tfvars`.
 
 ```bash
 ADDR=$VAULT_ADDR
 LISTENER_CA=$VAULT_CACERT
-DOWNSTREAM_ADDR=$(terraform -chdir=terraform/layers/platform-vault-downstream-frontend output -json vault_endpoint | jq -r .address)
+DOWNSTREAM_ADDR=$(terraform -chdir=terraform/layers/platform-vault-downstream-frontend output -json vault_downstream_endpoint | jq -r .address)
 DOWNSTREAM_CA=terraform/layers/platform-vault-downstream-frontend/tls/listener-ca-chain.crt
 PARENT=172.16.125.200
 ROLE=platform-foundation-terraform-operator-cilium-hubble

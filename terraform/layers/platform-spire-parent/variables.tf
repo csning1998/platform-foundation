@@ -57,7 +57,7 @@ variable "service_config" {
 }
 
 variable "observability_config" {
-  description = "Observability scraper segments allowed to reach SPIRE Parent Prometheus telemetry (ADR-172). An empty list keeps telemetry disabled."
+  description = "Observability scraper segments allowed to reach SPIRE Parent Prometheus telemetry. An empty list keeps telemetry disabled."
   type = object({
     scraper_cidrs = optional(list(string), [])
   })
