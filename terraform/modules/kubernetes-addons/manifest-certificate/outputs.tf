@@ -1,10 +1,9 @@
 
-output "secret_name" {
-  description = "Name of the Secret which contains tls.crt, tls.key, and ca.crt."
-  value       = kubernetes_manifest.certificate.manifest.spec.secretName
-}
-
-output "namespace" {
-  description = "Namespace of the Certificate and the Secret."
-  value       = kubernetes_manifest.certificate.manifest.metadata.namespace
+output "certificate" {
+  description = "Issued Certificate Secret name and namespace."
+  value = {
+    secret_name = kubernetes_manifest.certificate.manifest.spec.secretName
+    namespace   = kubernetes_manifest.certificate.manifest.metadata.namespace
+    issuer_ref  = kubernetes_manifest.certificate.manifest.spec.issuerRef
+  }
 }

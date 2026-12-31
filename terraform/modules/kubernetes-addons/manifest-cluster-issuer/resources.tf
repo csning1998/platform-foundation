@@ -28,7 +28,7 @@ resource "kubernetes_manifest" "cluster_issuer" {
     }
     spec = {
       vault = {
-        path     = "${var.issuer_config.pki_mount_path}/${var.issuer_config.issue_path}/${var.issuer_config.vault_role_name}"
+        path     = "${var.issuer_config.pki_mount_path}/${var.issuer_config.issue_path}/${coalesce(var.issuer_config.pki_role_name, var.issuer_config.vault_role_name)}"
         server   = var.vault_config.address
         caBundle = base64encode(var.vault_config.ca_cert)
         auth = {
@@ -42,6 +42,13 @@ resource "kubernetes_manifest" "cluster_issuer" {
           }
         }
       }
+    }
+  }
+
+  wait {
+    condition {
+      type   = "Ready"
+      status = "True"
     }
   }
 }

@@ -1,21 +1,24 @@
 
 variable "api_server_connection" {
-  description = "Kubernetes API server address and CA certificate, which Vault calls for TokenReview."
+  description = "Kubernetes API server address and CA certificate used for TokenReview callbacks."
   type = object({
     host    = string
     ca_cert = string
   })
 }
 
-variable "vault_auth_path" {
-  description = "Mount path of the Vault Kubernetes auth backend which validates the ServiceAccount tokens of this cluster."
-  type        = string
-}
-
-variable "reviewer_service_account" {
-  description = "ServiceAccount whose token Vault presents to the TokenReview API."
+variable "token_review_config" {
+  description = "Auth mount path and client ServiceAccounts granted system:auth-delegator so each client authenticates TokenReview with its own projected JWT."
   type = object({
-    name      = optional(string, "vault-reviewer")
-    namespace = string
+    auth_path = string
+    delegator_subjects = optional(list(object({
+      name      = string
+      namespace = string
+    })), [])
   })
+
+  validation {
+    condition     = length(trimspace(var.token_review_config.auth_path)) > 0
+    error_message = "token_review_config.auth_path MUST NOT be empty."
+  }
 }

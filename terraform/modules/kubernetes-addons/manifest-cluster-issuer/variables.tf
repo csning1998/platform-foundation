@@ -15,6 +15,7 @@ variable "issuer_config" {
     namespace       = string
     service_account = string
     vault_role_name = string
+    pki_role_name   = optional(string)
     pki_mount_path  = string
     issue_path      = string
   })
