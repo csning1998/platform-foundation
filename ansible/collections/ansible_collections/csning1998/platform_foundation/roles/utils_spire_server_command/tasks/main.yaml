@@ -36,8 +36,8 @@
           stdout: "{{ _utils_spire_server_command_parent.stdout | default('') }}"
           stderr: >-
             {{
-              _utils_spire_server_command_parent.stderr
-              | default(_utils_spire_server_command_parent.msg | default(''))
+              _utils_spire_server_command_parent.stderr |
+              default(_utils_spire_server_command_parent.msg | default(''))
             }}
           unreachable: "{{ _utils_spire_server_command_parent.unreachable | default(false) }}"
       no_log: "{{ utils_spire_server_command_no_log }}"
@@ -48,35 +48,98 @@
     - name: "Step B0. Assert the caller supplied the Child coordinates"
       ansible.builtin.assert:
         that:
-          - utils_spire_server_command_child_kubeconfig_kv_path | length > 0
-          - utils_spire_server_command_terraform_operator_jwt_command | length > 0
-          - utils_spire_server_command_terraform_operator_vault_role | length > 0
-          - utils_spire_server_command_terraform_operator_vault_auth_mount | length > 0
-          - utils_spire_server_command_operator_vault_endpoint | length > 0
-          - utils_spire_server_command_operator_vault_ca_cert_path | length > 0
+          - >-
+            (utils_spire_server_command_child_api_server_url | length > 0 and
+             utils_spire_server_command_child_api_server_ca_cert_b64 | length > 0 and
+             utils_spire_server_command_child_jwt_audience | length > 0 and
+             utils_spire_server_command_vault_operator_wrapper | length > 0)
+            or
+            (utils_spire_server_command_child_kubeconfig_kv_path | length > 0 and
+             utils_spire_server_command_vault_operator_wrapper | length > 0 and
+             utils_spire_server_command_vault_operator_role_name | length > 0 and
+             utils_spire_server_command_vault_operator_auth_mount | length > 0 and
+             utils_spire_server_command_vault_operator_url | length > 0 and
+             utils_spire_server_command_vault_operator_ca_cert_path | length > 0)
         fail_msg: >-
-          Kind child MUST receive the KV path of the Child kubeconfig, the JWT command, the Vault role and the auth mount
-          of the Terraform operator, and the endpoint and CA path of the operator Vault.
+          Kind child MUST receive either direct JWT-SVID coordinates
+          (child_api_server_url, child_api_server_ca_cert_b64, child_jwt_audience,
+          and vault_operator_wrapper) or Vault KV kubeconfig coordinates.
+
+    - name: "Step B1a. Fetch JWT-SVID for direct Child Kubernetes API auth"
+      ansible.builtin.command:
+        argv: >-
+          {{
+            [
+              utils_spire_server_command_vault_operator_wrapper,
+              '-audience',
+              utils_spire_server_command_child_jwt_audience,
+            ] + (
+              ['-spiffeID', utils_spire_server_command_child_jwt_spiffe_id]
+              if (utils_spire_server_command_child_jwt_spiffe_id | default('') | length > 0)
+              else []
+            )
+          }}
+      register: _utils_spire_server_command_jwt_svid
+      changed_when: false
+      delegate_to: localhost
+      become: false
+      no_log: true
+      when: utils_spire_server_command_child_api_server_url | length > 0
+
+    - name: "Step B1b. Render bearer-token kubeconfig for direct JWT-SVID auth"
+      ansible.builtin.set_fact:
+        _utils_spire_server_command_kubeconfig_content_b64: >-
+          {{
+            {
+              'apiVersion': 'v1',
+              'kind': 'Config',
+              'current-context': 'spire-child',
+              'clusters': [{
+                'name': 'spire-child',
+                'cluster': {
+                  'server': utils_spire_server_command_child_api_server_url,
+                  'certificate-authority-data': utils_spire_server_command_child_api_server_ca_cert_b64,
+                },
+              }],
+              'users': [{
+                'name': 'spire-operator',
+                'user': {
+                  'token': (_utils_spire_server_command_jwt_svid.stdout | from_json).jwt,
+                },
+              }],
+              'contexts': [{
+                'name': 'spire-child',
+                'context': {
+                  'cluster': 'spire-child',
+                  'user': 'spire-operator',
+                },
+              }],
+            } | to_nice_yaml | b64encode
+          }}
+      no_log: true
+      when: utils_spire_server_command_child_api_server_url | length > 0
 
     - name: "Step B1. Read the kubeconfig of the Child cluster from the operator Vault KV"
       ansible.builtin.include_role:
         name: csning1998.platform_foundation.utils_vault_kv2_read
       vars:
         utils_vault_kv2_read_access:
-          endpoint: "{{ utils_spire_server_command_operator_vault_endpoint }}"
-          ca_cert_path: "{{ utils_spire_server_command_operator_vault_ca_cert_path }}"
-          auth_mount: "{{ utils_spire_server_command_terraform_operator_vault_auth_mount }}"
-          role: "{{ utils_spire_server_command_terraform_operator_vault_role }}"
-          wrapper: "{{ utils_spire_server_command_terraform_operator_jwt_command }}"
+          endpoint: "{{ utils_spire_server_command_vault_operator_url }}"
+          ca_cert_path: "{{ utils_spire_server_command_vault_operator_ca_cert_path }}"
+          auth_mount: "{{ utils_spire_server_command_vault_operator_auth_mount }}"
+          role: "{{ utils_spire_server_command_vault_operator_role_name }}"
+          wrapper: "{{ utils_spire_server_command_vault_operator_wrapper }}"
         utils_vault_kv2_read_secrets:
           - path: "{{ utils_spire_server_command_child_kubeconfig_kv_path }}"
             as: child_kubeconfig
             fields: [content_b64]
+      when: utils_spire_server_command_child_api_server_url | length == 0
 
     - name: "Step B2. Keep the kubeconfig of the Child cluster"
       ansible.builtin.set_fact:
         _utils_spire_server_command_kubeconfig_content_b64: "{{ utils_vault_kv2_read_result.child_kubeconfig.content_b64 }}"
       no_log: true
+      when: utils_spire_server_command_child_api_server_url | length == 0
 
     - name: "Step B3. Write the kubeconfig to a private temporary file"
       ansible.builtin.tempfile:
@@ -104,9 +167,9 @@
               '-n', utils_spire_server_command_child_namespace, 'exec', utils_spire_server_command_child_pod,
               '-c', utils_spire_server_command_child_container, '--',
               utils_spire_server_command_child_binary
-            ]
-            + (utils_spire_server_command_arguments | trim | regex_replace('\\s+', ' ') | split(' '))
-            + ['-socketPath', utils_spire_server_command_child_socket_path]
+            ] +
+            (utils_spire_server_command_arguments | trim | regex_replace('\\s+', ' ') | split(' ')) +
+            ['-socketPath', utils_spire_server_command_child_socket_path]
           }}
       register: _utils_spire_server_command_child
       changed_when: false

@@ -1,4 +1,19 @@
 ---
+- name: "Block 0: Assert Required Inputs"
+  ansible.builtin.assert:
+    that:
+      - utils_spire_agent_vault_operator_url | default('') | length > 0
+      - utils_spire_agent_vault_operator_ca_cert_path | default('') | length > 0
+      - utils_spire_agent_spire_trust_domain | default('') | length > 0
+      - utils_spire_agent_spire_cluster_name | default('') | length > 0
+      - utils_spire_agent_spire_parent_ip | default('') | length > 0
+      - (utils_spire_agent_spire_parent_server_port | default(0) | int) > 0
+    fail_msg: >-
+      utils_spire_agent requires utils_spire_agent_vault_operator_url,
+      utils_spire_agent_vault_operator_ca_cert_path, utils_spire_agent_spire_trust_domain,
+      utils_spire_agent_spire_cluster_name, utils_spire_agent_spire_parent_ip,
+      and utils_spire_agent_spire_parent_server_port.
+
 - name: "Block A: Install SPIRE Agent Binary"
   become: true
   block:
@@ -40,16 +55,21 @@
         utils_spire_agent_platform: >-
           {{
             (
-              utils_spire_agent_target_os ~ "-" ~
-              utils_spire_agent_target_arch ~ "-" ~
+              utils_spire_agent_target_os ~
+              "-" ~
+              utils_spire_agent_target_arch ~
+              "-" ~
               utils_spire_agent_target_libc
             )
           }}
         utils_spire_agent_tarball: >-
           {{
             (
-              "spire-" ~ utils_spire_agent_target_version ~ "-" ~
-              utils_spire_agent_platform ~ ".tar.gz"
+              "spire-" ~
+              utils_spire_agent_target_version ~
+              "-" ~
+              utils_spire_agent_platform ~
+              ".tar.gz"
             )
           }}
       ansible.builtin.get_url:
@@ -57,7 +77,8 @@
           {{
             (
               "https://github.com/spiffe/spire/releases/download/v" ~
-              utils_spire_agent_target_version ~ "/" ~
+              utils_spire_agent_target_version ~
+              "/" ~
               utils_spire_agent_tarball
             )
           }}
@@ -74,16 +95,21 @@
         utils_spire_agent_platform: >-
           {{
             (
-              utils_spire_agent_target_os ~ "-" ~
-              utils_spire_agent_target_arch ~ "-" ~
+              utils_spire_agent_target_os ~
+              "-" ~
+              utils_spire_agent_target_arch ~
+              "-" ~
               utils_spire_agent_target_libc
             )
           }}
         utils_spire_agent_tarball: >-
           {{
             (
-              "spire-" ~ utils_spire_agent_target_version ~ "-" ~
-              utils_spire_agent_platform ~ ".tar.gz"
+              "spire-" ~
+              utils_spire_agent_target_version ~
+              "-" ~
+              utils_spire_agent_platform ~
+              ".tar.gz"
             )
           }}
       ansible.builtin.unarchive:
@@ -154,10 +180,37 @@
         path: /sys/fs/selinux
       register: utils_spire_agent_selinux_fs
 
+    - name: "Step C0a. Check SELinux file_contexts.subs_dist for /run equivalency rules"
+      ansible.builtin.slurp:
+        src: /etc/selinux/targeted/contexts/files/file_contexts.subs_dist
+      register: _utils_spire_agent_selinux_subs
+      failed_when: false
+      when: utils_spire_agent_selinux_fs.stat.exists
+
+    - name: "Step C0b. Resolve canonical socket directory matching host SELinux equivalency"
+      vars:
+        _utils_spire_agent_subs_lines: >-
+          {{
+            (_utils_spire_agent_selinux_subs.content | default('') | b64decode).splitlines()
+            | map('trim') | list
+          }}
+      ansible.builtin.set_fact:
+        _utils_spire_agent_sefcontext_socket_dir: >-
+          {{
+            (utils_spire_agent_socket_dir | regex_replace('^/run/', '/var/run/'))
+            if ('/run /var/run' in _utils_spire_agent_subs_lines)
+            else (
+              (utils_spire_agent_socket_dir | regex_replace('^/var/run/', '/run/'))
+              if ('/var/run /run' in _utils_spire_agent_subs_lines)
+              else utils_spire_agent_socket_dir
+            )
+          }}
+      when: utils_spire_agent_selinux_fs.stat.exists
+
     # RuntimeDirectory directive in systemd creates this tmpfs directory fresh on start, maintaining correct context.
     - name: "Step C1. Register persistent fcontext rule for the Workload API socket directory"
       community.general.sefcontext:
-        target: "{{ utils_spire_agent_socket_dir }}(/.*)?"
+        target: "{{ _utils_spire_agent_sefcontext_socket_dir }}(/.*)?"
         setype: container_file_t
         state: present
       when: utils_spire_agent_selinux_fs.stat.exists
@@ -179,7 +232,7 @@
     # agent-data.json does not distinguish expired credentials from valid SVIDs.
     - name: "Step D1. Check current agent health as the attestation-state signal"
       ansible.builtin.command:
-        cmd: "spire-agent healthcheck -socketPath {{ utils_spire_agent_socket_dir }}/api.sock"
+        cmd: "/usr/local/bin/spire-agent healthcheck -socketPath {{ utils_spire_agent_socket_dir }}/api.sock"
       register: utils_spire_agent_live_healthcheck
       changed_when: false
       failed_when: false
@@ -189,7 +242,9 @@
         utils_spire_agent_already_attested: "{{ utils_spire_agent_live_healthcheck.rc == 0 }}"
 
     - name: "Step D2c. Invalidate attestation state when SPIRE Server trust bundle changed"
-      when: utils_spire_agent_already_attested | default(false)
+      when: >-
+        utils_spire_agent_attestation_mode == 'join_token' and
+        (utils_spire_agent_already_attested | default(false))
       become: true
       block:
         - name: "Step D2c-1. Fetch current trust bundle from the SPIRE server"
@@ -199,14 +254,18 @@
             # The anchor contains the coordinates shared by every call, and each call adds its own arguments.
             <<: &server_command_vars
               utils_spire_server_command_kind: "{{ utils_spire_agent_server_kind }}"
-              utils_spire_server_command_parent_ssh_host: "{{ spire_parent_ssh_host | default('') }}"
+              utils_spire_server_command_parent_ssh_host: "{{ utils_spire_agent_spire_parent_ssh_host }}"
               utils_spire_server_command_parent_socket_path: "{{ _utils_spire_agent_parent_socket_path }}"
               utils_spire_server_command_child_kubeconfig_kv_path: "{{ utils_spire_agent_child_kubeconfig_kv_path }}"
-              utils_spire_server_command_terraform_operator_jwt_command: "{{ operator_vault_wrapper | default('') }}"
-              utils_spire_server_command_terraform_operator_vault_role: "{{ operator_vault_role | default('') }}"
-              utils_spire_server_command_terraform_operator_vault_auth_mount: "{{ operator_vault_auth_mount | default('') }}"
-              utils_spire_server_command_operator_vault_endpoint: "{{ operator_vault_url | default('') }}"
-              utils_spire_server_command_operator_vault_ca_cert_path: "{{ operator_vault_ca_cert_path | default('') }}"
+              utils_spire_server_command_child_api_server_url: "{{ utils_spire_agent_child_api_server_url }}"
+              utils_spire_server_command_child_api_server_ca_cert_b64: "{{ utils_spire_agent_child_api_server_ca_cert_b64 }}"
+              utils_spire_server_command_child_jwt_audience: "{{ utils_spire_agent_child_jwt_audience }}"
+              utils_spire_server_command_child_jwt_spiffe_id: "{{ utils_spire_agent_child_jwt_spiffe_id }}"
+              utils_spire_server_command_vault_operator_wrapper: "{{ utils_spire_agent_vault_operator_wrapper }}"
+              utils_spire_server_command_vault_operator_role_name: "{{ utils_spire_agent_vault_operator_role_name }}"
+              utils_spire_server_command_vault_operator_auth_mount: "{{ utils_spire_agent_vault_operator_auth_mount }}"
+              utils_spire_server_command_vault_operator_url: "{{ utils_spire_agent_vault_operator_url }}"
+              utils_spire_server_command_vault_operator_ca_cert_path: "{{ utils_spire_agent_vault_operator_ca_cert_path }}"
             utils_spire_server_command_arguments: "bundle show"
             utils_spire_server_command_tolerate_failure: true
 
@@ -246,14 +305,18 @@
       ansible.builtin.include_tasks: invalidate-stale-attestation.yaml
       vars:
         <<: *server_command_vars
-      when: utils_spire_agent_already_attested | default(false)
+      when: >-
+        utils_spire_agent_attestation_mode == 'join_token' and
+        (utils_spire_agent_already_attested | default(false))
 
     # Clearing stale identity data prevents node attestation failure during join-token re-bootstrap.
     - name: "Step D3. Remove stale agent identity data when no attested agent runs"
       ansible.builtin.file:
         path: "{{ utils_spire_agent_dir_data }}/agent-data.json"
         state: absent
-      when: not utils_spire_agent_already_attested
+      when: >-
+        utils_spire_agent_attestation_mode == 'join_token' and
+        not utils_spire_agent_already_attested
 
   rescue:
     - name: "Block D: Determine Bootstrap State failed"
@@ -261,27 +324,30 @@
         msg: "{{ ansible_failed_result.msg | default('refer to the task output above') }}"
 
 - name: "Block E: Provision join_token"
-  when: not utils_spire_agent_already_attested
+  when: >-
+    utils_spire_agent_attestation_mode == 'join_token' and
+    not utils_spire_agent_already_attested
   block:
     - name: "Step E0. Assert that the caller supplies the operator Vault coordinates"
       ansible.builtin.assert:
         that:
-          - operator_vault_url | default('') | length > 0
-          - operator_vault_ca_cert_path | default('') | length > 0
+          - utils_spire_agent_vault_operator_url | default('') | length > 0
+          - utils_spire_agent_vault_operator_ca_cert_path | default('') | length > 0
         fail_msg: >-
-          operator_vault_url and operator_vault_ca_cert_path MUST name the operator Vault and the CA file of its listener.
-          vault-proxy-env exports both values, and a layer which targets another Vault passes both values.
+          utils_spire_agent_vault_operator_url and utils_spire_agent_vault_operator_ca_cert_path MUST name the operator Vault
+          and the CA file of its listener.
 
     - name: "Step E0a. Log in to the operator Vault"
       ansible.builtin.include_role:
         name: csning1998.platform_foundation.utils_vault_operator_login
       vars:
-        utils_vault_operator_login_wrapper: "{{ operator_vault_wrapper | default('') }}"
-        utils_vault_operator_login_role: "{{ operator_vault_role | default('') }}"
-        utils_vault_operator_login_auth_mount: "{{ operator_vault_auth_mount | default('') }}"
-        utils_vault_operator_login_endpoint: "{{ operator_vault_url }}"
-        utils_vault_operator_login_ca_cert_path: "{{ operator_vault_ca_cert_path }}"
-        utils_vault_operator_login_use_ambient: "{{ operator_vault_use_ambient_token | default(false) | bool }}"
+        utils_vault_operator_login_wrapper: "{{ utils_spire_agent_vault_operator_wrapper }}"
+        utils_vault_operator_login_spiffe_id: "{{ utils_spire_agent_vault_operator_spiffe_id | default('') }}"
+        utils_vault_operator_login_role: "{{ utils_spire_agent_vault_operator_role_name }}"
+        utils_vault_operator_login_auth_mount: "{{ utils_spire_agent_vault_operator_auth_mount }}"
+        utils_vault_operator_login_url: "{{ utils_spire_agent_vault_operator_url }}"
+        utils_vault_operator_login_ca_cert_path: "{{ utils_spire_agent_vault_operator_ca_cert_path }}"
+        utils_vault_operator_login_use_ambient: "{{ utils_spire_agent_vault_operator_use_ambient_token | bool }}"
 
     - name: "Step E1. Generate join_token on the SPIRE server"
       ansible.builtin.include_role:
@@ -300,10 +366,10 @@
       ansible.builtin.include_role:
         name: csning1998.platform_foundation.utils_vault_api
       vars:
-        utils_vault_api_endpoint: "{{ operator_vault_url }}"
-        utils_vault_api_ca_cert_path: "{{ operator_vault_ca_cert_path }}"
-        utils_vault_api_client_cert: "{{ operator_vault_client_cert | default('', true) }}"
-        utils_vault_api_client_key: "{{ operator_vault_client_key | default('', true) }}"
+        utils_vault_api_endpoint: "{{ utils_spire_agent_vault_operator_url }}"
+        utils_vault_api_ca_cert_path: "{{ utils_spire_agent_vault_operator_ca_cert_path }}"
+        utils_vault_api_client_cert: "{{ utils_spire_agent_vault_operator_client_cert_path }}"
+        utils_vault_api_client_key: "{{ utils_spire_agent_vault_operator_client_key_path }}"
         utils_vault_api_token: "{{ utils_vault_operator_login_token }}"
         utils_vault_api_method: "POST"
         utils_vault_api_path: "secret/data/{{ utils_spire_agent_join_token_vault_path }}"
@@ -316,10 +382,10 @@
       ansible.builtin.include_role:
         name: csning1998.platform_foundation.utils_vault_api
       vars:
-        utils_vault_api_endpoint: "{{ operator_vault_url }}"
-        utils_vault_api_ca_cert_path: "{{ operator_vault_ca_cert_path }}"
-        utils_vault_api_client_cert: "{{ operator_vault_client_cert | default('', true) }}"
-        utils_vault_api_client_key: "{{ operator_vault_client_key | default('', true) }}"
+        utils_vault_api_endpoint: "{{ utils_spire_agent_vault_operator_url }}"
+        utils_vault_api_ca_cert_path: "{{ utils_spire_agent_vault_operator_ca_cert_path }}"
+        utils_vault_api_client_cert: "{{ utils_spire_agent_vault_operator_client_cert_path }}"
+        utils_vault_api_client_key: "{{ utils_spire_agent_vault_operator_client_key_path }}"
         utils_vault_api_token: "{{ utils_vault_operator_login_token }}"
         utils_vault_api_method: "POST"
         utils_vault_api_path: "secret/metadata/{{ utils_spire_agent_join_token_vault_path }}"
@@ -337,6 +403,7 @@
           Reason: {{ ansible_failed_result.msg | default('refer to the task output above') }}
 
 - name: "Block F: Fetch Trust Bundle from the SPIRE server"
+  when: utils_spire_agent_attestation_mode == 'join_token'
   become: true
   block:
     - name: "Step F1. Read the trust bundle from the SPIRE server"
@@ -363,6 +430,299 @@
 
   rescue:
     - name: "Block F: Fetch Trust Bundle failed"
+      ansible.builtin.fail:
+        msg: "{{ ansible_failed_result.msg | default('refer to the task output above') }}"
+
+- name: "Block F-x509: Deploy x509pop Node Credentials and Trust Bundle"
+  when: utils_spire_agent_attestation_mode == 'x509pop'
+  become: true
+  block:
+    - name: "Step Fx0-pre. Reset existing x509pop validity fact"
+      ansible.builtin.set_fact:
+        _utils_spire_agent_x509pop_existing_valid: false
+
+    - name: "Step Fx0-pre-1. Check if x509pop leaf certificate exists on disk"
+      ansible.builtin.stat:
+        path: "{{ utils_spire_agent_dir_config }}/x509pop.crt"
+      register: _utils_spire_agent_x509pop_cert_stat
+      when: >-
+        utils_spire_agent_x509pop_cert_b64 | default('') | length == 0 or
+        utils_spire_agent_x509pop_key_b64 | default('') | length == 0
+
+    - name: "Step Fx0-pre-2. Check if x509pop private key exists on disk"
+      ansible.builtin.stat:
+        path: "{{ utils_spire_agent_dir_config }}/x509pop.key"
+      register: _utils_spire_agent_x509pop_key_stat
+      when: >-
+        utils_spire_agent_x509pop_cert_b64 | default('') | length == 0 or
+        utils_spire_agent_x509pop_key_b64 | default('') | length == 0
+
+    - name: "Step Fx0-pre-3. Validate existing on-disk x509pop certificate expiry"
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - x509
+          - -in
+          - "{{ utils_spire_agent_dir_config }}/x509pop.crt"
+          - -noout
+          - -checkend
+          - "{{ utils_spire_agent_x509pop_min_validity_seconds | int }}"
+      register: _utils_spire_agent_x509pop_checkend
+      changed_when: false
+      failed_when: false
+      when: >-
+        (_utils_spire_agent_x509pop_cert_stat.stat.exists | default(false)) and
+        (_utils_spire_agent_x509pop_key_stat.stat.exists | default(false))
+
+    - name: "Step Fx0-pre-4. Read existing on-disk x509pop certificate subject"
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - x509
+          - -in
+          - "{{ utils_spire_agent_dir_config }}/x509pop.crt"
+          - -noout
+          - -subject
+          - -nameopt
+          - RFC2253
+      register: _utils_spire_agent_x509pop_subject
+      changed_when: false
+      failed_when: false
+      when: >-
+        (_utils_spire_agent_x509pop_cert_stat.stat.exists | default(false)) and
+        (_utils_spire_agent_x509pop_key_stat.stat.exists | default(false))
+
+    - name: "Step Fx0-pre-5. Extract public key from existing x509pop certificate"
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - x509
+          - -in
+          - "{{ utils_spire_agent_dir_config }}/x509pop.crt"
+          - -noout
+          - -pubkey
+      register: _utils_spire_agent_x509pop_cert_pubkey
+      changed_when: false
+      failed_when: false
+      no_log: true
+      when: >-
+        (_utils_spire_agent_x509pop_cert_stat.stat.exists | default(false)) and
+        (_utils_spire_agent_x509pop_key_stat.stat.exists | default(false))
+
+    - name: "Step Fx0-pre-6. Extract public key from existing x509pop private key"
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - pkey
+          - -in
+          - "{{ utils_spire_agent_dir_config }}/x509pop.key"
+          - -pubout
+      register: _utils_spire_agent_x509pop_key_pubkey
+      changed_when: false
+      failed_when: false
+      no_log: true
+      when: >-
+        (_utils_spire_agent_x509pop_cert_stat.stat.exists | default(false)) and
+        (_utils_spire_agent_x509pop_key_stat.stat.exists | default(false))
+
+    - name: "Step Fx0-pre-6b. Verify existing x509pop certificate chains to the current issuing CA"
+      when: >-
+        (_utils_spire_agent_x509pop_cert_stat.stat.exists | default(false)) and
+        (_utils_spire_agent_x509pop_key_stat.stat.exists | default(false)) and
+        ('BEGIN CERTIFICATE' in (utils_spire_agent_x509pop_ca_cert_pem | default('')))
+      block:
+        - name: "Step Fx0-pre-6b-1. Create temporary CA file for x509pop chain verification"
+          ansible.builtin.tempfile:
+            state: file
+            suffix: .pem
+          register: _utils_spire_agent_x509pop_ca_tmp
+
+        - name: "Step Fx0-pre-6b-2. Write current issuing CA PEM to temporary file"
+          ansible.builtin.copy:
+            content: "{{ utils_spire_agent_x509pop_ca_cert_pem }}"
+            dest: "{{ _utils_spire_agent_x509pop_ca_tmp.path }}"
+            owner: root
+            group: root
+            mode: "0600"
+
+        - name: "Step Fx0-pre-6b-3. Verify on-disk x509pop certificate against current issuing CA"
+          ansible.builtin.command:
+            argv:
+              - openssl
+              - verify
+              - -CAfile
+              - "{{ _utils_spire_agent_x509pop_ca_tmp.path }}"
+              - "{{ utils_spire_agent_dir_config }}/x509pop.crt"
+          register: _utils_spire_agent_x509pop_ca_verify
+          changed_when: false
+          failed_when: false
+      always:
+        - name: "Step Fx0-pre-6b-4. Remove temporary CA file"
+          ansible.builtin.file:
+            path: "{{ _utils_spire_agent_x509pop_ca_tmp.path }}"
+            state: absent
+          when: _utils_spire_agent_x509pop_ca_tmp.path is defined
+
+    - name: "Step Fx0-pre-7. Evaluate whether existing on-disk x509pop credentials are reusable"
+      vars:
+        _subject_line: >-
+          {{ (_utils_spire_agent_x509pop_subject.stdout | default('') | trim) | regex_replace('^subject=\s*', '') }}
+        _cn_pattern: >-
+          {{ '(^|,)CN=' ~ (utils_spire_agent_x509pop_subject_cn | default('') | regex_escape) ~ '(,|$)' }}
+        _cn_matches: >-
+          {{
+            (utils_spire_agent_x509pop_subject_cn | default('') | length == 0) or
+            ((_subject_line | regex_search(_cn_pattern)) is not none)
+          }}
+        _pubkeys_match: >-
+          {{
+            (_utils_spire_agent_x509pop_cert_pubkey.rc | default(1) == 0) and
+            (_utils_spire_agent_x509pop_key_pubkey.rc | default(1) == 0) and
+            ((_utils_spire_agent_x509pop_cert_pubkey.stdout | default('') | trim) | length > 0) and
+            (
+              (_utils_spire_agent_x509pop_cert_pubkey.stdout | default('') | trim) ==
+              (_utils_spire_agent_x509pop_key_pubkey.stdout | default('') | trim)
+            )
+          }}
+        _ca_matches: >-
+          {{
+            ('BEGIN CERTIFICATE' not in (utils_spire_agent_x509pop_ca_cert_pem | default(''))) or
+            (_utils_spire_agent_x509pop_ca_verify.rc | default(1) == 0)
+          }}
+      ansible.builtin.set_fact:
+        _utils_spire_agent_x509pop_existing_valid: >-
+          {{
+            (_utils_spire_agent_x509pop_cert_stat.stat.exists | default(false)) and
+            (_utils_spire_agent_x509pop_key_stat.stat.exists | default(false)) and
+            (_utils_spire_agent_x509pop_checkend.rc | default(1) == 0) and
+            (_utils_spire_agent_x509pop_subject.rc | default(1) == 0) and
+            (_cn_matches | bool) and
+            (_pubkeys_match | bool) and
+            (_ca_matches | bool)
+          }}
+      when: >-
+        (_utils_spire_agent_x509pop_cert_stat.stat.exists | default(false)) and
+        (_utils_spire_agent_x509pop_key_stat.stat.exists | default(false))
+
+    - name: "Step Fx0a. Issue x509pop leaf certificate on demand from Vault PKI"
+      when: >-
+        not (_utils_spire_agent_x509pop_existing_valid | default(false) | bool) and
+        (utils_spire_agent_x509pop_cert_b64 | default('') | length == 0 or
+         utils_spire_agent_x509pop_key_b64 | default('') | length == 0) and
+        (utils_spire_agent_x509pop_pki_mount | default('') | length > 0 and
+         utils_spire_agent_x509pop_pki_role | default('') | length > 0 and
+         utils_spire_agent_x509pop_subject_cn | default('') | length > 0)
+      block:
+        - name: "Step Fx0a-1. Log in to operator Vault for x509pop issuance"
+          ansible.builtin.include_role:
+            name: csning1998.platform_foundation.utils_vault_operator_login
+          vars:
+            utils_vault_operator_login_wrapper: "{{ utils_spire_agent_vault_operator_wrapper }}"
+            utils_vault_operator_login_spiffe_id: "{{ utils_spire_agent_vault_operator_spiffe_id | default('') }}"
+            utils_vault_operator_login_role: "{{ utils_spire_agent_vault_operator_role_name }}"
+            utils_vault_operator_login_auth_mount: "{{ utils_spire_agent_vault_operator_auth_mount }}"
+            utils_vault_operator_login_url: "{{ utils_spire_agent_vault_operator_url }}"
+            utils_vault_operator_login_ca_cert_path: "{{ utils_spire_agent_vault_operator_ca_cert_path }}"
+            utils_vault_operator_login_use_ambient: "{{ utils_spire_agent_vault_operator_use_ambient_token | bool }}"
+
+        - name: "Step Fx0a-2. Request node leaf certificate from PKI mount"
+          ansible.builtin.include_role:
+            name: csning1998.platform_foundation.utils_vault_api
+          vars:
+            utils_vault_api_endpoint: "{{ utils_spire_agent_vault_operator_url }}"
+            utils_vault_api_ca_cert_path: "{{ utils_spire_agent_vault_operator_ca_cert_path }}"
+            utils_vault_api_client_cert: "{{ utils_spire_agent_vault_operator_client_cert_path }}"
+            utils_vault_api_client_key: "{{ utils_spire_agent_vault_operator_client_key_path }}"
+            utils_vault_api_token: "{{ utils_vault_operator_login_token }}"
+            utils_vault_api_method: "POST"
+            utils_vault_api_path: >-
+              {{ utils_spire_agent_x509pop_pki_mount }}/issue/{{ utils_spire_agent_x509pop_pki_role }}
+            utils_vault_api_body:
+              common_name: "{{ utils_spire_agent_x509pop_subject_cn }}"
+              ttl: "{{ utils_spire_agent_x509pop_ttl }}"
+            utils_vault_api_status_codes: [200]
+
+        - name: "Step Fx0a-3. Record issued x509pop leaf certificate and private key"
+          vars:
+            _pem_nl: "\n"
+          ansible.builtin.set_fact:
+            utils_spire_agent_x509pop_cert_b64: >-
+              {{
+                (
+                  [
+                    utils_vault_api_response.json.data.certificate | trim,
+                    utils_vault_api_response.json.data.issuing_ca | default('') | trim,
+                  ] | reject('equalto', '') | join(_pem_nl) ~ _pem_nl
+                ) | b64encode
+              }}
+            utils_spire_agent_x509pop_key_b64: >-
+              {{ utils_vault_api_response.json.data.private_key | b64encode }}
+          no_log: true
+
+    - name: "Step Fx0b. Fetch trust bundle from SPIRE server when inline bundle is omitted"
+      when: "'BEGIN CERTIFICATE' not in (utils_spire_agent_trust_bundle_pem | default(''))"
+      block:
+        - name: "Step Fx0b-1. Read trust bundle via spire-server bundle show"
+          ansible.builtin.include_role:
+            name: csning1998.platform_foundation.utils_spire_server_command
+          vars:
+            <<: *server_command_vars
+            utils_spire_server_command_arguments: "bundle show"
+            utils_spire_server_command_tolerate_failure: false
+
+        - name: "Step Fx0b-2. Record fetched trust bundle"
+          ansible.builtin.set_fact:
+            utils_spire_agent_trust_bundle_pem: "{{ utils_spire_server_command_result.stdout }}"
+
+    - name: "Step Fx0. Assert x509pop credentials and trust bundle are provided"
+      ansible.builtin.assert:
+        that:
+          - >-
+            (_utils_spire_agent_x509pop_existing_valid | default(false) | bool) or
+            (
+              utils_spire_agent_x509pop_cert_b64 | default('') | length > 0 and
+              utils_spire_agent_x509pop_key_b64 | default('') | length > 0
+            )
+          - "'BEGIN CERTIFICATE' in (utils_spire_agent_trust_bundle_pem | default(''))"
+        fail_msg: >-
+          x509pop mode requires utils_spire_agent_x509pop_cert_b64,
+          utils_spire_agent_x509pop_key_b64, and utils_spire_agent_trust_bundle_pem
+          (or valid non-expiring on-disk x509pop credentials).
+      no_log: true
+
+    - name: "Step Fx1. Deploy inline trust bundle"
+      ansible.builtin.copy:
+        content: "{{ utils_spire_agent_trust_bundle_pem }}"
+        dest: "{{ utils_spire_agent_dir_config }}/bundle.pem"
+        owner: root
+        group: root
+        mode: "0644"
+      register: _utils_spire_agent_x509_bundle_result
+
+    - name: "Step Fx2. Deploy x509pop leaf certificate"
+      ansible.builtin.copy:
+        content: "{{ utils_spire_agent_x509pop_cert_b64 | b64decode }}"
+        dest: "{{ utils_spire_agent_dir_config }}/x509pop.crt"
+        owner: root
+        group: root
+        mode: "0644"
+      no_log: true
+      when: not (_utils_spire_agent_x509pop_existing_valid | default(false) | bool)
+      register: _utils_spire_agent_x509_cert_result
+
+    - name: "Step Fx3. Deploy x509pop private key"
+      ansible.builtin.copy:
+        content: "{{ utils_spire_agent_x509pop_key_b64 | b64decode }}"
+        dest: "{{ utils_spire_agent_dir_config }}/x509pop.key"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+      when: not (_utils_spire_agent_x509pop_existing_valid | default(false) | bool)
+      register: _utils_spire_agent_x509_key_result
+
+  rescue:
+    - name: "Block F-x509: Deploy x509pop Node Credentials failed"
       ansible.builtin.fail:
         msg: "{{ ansible_failed_result.msg | default('refer to the task output above') }}"
 
@@ -409,7 +769,10 @@
         state: restarted
       when: >
         utils_spire_agent_config_result.changed | default(false) or
-        utils_spire_agent_service_result.changed | default(false)
+        utils_spire_agent_service_result.changed | default(false) or
+        _utils_spire_agent_x509_bundle_result.changed | default(false) or
+        _utils_spire_agent_x509_cert_result.changed | default(false) or
+        _utils_spire_agent_x509_key_result.changed | default(false)
 
   rescue:
     - name: "Block H: Start SPIRE Agent Service failed"
@@ -421,7 +784,7 @@
   block:
     - name: "Step I1. Check SPIRE Agent health, retrying while first attestation completes"
       ansible.builtin.command:
-        cmd: "spire-agent healthcheck -socketPath {{ utils_spire_agent_socket_dir }}/api.sock"
+        cmd: "/usr/local/bin/spire-agent healthcheck -socketPath {{ utils_spire_agent_socket_dir }}/api.sock"
       register: utils_spire_agent_healthcheck
       until: utils_spire_agent_healthcheck.rc == 0
       retries: "{{ (utils_spire_agent_bootstrap_timeout | int / 5) | int }}"
