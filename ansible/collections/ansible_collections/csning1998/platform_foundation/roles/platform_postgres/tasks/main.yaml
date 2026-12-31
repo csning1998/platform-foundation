@@ -20,10 +20,16 @@
       - platform_postgres_vault_downstream_issuer_cert_b64 is defined
       - platform_postgres_vault_downstream_ca_cert_b64 is defined
       - platform_postgres_vault_downstream_pki_mount is defined
-      - platform_postgres_vault_downstream_auth_mount is defined
-      - platform_postgres_vault_agent_role_name is defined
-      - platform_postgres_vault_downstream_role_name is defined
-      - platform_postgres_vault_agent_common_name is defined
+      - >-
+        (
+          (platform_postgres_vault_role_key | default('', true) | string | trim | length > 0) and
+          (platform_postgres_vault_agent_identities_json | default('', true) | string | trim | length > 0)
+        ) or (
+          platform_postgres_vault_downstream_auth_mount is defined and
+          platform_postgres_vault_agent_role_name is defined and
+          platform_postgres_vault_downstream_role_name is defined and
+          platform_postgres_vault_agent_common_name is defined
+        )
       - platform_postgres_vault_downstream_kv_path is defined
       - platform_postgres_client_cidrs is defined
       - >-
@@ -61,13 +67,24 @@
 - name: "Section A. Initialize and mount vdb for Postgres"
   ansible.builtin.include_tasks: A-data-disk.yaml
 
-- name: "Role 81: Configure Network Routing"
+- name: "Role 81: Configure Network Routing (with explicit MSS)"
   ansible.builtin.include_role:
     name: csning1998.platform_foundation.utils_asymmetric_routing
   vars:
     utils_asymmetric_routing_static_routes: "{{ platform_postgres_static_routes }}"
-    utils_asymmetric_routing_mss: "{{ platform_postgres_routing_mss | default(omit) }}"
-  when: platform_postgres_static_routes | default([]) | length > 0
+    utils_asymmetric_routing_mss: "{{ platform_postgres_routing_mss }}"
+  when:
+    - platform_postgres_static_routes | default([]) | length > 0
+    - platform_postgres_routing_mss is defined
+
+- name: "Role 81: Configure Network Routing (default MSS)"
+  ansible.builtin.include_role:
+    name: csning1998.platform_foundation.utils_asymmetric_routing
+  vars:
+    utils_asymmetric_routing_static_routes: "{{ platform_postgres_static_routes }}"
+  when:
+    - platform_postgres_static_routes | default([]) | length > 0
+    - platform_postgres_routing_mss is not defined
 
 - name: "Section B. Install Patroni and Environment"
   ansible.builtin.include_tasks: B-install.yaml

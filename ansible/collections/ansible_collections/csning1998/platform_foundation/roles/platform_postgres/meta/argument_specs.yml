@@ -59,19 +59,19 @@ argument_specs:
         description: Downstream Vault PKI mount path passed to utils_vault_agent.
       platform_postgres_vault_downstream_auth_mount:
         type: str
-        required: true
+        required: false
         description: Downstream Vault auth mount path when no multi-component identity override is used.
       platform_postgres_vault_agent_role_name:
         type: str
-        required: true
+        required: false
         description: Downstream Vault auth role name passed to utils_vault_agent.
       platform_postgres_vault_downstream_role_name:
         type: str
-        required: true
+        required: false
         description: Downstream Vault PKI role name passed to utils_vault_agent.
       platform_postgres_vault_agent_common_name:
         type: str
-        required: true
+        required: false
         description: TLS certificate Common Name passed to utils_vault_agent.
       platform_postgres_vault_downstream_kv_path:
         type: str

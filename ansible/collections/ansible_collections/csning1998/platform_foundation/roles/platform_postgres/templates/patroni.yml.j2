@@ -35,7 +35,7 @@ bootstrap:
     - host all all {{ platform_postgres_advertise_ip }}/32 "{{ platform_postgres_password_encryption }}"
 
     # Allow other nodes in the cluster to replicate (no mTLS)
-{% for host in groups['all'] if hostvars[host]['node_role'] != 'etcd' %}
+{% for host in groups['all'] if hostvars[host]['node_role'] | default('') != 'etcd' and hostvars[host]['platform_postgres_advertise_ip'] is defined %}
     - hostssl replication repuser {{ hostvars[host]['platform_postgres_advertise_ip'] }}/32 "{{ platform_postgres_password_encryption }}"
     - hostssl all postgres {{ hostvars[host]['platform_postgres_advertise_ip'] }}/32 "{{ platform_postgres_password_encryption }}"
     - hostssl all all {{ hostvars[host]['platform_postgres_advertise_ip'] }}/32 "{{ platform_postgres_password_encryption }}"
