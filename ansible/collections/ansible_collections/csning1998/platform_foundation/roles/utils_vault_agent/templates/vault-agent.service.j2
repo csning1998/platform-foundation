@@ -2,8 +2,8 @@
 [Unit]
 Description=HashiCorp Vault Agent (SPIFFE JWT auto_auth)
 Documentation=https://www.vaultproject.io/docs/
-Requires=network-online.target docker.service
-After=network-online.target docker.service
+Requires=network-online.target {{ (utils_vault_agent_helper_service_name ~ '.service') if (utils_vault_agent_helper_runtime | default('docker')) == 'systemd' else 'docker.service' }}
+After=network-online.target {{ (utils_vault_agent_helper_service_name ~ '.service') if (utils_vault_agent_helper_runtime | default('docker')) == 'systemd' else 'docker.service' }}
 
 [Service]
 User=root

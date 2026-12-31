@@ -15,3 +15,5 @@ utils_vault_kv2_read_engine_mount: "secret"
 
 # Enable direct token authentication only during operator bootstrapping.
 utils_vault_kv2_read_use_ambient: false
+utils_vault_kv2_read_vault_operator_client_cert_path: ""
+utils_vault_kv2_read_vault_operator_client_key_path: ""

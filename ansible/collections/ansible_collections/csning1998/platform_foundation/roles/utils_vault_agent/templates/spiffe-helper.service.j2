@@ -1,0 +1,16 @@
+[Unit]
+Description=SPIFFE Helper (JWT-SVID fetcher)
+Documentation=https://github.com/spiffe/spiffe-helper
+Requires=network-online.target
+After=network-online.target
+
+[Service]
+User={{ utils_vault_agent_helper_user }}
+Group={{ utils_vault_agent_helper_group }}
+ExecStart={{ utils_vault_agent_helper_binary_path }} -config {{ utils_vault_agent_config_dir }}/spiffe-helper.conf
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target
