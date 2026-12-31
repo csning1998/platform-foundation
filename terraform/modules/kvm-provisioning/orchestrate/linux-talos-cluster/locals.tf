@@ -66,13 +66,13 @@ locals {
         encryption = {
           provider = var.volume_config.encryption.provider
           keys = [{
-            slot = 0
+            slot        = 0
+            lockToState = var.volume_config.encryption.lock_to_state
             tpm = {
-              checkSecurebootStatusOnEnroll = true
+              checkSecurebootStatusOnEnroll = var.talos_config.secureboot
             }
           }]
-          options     = ["no_read_workqueue", "no_write_workqueue"]
-          lockToState = var.volume_config.encryption.lock_to_state
+          options = ["no_read_workqueue", "no_write_workqueue"]
         }
     }))
   ]

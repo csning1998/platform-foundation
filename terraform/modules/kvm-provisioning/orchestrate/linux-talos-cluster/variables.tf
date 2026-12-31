@@ -157,8 +157,8 @@ variable "node_config" {
   }
 
   validation {
-    condition     = length(var.node_config) > 0
-    error_message = "The cluster requires at least one Talos node."
+    condition     = length(var.node_config) > 0 && length(var.node_config) <= 3
+    error_message = "The cluster requires between 1 and 3 Talos control-plane nodes."
   }
 
   validation {
@@ -213,6 +213,11 @@ variable "volume_config" {
   validation {
     condition     = var.volume_config == null || contains(["disk", "directory"], var.volume_config.volume_type)
     error_message = "volume_config.volume_type MUST be disk or directory."
+  }
+
+  validation {
+    condition     = var.volume_config == null || var.volume_config.volume_type != "directory" || var.volume_config.encryption == null
+    error_message = "volume_config.encryption is unsupported when volume_type is directory."
   }
 }
 

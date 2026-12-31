@@ -63,12 +63,6 @@ resource "talos_machine_configuration_apply" "secondary_0" {
   machine_configuration_input = data.talos_machine_configuration.this[each.key].machine_configuration
   node                        = module.linux_talos_domain.secondary_zero_maintenance_address[each.key]
   endpoint                    = module.linux_talos_domain.secondary_zero_maintenance_address[each.key]
-
-  on_destroy = {
-    reset    = true
-    graceful = true
-    reboot   = false
-  }
 }
 
 resource "talos_machine_configuration_apply" "secondary_rest" {
@@ -81,12 +75,6 @@ resource "talos_machine_configuration_apply" "secondary_rest" {
   machine_configuration_input = data.talos_machine_configuration.this[each.key].machine_configuration
   node                        = module.linux_talos_domain.maintenance_addresses[each.key]
   endpoint                    = module.linux_talos_domain.maintenance_addresses[each.key]
-
-  on_destroy = {
-    reset    = true
-    graceful = true
-    reboot   = false
-  }
 }
 
 resource "talos_cluster_kubeconfig" "this" {

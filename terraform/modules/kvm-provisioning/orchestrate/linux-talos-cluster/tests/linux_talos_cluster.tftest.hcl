@@ -97,8 +97,8 @@ run "renders_secureboot_installer_mtu_and_luks2_volume_encryption" {
   }
 
   assert {
-    condition     = one([for p in data.talos_machine_configuration.this["example-owner-app-frontend-node-00"].config_patches : yamldecode(p) if lookup(yamldecode(p), "kind", null) == "UserVolumeConfig"]).encryption.lockToState == true
-    error_message = "Encrypted user volume must set lockToState: true."
+    condition     = one([for p in data.talos_machine_configuration.this["example-owner-app-frontend-node-00"].config_patches : yamldecode(p) if lookup(yamldecode(p), "kind", null) == "UserVolumeConfig"]).encryption.keys[0].lockToState == true
+    error_message = "Encrypted user volume must set lockToState: true inside encryption.keys[0]."
   }
 
   assert {
