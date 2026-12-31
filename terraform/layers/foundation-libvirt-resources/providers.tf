@@ -7,7 +7,8 @@ terraform {
       version = "0.9.7"
     }
     sshclient = {
-      source = "local/csning1998-lab/sshclient"
+      source  = "csning1998/sshclient"
+      version = "0.2.0"
     }
   }
   backend "http" {
