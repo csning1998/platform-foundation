@@ -47,14 +47,22 @@ variable "cluster_network_map" {
   }))
 }
 
-variable "platform_route_cidrs" {
-  description = "Platform networks which every node reaches through the hostonly gateway, matching the route which linux-generic-domain writes into the VM network configuration."
-  type        = list(string)
-  default     = ["172.16.0.0/16"]
+variable "bootstrap_config" {
+  description = "Talos Metal ISO path, inline bootstrap manifests (requiring cilium unless skip_kubernetes_checks is true), and hostonly-routed platform CIDRs."
+  type = object({
+    iso_path             = string
+    inline_manifests     = optional(map(string), {})
+    platform_route_cidrs = optional(list(string), ["172.16.0.0/16"])
+  })
 
   validation {
-    condition     = alltrue([for cidr in var.platform_route_cidrs : can(cidrnetmask(cidr))])
-    error_message = "Every platform_route_cidrs entry MUST be an IPv4 CIDR."
+    condition     = var.talos_config.skip_kubernetes_checks || contains(keys(var.bootstrap_config.inline_manifests), "cilium")
+    error_message = "bootstrap_config.inline_manifests must contain the cilium entry unless talos_config.skip_kubernetes_checks is true."
+  }
+
+  validation {
+    condition     = alltrue([for cidr in var.bootstrap_config.platform_route_cidrs : can(cidrnetmask(cidr))])
+    error_message = "Every bootstrap_config.platform_route_cidrs entry must be an IPv4 CIDR."
   }
 }
 
@@ -104,10 +112,6 @@ variable "storage_infrastructure_map" {
   default = {}
 }
 
-variable "talos_iso_path" {
-  description = "Absolute path to the Talos metal ISO which boots every node."
-  type        = string
-}
 
 variable "node_config" {
   description = "Hardware resources and IP offsets of the control plane nodes, keyed by short keys such as 00. The module names each node <node prefix>-NN in sorted key order. cpu_pin lists one host CPU per vCPU, and null leaves vCPU placement to the host scheduler."
@@ -142,8 +146,12 @@ variable "talos_config" {
     kubernetes_version                 = string
     os_disk_format                     = optional(string, "raw")
     allow_scheduling_on_control_planes = optional(bool, true)
+    skip_kubernetes_checks             = optional(bool, false)
     bootstrap_timeout                  = optional(string, "10m")
     health_timeout                     = optional(string, "15m")
+    secureboot                         = optional(bool, false)
+    installer_registry                 = string
+    installer_schematic_id             = optional(string, "376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba")
   })
 
   validation {
@@ -152,15 +160,6 @@ variable "talos_config" {
   }
 }
 
-variable "inline_manifests" {
-  description = "Manifests applied through cluster.inlineManifests, keyed by manifest name. The cilium entry MUST exist, since the cluster has no CNI before the first boot completes."
-  type        = map(string)
-
-  validation {
-    condition     = contains(keys(var.inline_manifests), "cilium")
-    error_message = "inline_manifests MUST contain the cilium entry."
-  }
-}
 
 variable "apiserver_config" {
   description = "kube-apiserver settings. authentication_config is an AuthenticationConfiguration document in YAML, which the module writes to every node and passes to kube-apiserver. Null keeps the default authentication. Talos applies a change of the document only after a reboot."
@@ -176,6 +175,10 @@ variable "volume_config" {
     name        = string
     volume_type = optional(string, "disk")
     device      = optional(string, "/dev/vdb")
+    encryption = optional(object({
+      provider      = optional(string, "luks2")
+      lock_to_state = optional(bool, true)
+    }))
   })
   default = null
 
