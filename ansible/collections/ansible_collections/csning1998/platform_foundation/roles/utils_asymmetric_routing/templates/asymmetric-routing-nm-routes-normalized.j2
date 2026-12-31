@@ -1,24 +1,41 @@
 {%- set normalized = [] -%}
 {%- set raw_existing = _utils_asymmetric_routing_nm_current_routes | default('') | trim -%}
 {%- if raw_existing | length > 0 -%}
-  {%- for chunk in (raw_existing | regex_replace('\s*\|\s*', '\n')).splitlines() -%}
+  {%- for chunk in (raw_existing | regex_replace('\}\s*,\s*\{', '}\n{') | regex_replace('\s*\|\s*', '\n')).splitlines() -%}
     {%- set entry = chunk | trim -%}
     {%- if entry | length > 0 -%}
       {%- if entry.startswith('{') and entry.endswith('}') -%}
         {%- set inner = entry[1:-1] -%}
-        {%- set ip_m = inner | regex_search('ip\s*=\s*([^,\s]+)', '\\1') -%}
-        {%- set nh_m = inner | regex_search('nh\s*=\s*([^,\s]+)', '\\1') -%}
-        {%- set mt_m = inner | regex_search('mt\s*=\s*([0-9]+)', '\\1') -%}
-        {%- set mss_m = inner | regex_search('advmss\s*=\s*([0-9]+)', '\\1') -%}
-        {%- if ip_m -%}
-          {%- set parts = [ip_m[0]] -%}
-          {%- if nh_m -%}{%- set _ = parts.append(nh_m[0]) -%}{%- endif -%}
-          {%- if mt_m -%}{%- set _ = parts.append(mt_m[0]) -%}{%- endif -%}
-          {%- if mss_m -%}{%- set _ = parts.append('advmss=' ~ mss_m[0]) -%}{%- endif -%}
-          {%- set _ = normalized.append(parts | join(' ')) -%}
+        {%- set parsed = namespace(ip='', nh='', mt='', attrs=[]) -%}
+        {%- for field in inner.split(',') -%}
+          {%- set kv = field.split('=', 1) -%}
+          {%- if kv | length == 2 -%}
+            {%- set k = kv[0] | trim -%}
+            {%- set v = kv[1] | trim -%}
+            {%- if k == 'ip' -%}
+              {%- set parsed.ip = v -%}
+            {%- elif k == 'nh' -%}
+              {%- set parsed.nh = v -%}
+            {%- elif k == 'mt' -%}
+              {%- set parsed.mt = v -%}
+            {%- else -%}
+              {%- set _ = parsed.attrs.append(k ~ '=' ~ v) -%}
+            {%- endif -%}
+          {%- endif -%}
+        {%- endfor -%}
+        {%- if parsed.ip | length > 0 -%}
+          {%- set parts = [parsed.ip] -%}
+          {%- if parsed.nh | length > 0 -%}{%- set _ = parts.append(parsed.nh) -%}{%- endif -%}
+          {%- if parsed.mt | length > 0 -%}{%- set _ = parts.append(parsed.mt) -%}{%- endif -%}
+          {%- set _ = normalized.append((parts + parsed.attrs) | join(' ')) -%}
         {%- endif -%}
       {%- else -%}
-        {%- set _ = normalized.append(entry.split() | join(' ')) -%}
+        {%- for sub in entry.split(',') -%}
+          {%- set sub_entry = sub | trim -%}
+          {%- if sub_entry | length > 0 -%}
+            {%- set _ = normalized.append(sub_entry.split() | join(' ')) -%}
+          {%- endif -%}
+        {%- endfor -%}
       {%- endif -%}
     {%- endif -%}
   {%- endfor -%}

@@ -1,0 +1,107 @@
+---
+- name: Verify utils_asymmetric_routing NetworkManager route merge and normalization
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    collection_root: "{{ playbook_dir | dirname }}"
+    templates_dir: "{{ collection_root }}/roles/utils_asymmetric_routing/templates"
+    utils_asymmetric_routing_mss: 1360
+    utils_asymmetric_routing_static_routes:
+      - to: "10.0.1.0/24"
+        via: "192.168.56.20"
+        metric: 100
+  tasks:
+    - name: Initialize failure accumulator
+      ansible.builtin.set_fact:
+        _nm_test_failures: []
+
+    - name: Case 1 - Plain comma-separated routes (managed first)
+      vars:
+        _utils_asymmetric_routing_nm_current_routes: >-
+          10.0.1.0/24 192.168.56.10 100 advmss=1360, 10.99.0.0/16 192.168.56.1 200
+      ansible.builtin.set_fact:
+        _case1_norm: >-
+          {{ lookup('ansible.builtin.template', templates_dir ~ '/asymmetric-routing-nm-routes-normalized.j2') | from_yaml }}
+        _case1_merged: >-
+          {{ lookup('ansible.builtin.template', templates_dir ~ '/asymmetric-routing-nm-routes.j2') | trim }}
+
+    - name: Record Case 1 mismatches
+      ansible.builtin.set_fact:
+        _nm_test_failures: "{{ _nm_test_failures + [item.msg] }}"
+      when: not item.ok
+      loop:
+        - ok: "{{ _case1_norm | length == 2 }}"
+          msg: "Case 1 norm expected 2 routes, got {{ _case1_norm | length }}: {{ _case1_norm }}"
+        - ok: "{{ '10.99.0.0/16 192.168.56.1 200' in _case1_merged }}"
+          msg: "Case 1 merged dropped unmanaged route: {{ _case1_merged }}"
+        - ok: "{{ '10.0.1.0/24 192.168.56.10' not in _case1_merged }}"
+          msg: "Case 1 merged retained stale managed route: {{ _case1_merged }}"
+        - ok: "{{ '10.0.1.0/24 192.168.56.20 100 advmss=1360' in _case1_merged }}"
+          msg: "Case 1 merged missing desired managed route: {{ _case1_merged }}"
+
+    - name: Case 2 - Plain comma-separated routes (unmanaged first)
+      vars:
+        _utils_asymmetric_routing_nm_current_routes: >-
+          10.99.0.0/16 192.168.56.1 200, 10.0.1.0/24 192.168.56.10 100 advmss=1360
+      ansible.builtin.set_fact:
+        _case2_merged: >-
+          {{ lookup('ansible.builtin.template', templates_dir ~ '/asymmetric-routing-nm-routes.j2') | trim }}
+
+    - name: Record Case 2 mismatches
+      ansible.builtin.set_fact:
+        _nm_test_failures: "{{ _nm_test_failures + [item.msg] }}"
+      when: not item.ok
+      loop:
+        - ok: "{{ '10.99.0.0/16 192.168.56.1 200' in _case2_merged }}"
+          msg: "Case 2 merged dropped unmanaged route: {{ _case2_merged }}"
+        - ok: "{{ '10.0.1.0/24 192.168.56.10' not in _case2_merged }}"
+          msg: "Case 2 merged duplicated old managed route: {{ _case2_merged }}"
+
+    - name: Case 3 - Brace-format comma-separated routes with extra NM attributes
+      vars:
+        _utils_asymmetric_routing_nm_current_routes: >-
+          { ip = 10.99.0.0/16, nh = 192.168.56.1, mt = 200, mtu = 1400, src = 192.168.56.5,
+          table = 100, onlink = true, cwnd = 10, window = 64000 },
+          { ip = 10.0.1.0/24, nh = 192.168.56.10, mt = 100, advmss = 1360 }
+      ansible.builtin.set_fact:
+        _case3_norm: >-
+          {{ lookup('ansible.builtin.template', templates_dir ~ '/asymmetric-routing-nm-routes-normalized.j2') | from_yaml }}
+        _case3_merged: >-
+          {{ lookup('ansible.builtin.template', templates_dir ~ '/asymmetric-routing-nm-routes.j2') | trim }}
+
+    - name: Record Case 3 mismatches
+      ansible.builtin.set_fact:
+        _nm_test_failures: "{{ _nm_test_failures + [item.msg] }}"
+      when: not item.ok
+      loop:
+        - ok: "{{ _case3_norm | length == 2 }}"
+          msg: "Case 3 norm expected 2 brace routes, got {{ _case3_norm | length }}: {{ _case3_norm }}"
+        - ok: >-
+            {{
+              'mtu=1400' in (_case3_norm | join(' ')) and
+              'src=192.168.56.5' in (_case3_norm | join(' ')) and
+              'table=100' in (_case3_norm | join(' ')) and
+              'onlink=true' in (_case3_norm | join(' ')) and
+              'cwnd=10' in (_case3_norm | join(' ')) and
+              'window=64000' in (_case3_norm | join(' '))
+            }}
+          msg: "Case 3 norm dropped brace attributes: {{ _case3_norm }}"
+        - ok: >-
+            {{
+              'mtu=1400' in _case3_merged and
+              'src=192.168.56.5' in _case3_merged and
+              'table=100' in _case3_merged and
+              'onlink=true' in _case3_merged and
+              'cwnd=10' in _case3_merged and
+              'window=64000' in _case3_merged
+            }}
+          msg: "Case 3 merged dropped brace attributes: {{ _case3_merged }}"
+        - ok: "{{ '10.0.1.0/24 192.168.56.20 100 advmss=1360' in _case3_merged }}"
+          msg: "Case 3 merged missing desired managed route: {{ _case3_merged }}"
+
+    - name: Assert all NetworkManager route template checks passed
+      ansible.builtin.assert:
+        that:
+          - _nm_test_failures | length == 0
+        fail_msg: "{{ _nm_test_failures | join(' | ') }}"
