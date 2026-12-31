@@ -4,7 +4,7 @@ resource "helm_release" "ingress_nginx" {
   chart            = "oci://${var.chart_config.image_registry}/${var.chart_config.chart_project}/ingress-nginx"
   namespace        = "ingress-system"
   create_namespace = true
-  version          = "4.10.0"
+  version          = "4.15.1"
 
   values = [
     yamlencode({
