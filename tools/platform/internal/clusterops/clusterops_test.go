@@ -68,10 +68,10 @@ func TestParseTarget_RejectsInvalidArgument(t *testing.T) {
 }
 
 const tenantsOutput = `{
-  "downstream_vault_endpoint": {"sensitive": false, "type": "string", "value": "https://172.16.127.250:443"},
-  "downstream_vault_ca_cert_path": {"sensitive": false, "type": "string", "value": "/example-repo/terraform/layers/platform-vault-downstream-frontend/tls/listener-ca-chain.crt"},
-  "downstream_vault_service_vip": {"sensitive": false, "type": "string", "value": "172.16.127.250"},
-  "downstream_vault_operators": {"sensitive": false, "type": ["object", {}], "value": {
+  "vault_downstream_url": {"sensitive": false, "type": "string", "value": "https://172.16.127.250:443"},
+  "vault_downstream_ca_cert_path": {"sensitive": false, "type": "string", "value": "/example-repo/terraform/layers/platform-vault-downstream-frontend/tls/listener-ca-chain.crt"},
+  "vault_downstream_service_vip": {"sensitive": false, "type": "string", "value": "172.16.127.250"},
+  "vault_downstream_operators": {"sensitive": false, "type": ["object", {}], "value": {
     "keycloak": {"frontend": {
       "auth_mount": "spire-parent-jwt-svid-provider", "role_name": "example-owner-terraform-operator-keycloak-frontend",
       "audience": "vault", "wrapper_name": "spire-fetch-example-owner-terraform-operator-keycloak-frontend",
@@ -125,9 +125,9 @@ func TestDecodeCoordinates_RejectsIncompleteOutput(t *testing.T) {
 		want  string
 	}{
 		"not json":          {[]byte("Error: Backend initialization required"), "clusterops"},
-		"empty state":       {[]byte("{}"), "downstream_vault_endpoint"},
-		"no operators":      {replaceJSON(t, `"downstream_vault_operators"`, `"renamed_operators"`), "downstream_vault_operators"},
-		"no ca":             {replaceJSON(t, `"downstream_vault_ca_cert_path"`, `"renamed_ca"`), "downstream_vault_ca_cert_path"},
+		"empty state":       {[]byte("{}"), "vault_downstream_url"},
+		"no operators":      {replaceJSON(t, `"vault_downstream_operators"`, `"renamed_operators"`), "vault_downstream_operators"},
+		"no ca":             {replaceJSON(t, `"vault_downstream_ca_cert_path"`, `"renamed_ca"`), "vault_downstream_ca_cert_path"},
 		"unknown vault":     {replaceJSON(t, `"vault": "bastion"`, `"vault": "production"`), "production"},
 		"empty kv path":     {replaceJSON(t, `"kv_path": "example-owner/keycloak/frontend/cluster-config"`, `"kv_path": ""`), "keycloak/frontend"},
 		"empty role":        {replaceJSON(t, `"role_name": "example-owner-terraform-operator-keycloak-frontend"`, `"role_name": ""`), "keycloak/frontend"},
