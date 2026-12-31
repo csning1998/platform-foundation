@@ -52,12 +52,12 @@ resource "local_file" "inventory" {
 
 action "ansible_playbook_run" "run_playbook" {
   config {
-    playbooks               = var.playbook_paths
+    playbooks               = var.ansible_config.playbook_paths
     inventory_files         = [caller.filename]
     extra_vars              = var.extra_vars
     verbosity               = var.ansible_config.verbosity
     ansible_playbook_binary = "ansible-playbook"
-    tags                    = var.ansible_tags
-    skip_tags               = var.ansible_skip_tags
+    tags                    = var.ansible_config.tags
+    skip_tags               = var.ansible_config.skip_tags
   }
 }

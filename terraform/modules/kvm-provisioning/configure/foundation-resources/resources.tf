@@ -22,8 +22,7 @@ resource "libvirt_network" "nat_networks" {
     local_only = "yes"
   }
 
-  # Global Infrastructure DNS SSoT (Requires Libvirt Provider >= 0.9.7)
-  # Groups hostnames by IP to prevent duplicate IP entries and potential SERVFAIL issues.
+  # global_dns_hosts groups hostnames by IP to avoid duplicate libvirt DNS entries that trigger SERVFAIL.
   dns = {
     enable = "yes"
     host   = local.global_dns_hosts
@@ -52,9 +51,7 @@ resource "libvirt_network" "hostonly_networks" {
   }
 }
 
-# Storage Pools
-# Dedicated storage pools MUST reside outside the default Libvirt images directory
-# to prevent nested pools from appearing as spurious volume allocations within the parent pool.
+# Dedicated pools stay outside the default images directory to prevent nested-pool volume conflicts.
 resource "libvirt_pool" "storage_pools" {
   for_each = local.unique_pools
 
