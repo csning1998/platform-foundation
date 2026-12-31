@@ -1,4 +1,3 @@
----
 {%- set _addr = platform_microk8s_service_cidr.split('/')[0].split('.') -%}
 {%- set _prefix = platform_microk8s_service_cidr.split('/')[1] | int -%}
 {%- set _ip_int = (_addr[0] | int) * 16777216 + (_addr[1] | int) * 65536 + (_addr[2] | int) * 256 + (_addr[3] | int) -%}
@@ -8,6 +7,7 @@
 {%- set _o2 = (_first_ip_int // 65536) % 256 -%}
 {%- set _o3 = (_first_ip_int // 256) % 256 -%}
 {%- set _o4 = _first_ip_int % 256 -%}
+---
 version: 0.2.0
 extraCNIEnv:
   IPv4_SUPPORT: "true"

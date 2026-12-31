@@ -54,7 +54,8 @@
     utils_vault_agent_cert_base_dir: "/etc/ssl/certs"
     utils_vault_agent_cert_dirs:
       - "/etc/ssl/certs"
-    utils_vault_agent_wait_file: "/etc/ssl/certs/ca-certificates.crt"
+    utils_vault_agent_wait_file: >-
+      {{ '/etc/pki/tls/certs/ca-bundle.crt' if ansible_os_family == 'RedHat' else '/etc/ssl/certs/ca-certificates.crt' }}
     utils_vault_agent_post_command: >-
       {{ 'update-ca-trust extract' if ansible_os_family == 'RedHat' else 'update-ca-certificates' }}
     utils_vault_agent_vault_downstream_url: "{{ platform_microk8s_vault_downstream_url }}"

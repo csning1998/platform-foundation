@@ -33,7 +33,7 @@
       ansible.builtin.command: >-
         {{ 'update-ca-trust extract' if ansible_os_family == 'RedHat' else 'update-ca-certificates' }}
       register: platform_microk8s_ca_update_result
-      changed_when: "'0 added, 0 removed' not in platform_microk8s_ca_update_result.stdout"
+      changed_when: ansible_os_family != 'RedHat' and ('0 added, 0 removed' not in platform_microk8s_ca_update_result.stdout)
 
     - name: "B1f. Download Vault PKI Issuing CA directly from Vault API"
       ansible.builtin.get_url:
