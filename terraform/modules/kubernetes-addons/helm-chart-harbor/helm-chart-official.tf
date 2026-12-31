@@ -115,7 +115,7 @@ locals {
   )
 
   ca_bundle_values = var.ca_bundle != null ? {
-    caBundleSecretName = var.ca_bundle.secret_name
+    caBundleSecretName = kubernetes_secret_v1.harbor_ca_bundle[0].metadata[0].name
   } : {}
 
   admin_password_values = var.harbor_config.existing_secret_admin_password != null && trimspace(var.harbor_config.existing_secret_admin_password) != "" ? {
@@ -140,9 +140,10 @@ resource "helm_release" "harbor" {
   version          = var.helm_config.version
   namespace        = var.helm_config.namespace
   timeout          = var.helm_config.timeout
-  create_namespace = var.helm_config.create_namespace
+  create_namespace = false
 
   depends_on = [
+    kubernetes_namespace_v1.harbor,
     kubernetes_secret_v1.harbor_ca_bundle
   ]
 
