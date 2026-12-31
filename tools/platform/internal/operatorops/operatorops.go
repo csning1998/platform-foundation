@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/hashicorp/hcl/v2"
@@ -231,6 +232,10 @@ func findTerraformSubcommand(args []string) (string, []string) {
 			i++
 			continue
 		}
+		switch arg {
+		case "-h", "-help", "--help", "-v", "-version", "--version":
+			return "", nil
+		}
 		if strings.HasPrefix(arg, "-") {
 			continue
 		}
@@ -254,16 +259,27 @@ func hasHelpFlag(args []string) bool {
 func hasDestroyFlag(args []string) bool {
 	destroy := false
 	for _, arg := range args {
-		switch arg {
-		case "--":
+		if arg == "--" {
 			return destroy
-		case "-destroy", "-destroy=true":
+		}
+		if arg == "-destroy" || arg == "--destroy" {
 			destroy = true
-		case "-destroy=false":
-			destroy = false
+			continue
+		}
+		if raw, ok := cutDestroyFlagValue(arg); ok {
+			if parsed, err := strconv.ParseBool(raw); err == nil {
+				destroy = parsed
+			}
 		}
 	}
 	return destroy
+}
+
+func cutDestroyFlagValue(arg string) (string, bool) {
+	if raw, ok := strings.CutPrefix(arg, "-destroy="); ok {
+		return raw, true
+	}
+	return strings.CutPrefix(arg, "--destroy=")
 }
 
 // PrepareTerraform resolves the terraform executable prior to fetching a JWT-SVID, preventing credential issuance when terraform is absent from PATH.
