@@ -115,7 +115,8 @@ variable "network_infrastructure_map" {
       tags = optional(list(string))
       ports = optional(map(object({
         frontend_port            = number
-        backend_port             = number
+        backend_port             = optional(number)
+        protocol                 = optional(string)
         health_check_type        = optional(string)
         health_check_http_path   = optional(string)
         health_check_http_expect = optional(string)
