@@ -4,6 +4,11 @@ data "terraform_remote_state" "platform_spire_child" {
   config  = { address = "${local._state_base}/platform-spire-child" }
 }
 
+data "terraform_remote_state" "platform_spire_child_addons" {
+  backend = "http"
+  config  = { address = "${local._state_base}/platform-spire-child-addons" }
+}
+
 data "terraform_remote_state" "security_vault_downstream_tenants" {
   backend = "http"
   config  = { address = "${local._state_base}/security-vault-downstream-tenants" }
@@ -12,6 +17,11 @@ data "terraform_remote_state" "security_vault_downstream_tenants" {
 data "terraform_remote_state" "platform_spire_parent" {
   backend = "http"
   config  = { address = "${local._state_base}/platform-spire-parent" }
+}
+
+data "terraform_remote_state" "provision_spire_parent" {
+  backend = "http"
+  config  = { address = "${local._state_base}/provision-spire-parent" }
 }
 
 data "terraform_remote_state" "security_vault_downstream_pki" {
@@ -26,8 +36,7 @@ ephemeral "vault_kv_secret_v2" "spire_child" {
   name  = local.spire_child_kv_paths.cluster
 }
 
-# Cluster readiness checks MUST re-validate quorum convergence during apply operations
-# because concurrent disk writes from sibling layers destabilize etcd consensus.
+# Re-checks cluster health after platform-spire-child-addons completes Cilium and cert-manager installation.
 ephemeral "talos_cluster_health" "this" {
   client_configuration = {
     ca_certificate     = ephemeral.vault_kv_secret_v2.spire_child.data["talos_ca_certificate_b64"]
@@ -40,8 +49,7 @@ ephemeral "talos_cluster_health" "this" {
   timeout = "10m"
 }
 
-# The cluster CA reaches the Parent through a kubeconfig. The CA is public, and reading the CA here keeps the kubeconfig
-# free of the ephemeral admin credentials.
+# Reads the public cluster CA here to exclude ephemeral admin credentials from the Parent kubeconfig.
 data "kubernetes_config_map_v1" "root_ca" {
   depends_on = [ephemeral.talos_cluster_health.this]
 

@@ -19,7 +19,11 @@ output "spire_child_agent_endpoint" {
   }
 }
 
-output "spire_child_registrar_kv_path" {
-  description = "Downstream KV path of the kubeconfig of the registrar of the Child, for the roles that run spire-server in the pod of the Child server."
-  value       = local.spire_child_kv_paths.registrar
+output "spire_child_api_server" {
+  description = "Coordinates for direct SPIRE Parent JWT-SVID authentication to the Child Kubernetes API for spire-server exec."
+  value = {
+    url          = local.spire_child_api_server_vip_url
+    ca_cert_b64  = base64encode(data.kubernetes_config_map_v1.root_ca.data["ca.crt"])
+    jwt_audience = local.state.platform_spire_child.spire_child_endpoints.kubernetes_jwt_audience
+  }
 }
