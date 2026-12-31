@@ -19,7 +19,7 @@ resource "kubernetes_manifest" "observability_vault_secret_store" {
               mountPath = var.vault_config.auth_mount_path
               role      = var.vault_config.role_name
               serviceAccountRef = {
-                name = "default"
+                name = var.target_config.service_account_name
               }
             }
           }
