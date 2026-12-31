@@ -11,6 +11,7 @@ resource "keycloak_realm" "infra_realm" {
   login_with_email_allowed = true
   reset_password_allowed   = true
   remember_me              = true
+  organizations_enabled    = true
 
   internationalization {
     supported_locales = ["en", "zh-CN"]
@@ -18,7 +19,20 @@ resource "keycloak_realm" "infra_realm" {
   }
 }
 
-# Injects the target audience claim required by Vault OIDC backend token verification.
+resource "keycloak_organization" "organizations" {
+  for_each = { for k, v in var.keycloak_groups : k => v if v.parent == null && lookup(v.attributes, "type", "") == "org" }
+
+  realm = keycloak_realm.infra_realm.id
+  name  = each.key
+  alias = each.key
+
+  domain {
+    name     = local.state.foundation_libvirt_resources.foundation_network_global.domain_suffix
+    verified = true
+  }
+}
+
+# This mapper injects the target audience claim required by Vault OIDC backend token verification.
 resource "keycloak_openid_audience_protocol_mapper" "vault_audience" {
   realm_id  = keycloak_realm.infra_realm.id
   client_id = keycloak_openid_client.clients["vault_frontend"].id
@@ -35,10 +49,6 @@ resource "keycloak_group" "root_groups" {
   name     = each.key
 
   attributes = each.value.attributes
-
-  lifecycle {
-    prevent_destroy = true
-  }
 }
 
 resource "keycloak_group" "subgroups" {
@@ -48,10 +58,6 @@ resource "keycloak_group" "subgroups" {
   parent_id = keycloak_group.root_groups[each.value.parent].id
 
   attributes = each.value.attributes
-
-  lifecycle {
-    prevent_destroy = true
-  }
 }
 
 resource "keycloak_user" "users" {
@@ -65,8 +71,13 @@ resource "keycloak_user" "users" {
   email_verified = true
 
   initial_password {
-    value     = each.value.password
-    temporary = false
+    value     = data.vault_kv_secret_v2.oidc_user_initial_passwords.data[each.key]
+    temporary = true
+  }
+
+  # Keycloak appends UPDATE_PASSWORD when temporary = true; ignore drift after initial provisioning.
+  lifecycle {
+    ignore_changes = [required_actions]
   }
 }
 

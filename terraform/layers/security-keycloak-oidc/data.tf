@@ -9,9 +9,26 @@ data "terraform_remote_state" "security_vault_downstream_pki" {
   config  = { address = "${local._state_base}/security-vault-downstream-pki" }
 }
 
+data "terraform_remote_state" "security_vault_downstream_credentials" {
+  backend = "http"
+  config  = { address = "${local._state_base}/security-vault-downstream-credentials" }
+}
+
+# keycloak/keycloak 5.7.0 lacks write-only initial_password.value_wo, preventing ephemeral vault_kv_secret_v2 use here.
+data "vault_kv_secret_v2" "oidc_user_initial_passwords" {
+  provider = vault.downstream
+  mount    = local.state.security_vault_downstream_credentials.credential_paths.keycloak_oidc_users.mount
+  name     = local.state.security_vault_downstream_credentials.credential_paths.keycloak_oidc_users.path
+}
+
 data "terraform_remote_state" "platform_keycloak_frontend" {
   backend = "http"
   config  = { address = "${local._state_base}/platform-keycloak-frontend" }
+}
+
+data "terraform_remote_state" "platform_keycloak_frontend_operators" {
+  backend = "http"
+  config  = { address = "${local._state_base}/platform-keycloak-frontend-operators" }
 }
 
 ephemeral "vault_kv_secret_v2" "keycloak_admin" {
@@ -32,7 +49,14 @@ ephemeral "vault_kv_secret_v2" "keycloak_cluster" {
   name     = local.state.foundation_libvirt_resources.foundation_vault_path.kv_paths["keycloak"]["frontend"].cluster_config
 }
 
-# Cluster readiness checks MUST re-validate quorum convergence during apply operations.
+ephemeral "vault_kv_secret_v2" "harbor_upstream_robot" {
+  count    = local.flux_auth_enabled ? 1 : 0
+  provider = vault.downstream
+  mount    = "secret"
+  name     = local.downstream_kv_paths["harbor-upstream"]["frontend"].robot
+}
+
+# This health check re-validates etcd quorum convergence during apply operations.
 ephemeral "talos_cluster_health" "this" {
   count = local.is_runtime_talos ? 1 : 0
 
