@@ -1,5 +1,7 @@
 
 terraform {
+  required_version = "~> 1.17.0"
+
   required_providers {
     vault = {
       source  = "hashicorp/vault"
@@ -17,20 +19,19 @@ terraform {
   }
 }
 
-# The .envrc of the layer routes VAULT_ADDR to the platform-foundation Vault Proxy. The tenant ACL grants sign-intermediate on pki-intermediate-vault-downstream.
+# .envrc routes VAULT_ADDR to the Vault Proxy for pki-intermediate-vault-downstream signing.
 provider "vault" {
   alias            = "bastion"
   skip_child_token = true
 }
 
-# Downstream Provider: the administrator operator through its SPIRE Parent JWT-SVID, not the root token
-# which security-vault-downstream-tenants uses for its own bootstrap operations.
+# Authenticates the Downstream administrator operator with its SPIRE Parent JWT-SVID.
 provider "vault" {
   alias        = "downstream"
   address      = local.downstream_vault.endpoint
-  ca_cert_file = local.state.platform_vault_downstream_frontend.vault_endpoint.ca_cert_path
+  ca_cert_file = local.state.platform_vault_downstream_frontend.vault_downstream_endpoint.ca_cert_path
 
-  # The JWT-SVID arrives through TERRAFORM_VAULT_AUTH_JWT from platform terraform and is excluded from the state.
+  # Receives the JWT-SVID via TERRAFORM_VAULT_AUTH_JWT to keep tokens out of state.
   auth_login_jwt {
     mount = local.terraform_operator.auth_mount
     role  = local.terraform_operator.role_name
