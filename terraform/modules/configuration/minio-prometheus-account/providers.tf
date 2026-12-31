@@ -9,9 +9,9 @@ terraform {
       source  = "hashicorp/vault"
       version = "5.13.0"
     }
-    external = {
-      source  = "hashicorp/external"
-      version = "2.4.0"
+    local = {
+      source  = "hashicorp/local"
+      version = "2.9.1"
     }
   }
 }

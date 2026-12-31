@@ -5,6 +5,7 @@ resource "minio_iam_user" "this" {
   force_destroy = true
 }
 
+# aminueza/minio 3.12.0 does not expose secret_key_wo on minio_iam_service_account.
 resource "minio_iam_service_account" "this" {
   target_user = minio_iam_user.this.name
 }
@@ -41,26 +42,27 @@ locals {
   jwt_payload_b64 = replace(replace(replace(base64encode(local.jwt_payload), "+", "-"), "/", "_"), "=", "")
 
   jwt_signing_input = "${local.jwt_header_b64}.${local.jwt_payload_b64}"
-  jwt               = "${local.jwt_signing_input}.${data.external.jwt_signature.result.signature}"
+  jwt               = "${local.jwt_signing_input}.${jsondecode(ephemeral.local_command.jwt_signature.stdout).signature}"
 }
 
-# sign-jwt.sh signs HS512 via openssl with secret on stdin because Terraform lacks a native HMAC function.
-data "external" "jwt_signature" {
-  program = ["bash", "${path.module}/scripts/sign-jwt.sh"]
-
-  query = {
+# sign-jwt.sh reads JSON on stdin in Python to compute HS512 without exposing secrets in argv or state.
+ephemeral "local_command" "jwt_signature" {
+  command   = "bash"
+  arguments = ["${path.module}/scripts/sign-jwt.sh"]
+  stdin = jsonencode({
     secret        = minio_iam_service_account.this.secret_key
     signing_input = local.jwt_signing_input
-  }
+  })
 }
 
 resource "vault_kv_secret_v2" "this" {
   mount = "secret"
   name  = var.account_config.vault_secret_path
 
-  data_json = jsonencode({
+  data_json_wo = jsonencode({
     access_key   = minio_iam_service_account.this.access_key
     secret_key   = minio_iam_service_account.this.secret_key
     bearer_token = local.jwt
   })
+  data_json_wo_version = var.account_config.secret_version
 }

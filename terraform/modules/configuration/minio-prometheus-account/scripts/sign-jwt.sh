@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-eval "$(jq -r '@sh "SECRET=\(.secret) SIGNING_INPUT=\(.signing_input)"')"
+# Compute HS512 in-process from stdin JSON to keep the secret out of argv.
+exec python3 -c '
+import base64, hashlib, hmac, json, sys
 
-SIGNATURE=$(printf '%s' "$SIGNING_INPUT" | openssl dgst -sha512 -hmac "$SECRET" -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=')
-
-jq -n --arg signature "$SIGNATURE" '{"signature": $signature}'
+payload = json.load(sys.stdin)
+secret = payload["secret"].encode("utf-8")
+signing_input = payload["signing_input"].encode("utf-8")
+digest = hmac.new(secret, signing_input, hashlib.sha512).digest()
+signature = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
+json.dump({"signature": signature}, sys.stdout)
+'
