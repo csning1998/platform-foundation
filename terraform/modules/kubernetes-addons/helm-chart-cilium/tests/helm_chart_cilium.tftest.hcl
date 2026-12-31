@@ -46,6 +46,11 @@ run "renders_clustermesh_ca_bundle_and_cluster_scoped_hubble_cn" {
   }
 
   assert {
+    condition     = output.hubble_tls_domains == output.hubble_tls.domains && output.hubble_tls_certificates == output.hubble_tls.certificates
+    error_message = "Deprecated Expand-Contract Hubble TLS outputs must mirror hubble_tls."
+  }
+
+  assert {
     condition     = contains(keys(output.inline_manifests), "cilium-mesh-ca")
     error_message = "inline_manifests must include cilium-mesh-ca when clustermesh is enabled."
   }

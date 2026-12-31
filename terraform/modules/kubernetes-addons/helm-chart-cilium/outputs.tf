@@ -32,6 +32,24 @@ output "hubble_tls" {
   }
 }
 
+# Deprecated Expand-Contract aliases kept until Wave 4 layers migrate to hubble_tls.
+output "hubble_tls_domains" {
+  description = "Deprecated Expand-Contract alias for hubble_tls.domains."
+  value       = var.hubble_config.enabled ? local.hubble_tls_domains : []
+}
+
+output "hubble_tls_certificates" {
+  description = "Deprecated Expand-Contract alias for hubble_tls.certificates."
+  value = var.hubble_config.enabled ? {
+    for name, cert in local.hubble_tls_certificates : name => {
+      namespace   = "kube-system"
+      common_name = cert.common_name
+      dns_names   = [cert.common_name]
+      usages      = cert.usages
+    }
+  } : {}
+}
+
 output "telemetry_endpoints" {
   description = "Configured Prometheus scrape endpoints for cilium-agent, cilium-operator, and Hubble. Null when telemetry_config.enabled is false."
   value = var.telemetry_config.enabled ? {
