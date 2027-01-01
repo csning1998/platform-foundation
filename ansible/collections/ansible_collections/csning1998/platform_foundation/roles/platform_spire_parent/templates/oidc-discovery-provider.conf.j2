@@ -1,5 +1,5 @@
 log_level = "{{ platform_spire_parent_oidc_log_level }}"
-domains   = ["{{ spire_oidc_domain }}"]
+domains   = ["{{ platform_spire_parent_oidc_fqdn }}"]
 
 server_api {
   address = "unix://{{ utils_common_defaults_spire_dir_data }}/private/api.sock"
@@ -8,7 +8,7 @@ server_api {
 serving_cert_file {
   cert_file_path = "{{ platform_spire_parent_oidc_cert_path }}"
   key_file_path  = "{{ platform_spire_parent_oidc_key_path }}"
-  addr           = "{{ spire_parent_node_ip }}:{{ platform_spire_parent_oidc_bind_port }}"
+  addr           = "{{ platform_spire_parent_spire_parent_ip }}:{{ platform_spire_parent_oidc_bind_port }}"
 }
 
 health_checks {

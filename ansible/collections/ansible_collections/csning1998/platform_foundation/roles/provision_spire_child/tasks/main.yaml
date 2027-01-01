@@ -4,21 +4,53 @@
 - name: "Assert caller supplied required coordinates"
   ansible.builtin.assert:
     that:
-      - operator_vault_url | default('') | length > 0
-      - operator_vault_ca_cert_path | default('') | length > 0
-      - provision_spire_child_cluster_name | default('') | length > 0
-      - provision_spire_child_kubeconfig_vault_path | default('') | length > 0
-      - provision_spire_child_upstream_agent_alias | default('') | length > 0
-      - provision_spire_child_server_spiffe_id | default('') | length > 0
-      - provision_spire_child_upstream_agent_namespace | default('') | length > 0
-      - provision_spire_child_upstream_agent_sa | default('') | length > 0
-      - provision_spire_child_server_namespace | default('') | length > 0
-      - provision_spire_child_server_sa | default('') | length > 0
-      - provision_spire_child_operator_wrapper | default('') | length > 0
-      - provision_spire_child_operator_role | default('') | length > 0
-      - provision_spire_child_operator_auth_mount | default('') | length > 0
+      - provision_spire_child_vault_operator_url is defined
+      - provision_spire_child_vault_operator_url is string
+      - (provision_spire_child_vault_operator_url | trim | length) > 0
+      - provision_spire_child_vault_operator_ca_cert_path is defined
+      - provision_spire_child_vault_operator_ca_cert_path is string
+      - (provision_spire_child_vault_operator_ca_cert_path | trim | length) > 0
+      - provision_spire_child_cluster_name is defined
+      - provision_spire_child_cluster_name is string
+      - (provision_spire_child_cluster_name | trim | length) > 0
+      - provision_spire_child_kubeconfig_vault_path is defined
+      - provision_spire_child_kubeconfig_vault_path is string
+      - (provision_spire_child_kubeconfig_vault_path | trim | length) > 0
+      - provision_spire_child_upstream_agent_alias is defined
+      - provision_spire_child_upstream_agent_alias is string
+      - (provision_spire_child_upstream_agent_alias | trim | length) > 0
+      - provision_spire_child_server_spiffe_id is defined
+      - provision_spire_child_server_spiffe_id is string
+      - (provision_spire_child_server_spiffe_id | trim | length) > 0
+      - provision_spire_child_upstream_agent_namespace is defined
+      - provision_spire_child_upstream_agent_namespace is string
+      - (provision_spire_child_upstream_agent_namespace | trim | length) > 0
+      - provision_spire_child_upstream_agent_sa is defined
+      - provision_spire_child_upstream_agent_sa is string
+      - (provision_spire_child_upstream_agent_sa | trim | length) > 0
+      - provision_spire_child_server_namespace is defined
+      - provision_spire_child_server_namespace is string
+      - (provision_spire_child_server_namespace | trim | length) > 0
+      - provision_spire_child_server_sa is defined
+      - provision_spire_child_server_sa is string
+      - (provision_spire_child_server_sa | trim | length) > 0
+      - provision_spire_child_operator_wrapper is defined
+      - provision_spire_child_operator_wrapper is string
+      - (provision_spire_child_operator_wrapper | trim | length) > 0
+      - provision_spire_child_operator_spiffe_id is defined
+      - provision_spire_child_operator_spiffe_id is string
+      - (provision_spire_child_operator_spiffe_id | trim | length) > 0
+      - provision_spire_child_operator_role is defined
+      - provision_spire_child_operator_role is string
+      - (provision_spire_child_operator_role | trim | length) > 0
+      - provision_spire_child_operator_auth_mount is defined
+      - provision_spire_child_operator_auth_mount is string
+      - (provision_spire_child_operator_auth_mount | trim | length) > 0
     fail_msg: >-
-      provision-spire-child MUST supply the Downstream Vault coordinates, the Child cluster name,
+      provision_spire_child requires non-empty values for
+      provision_spire_child_vault_operator_url,
+      provision_spire_child_vault_operator_ca_cert_path,
+      the Child cluster name, kubeconfig KV path, operator coordinates,
       and every SPIFFE ID and selector.
 
 - name: "Deliver k8s_psat kubeconfig"
@@ -28,11 +60,12 @@
         name: csning1998.platform_foundation.utils_vault_kv2_read
       vars:
         utils_vault_kv2_read_access:
-          endpoint: "{{ operator_vault_url }}"
-          ca_cert_path: "{{ operator_vault_ca_cert_path }}"
+          endpoint: "{{ provision_spire_child_vault_operator_url }}"
+          ca_cert_path: "{{ provision_spire_child_vault_operator_ca_cert_path }}"
           auth_mount: "{{ provision_spire_child_operator_auth_mount }}"
           role: "{{ provision_spire_child_operator_role }}"
           wrapper: "{{ provision_spire_child_operator_wrapper }}"
+          spiffe_id: "{{ provision_spire_child_operator_spiffe_id }}"
         utils_vault_kv2_read_secrets:
           - path: "{{ provision_spire_child_kubeconfig_vault_path }}"
             as: child_kubeconfig
@@ -103,11 +136,13 @@
         _provision_spire_child_classified: >-
           {{
             _provision_spire_child_classified | default([]) +
-            [{
-              'entry': item.item,
-              'current_ids': _current_ids | from_json,
-              'stale_ids': _all_ids | difference(_current_ids | from_json)
-            }]
+            [
+              {
+                'entry': item.item,
+                'current_ids': _current_ids | from_json,
+                'stale_ids': _all_ids | difference(_current_ids | from_json)
+              }
+            ]
           }}
       vars:
         _entries: "{{ (item.stdout | from_json).entries | default([], true) }}"
@@ -115,11 +150,11 @@
         _current_ids: >-
           {%- set ids = [] -%}
           {%- for e in _entries -%}
-          {%- set sels = e.selectors | map(attribute='type')
-                | zip(e.selectors | map(attribute='value')) | map('join', ':') | sort | list -%}
-          {%- if e.parent_id.path == item.item.parent_path
-                and (e.downstream | default(false)) == item.item.downstream
-                and sels == (item.item.selectors | sort | list) -%}
+          {%- set sels = e.selectors | map(attribute='type') |
+                zip(e.selectors | map(attribute='value')) | map('join', ':') | sort | list -%}
+          {%- if e.parent_id.path == item.item.parent_path and
+                (e.downstream | default(false)) == item.item.downstream and
+                sels == (item.item.selectors | sort | list) -%}
           {%- set _ = ids.append(e.id) -%}
           {%- endif -%}
           {%- endfor -%}

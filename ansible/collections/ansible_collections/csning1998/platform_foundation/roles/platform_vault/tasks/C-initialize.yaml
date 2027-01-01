@@ -21,7 +21,7 @@
         - platform_vault_init_result.rc != 0
         - "'Vault is already initialized' not in platform_vault_init_result.stderr"
 
-    - name: "C1c. Take the Vault Proxy route of identity {{ project_code }}"
+    - name: "C1c. Take the Vault Proxy route of identity {{ platform_vault_owner_code }}"
       ansible.builtin.include_role:
         name: csning1998.platform_foundation.utils_vault_operator_login
       vars:
@@ -33,10 +33,10 @@
       ansible.builtin.include_role:
         name: csning1998.platform_foundation.utils_vault_api
       vars:
-        utils_vault_api_endpoint: "{{ operator_vault_url }}"
-        utils_vault_api_ca_cert_path: "{{ operator_vault_ca_cert_path }}"
-        utils_vault_api_client_cert: "{{ operator_vault_client_cert | default('', true) }}"
-        utils_vault_api_client_key: "{{ operator_vault_client_key | default('', true) }}"
+        utils_vault_api_endpoint: "{{ platform_vault_vault_operator_url }}"
+        utils_vault_api_ca_cert_path: "{{ platform_vault_vault_operator_ca_cert_path }}"
+        utils_vault_api_client_cert: "{{ platform_vault_vault_operator_client_cert_path | default('', true) }}"
+        utils_vault_api_client_key: "{{ platform_vault_vault_operator_client_key_path | default('', true) }}"
         utils_vault_api_token: "{{ utils_vault_operator_login_token }}"
         utils_vault_api_method: "POST"
         utils_vault_api_path: "secret/data/{{ platform_vault_init_kv_path }}"
@@ -66,7 +66,7 @@
           could not be persisted to the Bastion Vault, and they have been saved to
           {{ platform_vault_emergency_init_path }} on the Ansible control
           machine (mode 0600). Retrieve them manually, complete the write to the
-          Bastion Vault through the {{ project_code }} Vault Proxy, then delete that file.
+          Bastion Vault through the {{ platform_vault_owner_code }} Vault Proxy, then delete that file.
       ansible.builtin.fail:
         msg: >-
           {{ ansible_failed_result.msg | default('refer to the task output above') }}

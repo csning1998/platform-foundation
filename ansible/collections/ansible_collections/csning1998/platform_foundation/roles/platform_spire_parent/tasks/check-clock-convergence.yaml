@@ -1,0 +1,107 @@
+---
+- name: "Clock: Enforce UTC timezone on SPIRE Parent host"
+  become: true
+  community.general.timezone:
+    name: UTC
+
+- name: "Clock: Load ptp_kvm kernel module when supported"
+  become: true
+  community.general.modprobe:
+    name: ptp_kvm
+    state: present
+  failed_when: false
+
+- name: "Clock: Check whether /dev/ptp_kvm is available"
+  ansible.builtin.stat:
+    path: /dev/ptp_kvm
+  register: _platform_spire_parent_ptp_kvm_stat
+
+- name: "Clock: Persist ptp_kvm kernel module across reboots"
+  become: true
+  when: _platform_spire_parent_ptp_kvm_stat.stat.exists
+  ansible.builtin.copy:
+    content: "ptp_kvm\n"
+    dest: /etc/modules-load.d/ptp_kvm.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: "Clock: Configure chrony PHC refclock using /dev/ptp_kvm"
+  become: true
+  when: _platform_spire_parent_ptp_kvm_stat.stat.exists
+  ansible.builtin.copy:
+    content: |
+      # Binds chrony to the KVM virtual PTP hardware clock with prefer so it wins over default NTS prefer pools.
+      refclock PHC /dev/ptp_kvm poll 3 dpoll -2 offset 0 prefer
+    dest: >-
+      {{
+        '/etc/chrony/conf.d/60-ptp-kvm.conf'
+        if ansible_facts['os_family'] == 'Debian'
+        else '/etc/chrony.d/60-ptp-kvm.conf'
+      }}
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart chrony Service
+
+- name: "Clock: Flush chrony handler before convergence verification"
+  ansible.builtin.meta: flush_handlers
+
+- name: "Clock: Check clock convergence via chronyc tracking"
+  become: true
+  ansible.builtin.command:
+    cmd: chronyc tracking
+  register: _platform_spire_parent_chronyc_tracking
+  changed_when: false
+  retries: 12
+  delay: 5
+  vars:
+    _sys_m: >-
+      {{
+        _platform_spire_parent_chronyc_tracking.stdout | default('')
+        | regex_findall('System time\s*:\s*([0-9.]+)\s+seconds')
+      }}
+    _disp_m: >-
+      {{
+        _platform_spire_parent_chronyc_tracking.stdout | default('')
+        | regex_findall('Root dispersion\s*:\s*([0-9.]+)\s+seconds')
+      }}
+    _leap_m: >-
+      {{
+        _platform_spire_parent_chronyc_tracking.stdout | default('')
+        | regex_findall('Leap status\s*:\s*(.+)')
+      }}
+    _sys_val: "{{ (_sys_m[0] | float) if _sys_m else 999.0 }}"
+    _disp_val: "{{ (_disp_m[0] | float) if _disp_m else 999.0 }}"
+    _leap_val: "{{ (_leap_m[0] | trim) if _leap_m else 'Not synchronised' }}"
+  until:
+    - _leap_val == 'Normal'
+    - ((_sys_val | float) + (_disp_val | float)) < 1.0
+
+- name: "Clock: Assert absolute skew bound stays strictly below 1s"
+  ansible.builtin.assert:
+    that:
+      - _leap_val == 'Normal'
+      - ((_sys_val | float) + (_disp_val | float)) < 1.0
+    fail_msg: >-
+      Host clock is not converged within the 1s error bound (guarantees < 2s pairwise skew).
+      leap={{ _leap_val }} system_time={{ _sys_val }} root_dispersion={{ _disp_val }}
+  vars:
+    _sys_m: >-
+      {{
+        _platform_spire_parent_chronyc_tracking.stdout | default('')
+        | regex_findall('System time\s*:\s*([0-9.]+)\s+seconds')
+      }}
+    _disp_m: >-
+      {{
+        _platform_spire_parent_chronyc_tracking.stdout | default('')
+        | regex_findall('Root dispersion\s*:\s*([0-9.]+)\s+seconds')
+      }}
+    _leap_m: >-
+      {{
+        _platform_spire_parent_chronyc_tracking.stdout | default('')
+        | regex_findall('Leap status\s*:\s*(.+)')
+      }}
+    _sys_val: "{{ (_sys_m[0] | float) if _sys_m else 999.0 }}"
+    _disp_val: "{{ (_disp_m[0] | float) if _disp_m else 999.0 }}"
+    _leap_val: "{{ (_leap_m[0] | trim) if _leap_m else 'Not synchronised' }}"

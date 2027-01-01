@@ -59,7 +59,7 @@
 # A routine OS disk rebuild MUST preserve persistent SPIRE CA keys on the persistent data volume
 # while intentional greenfield re-initialization purges datastore state.
 - name: "A4. Reinitialize the SPIRE trust domain for a deliberate greenfield reset"
-  when: spire_parent_trust_domain_reinitialization | default(false) | bool
+  when: platform_spire_parent_trust_domain_reinitialization | bool
   block:
     - name: "A4a. Check whether the SPIRE Server unit is installed yet"
       ansible.builtin.stat:

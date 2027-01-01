@@ -16,6 +16,7 @@ ProtectClock=yes
 ReadWritePaths={{ utils_common_defaults_spire_dir_data }}
 PrivateTmp=yes
 NoNewPrivileges=yes
+Environment="TZ=UTC"
 EnvironmentFile={{ platform_spire_parent_upstream_env_path }}
 ExecStart=/usr/local/bin/spire-server run -config {{ utils_common_defaults_spire_dir_config }}/server.conf
 KillMode=process
