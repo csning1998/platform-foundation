@@ -10,7 +10,7 @@ mock_provider "vault" {
         talos_client_certificate_b64 = "QUFF"
         talos_client_key_b64         = "QUFF"
         username_puller              = "robot$puller"
-        password_puller              = "mock-pass"  # gitleaks:allow
+        password_puller              = "mock-pass" # gitleaks:allow
       }
     }
   }
