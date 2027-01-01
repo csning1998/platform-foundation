@@ -1,5 +1,5 @@
 
-# The names derive from the inputs alone, hence the listener certificate reads the output before the release exists.
+# This output derives DNS names from inputs alone to feed listener certificates before the Helm release exists.
 output "listener_names" {
   description = "DNS names which the listener certificate MUST contain: the Service, the active Service, the headless Service, and every raft peer under the cluster domain."
   value = {
@@ -19,5 +19,17 @@ output "vault_servers" {
     container = local.release_name
     release   = "${helm_release.vault.name}-${helm_release.vault.metadata.revision}"
     seal      = local.transit_enabled ? "transit" : "shamir"
+  }
+}
+
+output "raft_storage" {
+  description = "Effective Raft storage configuration for deterministic single-node or HA local PV binding."
+  value = {
+    mode              = local.static_local_enabled ? "static_local" : "dynamic"
+    storage_class     = local.effective_storage_class
+    local_path        = local.static_local_enabled ? var.vault_config.static_local_path : null
+    reclaim_policy    = local.static_local_enabled ? kubernetes_storage_class_v1.raft_local[0].reclaim_policy : null
+    node_affinity_key = local.static_local_enabled ? local.static_local_affinity : null
+    pv_count          = length(local.static_local_pv_keys)
   }
 }

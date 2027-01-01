@@ -2,11 +2,10 @@
 locals {
   gateway_api_enabled = var.cilium_config.gateway_api != null
 
-  # The mTLS certificates of the Hubble server and relay gRPC endpoints contain these names.
+  # hubble_tls_domains lists the names included in Hubble server and relay gRPC mTLS certificates.
   hubble_tls_domains = ["hubble-grpc.cilium.io", "hubble-relay.cilium.io"]
 
-  # The chart renders a second privateKey key after hubble.tls.auto.privateKey, which drops the ECDSA algorithm.
-  # The caller therefore issues the Secrets which the chart mounts. The server name includes the cluster.name default.
+  # Hubble uses caller-issued Secrets because the chart duplicates hubble.tls.auto.privateKey and drops ECDSA.
   hubble_tls_certificates = {
     "hubble-server-certs" = {
       common_name = "*.${var.cilium_config.cluster_name}.hubble-grpc.cilium.io"
@@ -41,42 +40,63 @@ locals {
           server = { existingSecret = "hubble-server-certs" }
         }
       } : key => value if var.hubble_config.enabled
-    }
+    },
+    var.hubble_config.enabled && var.telemetry_config.enabled ? {
+      metrics = {
+        enabled           = var.telemetry_config.hubble_enabled_metrics
+        port              = var.telemetry_config.hubble_port
+        enableOpenMetrics = var.telemetry_config.enable_open_metrics
+        tls = {
+          enabled = var.telemetry_config.hubble_metrics_tls
+        }
+        serviceMonitor = { enabled = false }
+      }
+    } : {}
   )
-}
 
-# The chart renders to a manifest, since Talos applies the CNI as an inline manifest before the API server exists.
-data "helm_template" "cilium" {
-  name         = "cilium"
-  namespace    = "kube-system"
-  chart        = "${var.helm_config.chart_repository}/cilium"
-  version      = var.helm_config.version
-  kube_version = var.helm_config.kubernetes_version
+  telemetry_values = var.telemetry_config.enabled ? {
+    prometheus = {
+      enabled        = true
+      port           = var.telemetry_config.agent_port
+      metricsService = var.telemetry_config.metrics_service
+    }
+  } : {}
 
-  # Talos denies the SYS_MODULE capability to workloads. The host provisions cgroupv2 and bpffs mounts.
-  values = [yamlencode(merge(
+  operator_values = merge(
+    { replicas = min(2, var.cilium_config.node_count) },
+    var.telemetry_config.enabled ? {
+      prometheus = {
+        enabled        = true
+        port           = var.telemetry_config.operator_port
+        metricsService = var.telemetry_config.metrics_service
+      }
+    } : {}
+  )
+  # The agent omits SYS_MODULE because Talos blocks kernel module loading and mounts cgroupv2 and bpffs.
+  cilium_values = [yamlencode(merge(
+    local.telemetry_values,
     {
       kubeProxyReplacement = true
       ipam                 = { mode = "kubernetes" }
       l2announcements      = { enabled = true }
-      operator             = { replicas = min(2, var.cilium_config.node_count) }
-      hubble               = local.hubble
+      # Talos applies inlineManifests only at initial bootstrap, not on subsequent node scaling.
+      operator = local.operator_values
+      hubble   = local.hubble
 
       cluster = {
         name = var.cilium_config.cluster_name
         id   = var.cilium_config.cluster_id
       }
 
-      # The Gateway API CRDs are delivered as an inline manifest of the same machine configuration, and the Cilium operator reads the CRDs at start.
+      # Cilium operator requires Gateway API CRDs in the same inline manifest bundle read at startup.
       gatewayAPI = { enabled = local.gateway_api_enabled }
 
       MTU = var.cilium_config.mtu
 
-      # Retained as the configuration validated for in-cluster traffic. The setting does not resolve SNAT toward external backends, which HAProxy serves instead.
+      # Validated for in-cluster traffic only; external backends rely on HAProxy instead of Cilium SNAT.
       bpf = { masquerade = true }
 
-      # Route API server connections to node-local KubePrism endpoints. Disabling kube-proxy
-      # prevents ClusterIP routing prior to CNI initialization.
+      # k8sServiceHost targets node-local KubePrism to reach the API server before CNI initializes ClusterIP routing.
       k8sServiceHost = "localhost"
       k8sServicePort = var.cilium_config.kubeprism_port
 
@@ -121,6 +141,10 @@ data "helm_template" "cilium" {
               auto = {
                 enabled = true
                 method  = "certmanager"
+                privateKey = {
+                  algorithm = "ECDSA"
+                  size      = 256
+                }
                 certManagerIssuerRef = {
                   group = "cert-manager.io"
                   kind  = var.clustermesh_config.issuer_kind
@@ -130,7 +154,8 @@ data "helm_template" "cilium" {
             }
           }
           config = {
-            enabled = length(var.clustermesh_config.clusters) > 0
+            # Cilium 1.20.2 mounts clustermesh-remote-users when authMode != legacy; keep enabled even with zero peers.
+            enabled = true
             domain  = "mesh.cilium.io"
             clusters = [
               for c in var.clustermesh_config.clusters : {
@@ -145,6 +170,31 @@ data "helm_template" "cilium" {
       } : key => value if var.clustermesh_config.enabled
     }
   ))]
+}
+
+# This data source renders Cilium as a manifest to feed Talos inlineManifests before the Kubernetes API server exists.
+data "helm_template" "cilium" {
+  count = var.helm_config.mode == "template" ? 1 : 0
+
+  name         = "cilium"
+  namespace    = "kube-system"
+  chart        = "${var.helm_config.chart_repository}/cilium"
+  version      = var.helm_config.version
+  kube_version = var.helm_config.kubernetes_version
+  values       = local.cilium_values
+}
+
+resource "helm_release" "cilium" {
+  count = var.helm_config.mode == "release" ? 1 : 0
+
+  name       = "cilium"
+  repository = var.helm_config.chart_repository
+  chart      = "cilium"
+  version    = var.helm_config.version
+  namespace  = "kube-system"
+  wait       = var.helm_config.wait
+  timeout    = var.helm_config.timeout
+  values     = local.cilium_values
 }
 
 data "http" "gateway_api_crds" {

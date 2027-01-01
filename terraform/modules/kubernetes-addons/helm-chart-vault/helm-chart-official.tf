@@ -3,7 +3,7 @@ locals {
   release_name = "vault"
   tls_dir      = "/vault/userconfig/${var.vault_config.tls_secret_name}"
 
-  # The listener certificate contains names under the cluster domain alone because pki-platform rejects a bare name or a loopback.
+  # Listener SANs stay under the cluster domain because pki-platform rejects bare names and loopback addresses.
   service_domain = "${var.helm_config.namespace}.svc.${var.raft_config.cluster_domain}"
   peer_names     = [for ordinal in range(var.raft_config.replicas) : "${local.release_name}-${ordinal}.${local.release_name}-internal.${local.service_domain}"]
 
@@ -34,6 +34,59 @@ locals {
 
     service_registration "kubernetes" {}
   EOT
+
+  static_local_enabled    = var.vault_config.static_local_path != null && trimspace(var.vault_config.static_local_path) != ""
+  static_local_class_name = "vault-raft-local"
+  static_local_pv_keys    = local.static_local_enabled ? toset([for ordinal in range(var.raft_config.replicas) : tostring(ordinal)]) : toset([])
+  static_local_affinity   = "kubernetes.io/os"
+  effective_storage_class = local.static_local_enabled ? local.static_local_class_name : var.vault_config.storage_class
+}
+
+resource "kubernetes_storage_class_v1" "raft_local" {
+  count = local.static_local_enabled ? 1 : 0
+
+  metadata {
+    name = local.static_local_class_name
+  }
+
+  storage_provisioner = "kubernetes.io/no-provisioner"
+  volume_binding_mode = "WaitForFirstConsumer"
+  reclaim_policy      = "Retain"
+}
+
+resource "kubernetes_persistent_volume_v1" "raft_local" {
+  for_each = local.static_local_pv_keys
+
+  metadata {
+    name = "${local.static_local_class_name}-${each.key}"
+  }
+
+  spec {
+    capacity = {
+      storage = var.vault_config.storage_size
+    }
+    access_modes                     = ["ReadWriteOnce"]
+    persistent_volume_reclaim_policy = "Retain"
+    storage_class_name               = kubernetes_storage_class_v1.raft_local[0].metadata[0].name
+
+    persistent_volume_source {
+      local {
+        path = var.vault_config.static_local_path
+      }
+    }
+
+    node_affinity {
+      required {
+        node_selector_term {
+          match_expressions {
+            key      = local.static_local_affinity
+            operator = "In"
+            values   = ["linux"]
+          }
+        }
+      }
+    }
+  }
 }
 
 locals {
@@ -47,23 +100,20 @@ locals {
     token_file = "/vault/transit-seal-token/token"
   }
 
-  # The script never echoes the token. umask 077 leaves the stanza readable by the user of the server alone.
-  transit_login_script = local.transit_enabled ? join("\n", [
-    "set -eu",
-    "umask 077",
-    "token=$(VAULT_ADDR='${var.transit_seal_config.address}' VAULT_CACERT='${local.transit_paths.ca_file}' vault write -field=token 'auth/${var.transit_seal_config.auth_path}/login' role='${var.transit_seal_config.role_name}' jwt=@${local.transit_paths.token_file})",
-    "cat > ${local.transit_paths.seal_file} <<EOF",
-    "seal \"transit\" {",
-    "  address     = \"${var.transit_seal_config.address}\"",
-    "  token       = \"$token\"",
-    "  mount_path  = \"${var.transit_seal_config.mount_path}/\"",
-    "  key_name    = \"${var.transit_seal_config.key_name}\"",
-    "  tls_ca_cert = \"${local.transit_paths.ca_file}\"",
-    "}",
-    "EOF",
-  ]) : ""
+  # This script sets umask 077 without echoing to keep the generated seal token readable by the Vault user alone.
+  transit_login_script = local.transit_enabled ? chomp(templatefile("${path.module}/templates/transit-seal-login.sh.tftpl", {
+    address     = var.transit_seal_config.address
+    server_name = split(":", split("/", trimprefix(trimprefix(var.transit_seal_config.address, "https://"), "http://"))[0])[0]
+    ca_file     = local.transit_paths.ca_file
+    auth_path   = var.transit_seal_config.auth_path
+    role_name   = var.transit_seal_config.role_name
+    token_file  = local.transit_paths.token_file
+    seal_file   = local.transit_paths.seal_file
+    mount_path  = var.transit_seal_config.mount_path
+    key_name    = var.transit_seal_config.key_name
+  })) : ""
 
-  # The for expression evaluates the body only when the seal is enabled, and merge of no object yields an empty object.
+  # The filtered merge emits transit seal values only when transit auto-unseal is enabled.
   transit_values = merge([for enabled in [local.transit_enabled] : {
     extraArgs = "-config=${local.transit_paths.seal_file}"
     volumes = [
@@ -103,7 +153,7 @@ locals {
   } if enabled]...)
 }
 
-# The upstream listener CA is public. The init container and the seal verify the upstream Vault against the CA.
+# Public upstream CA used by the init container and transit seal to verify the upstream Vault listener.
 resource "kubernetes_config_map_v1" "transit_seal_ca" {
   count = local.transit_enabled ? 1 : 0
 
@@ -117,8 +167,7 @@ resource "kubernetes_config_map_v1" "transit_seal_ca" {
   }
 }
 
-# The chart renders no secret. The listener key resides in the Secret which cert-manager writes, and the transit token
-# resides in the memory volume of each pod.
+# This Helm release stores no secrets because cert-manager supplies TLS keys and pods mount transit tokens in memory.
 resource "helm_release" "vault" {
   name       = local.release_name
   repository = var.helm_config.chart_repository
@@ -127,16 +176,31 @@ resource "helm_release" "vault" {
   namespace  = var.helm_config.namespace
   timeout    = var.helm_config.timeout
 
-  # A sealed server reports unready, and each server remains sealed until the transit seal or the operator unseals the server.
+  depends_on = [
+    kubernetes_storage_class_v1.raft_local,
+    kubernetes_persistent_volume_v1.raft_local,
+  ]
+
+  # Helm wait stays disabled because sealed pods report unready until transit seal or operator unseal completes.
   wait = false
 
   values = [yamlencode({
     global   = { tlsDisable = false }
     injector = { enabled = false }
     server = merge({
-      image          = { repository = "hashicorp/vault", tag = var.vault_config.image_tag }
+      image              = { repository = "hashicorp/vault", tag = var.vault_config.image_tag }
+      updateStrategyType = "RollingUpdate"
+      statefulSet = {
+        annotations = {
+          "secret.reloader.stakater.com/reload" = var.vault_config.tls_secret_name
+        }
+      }
+      persistentVolumeClaimRetentionPolicy = {
+        whenDeleted = local.static_local_enabled ? "Delete" : "Retain"
+        whenScaled  = "Retain"
+      }
       serviceAccount = { create = true, name = var.vault_config.service_account }
-      # The CLI inside a server reaches the listener at 127.0.0.1 and verifies the certificate against the Service name.
+      # In-pod Vault CLI verifies loopback requests against the Service DNS name on the listener certificate.
       extraEnvironmentVars = {
         VAULT_CACERT          = "${local.tls_dir}/ca.crt"
         VAULT_TLS_SERVER_NAME = "${local.release_name}.${local.service_domain}"
@@ -145,7 +209,7 @@ resource "helm_release" "vault" {
       dataStorage = {
         enabled      = true
         size         = var.vault_config.storage_size
-        storageClass = var.vault_config.storage_class
+        storageClass = local.effective_storage_class
       }
       ha = {
         enabled  = true
@@ -160,7 +224,7 @@ resource "helm_release" "vault" {
   })]
 }
 
-# The chart Service lacks externalIPs. This Service selects the active server, as the active Service of the chart does.
+# This Service exposes externalIPs for the active Vault pod because the upstream chart Service omits externalIPs.
 resource "kubernetes_service_v1" "external" {
   depends_on = [helm_release.vault]
 
