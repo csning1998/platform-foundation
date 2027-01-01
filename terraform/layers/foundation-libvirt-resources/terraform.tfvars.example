@@ -1,16 +1,19 @@
 
-domain_suffix = "iac.local"
-
-network_baseline = {
-  cidr_block         = "172.16.0.0/16"
-  host_vip_offset    = 250
-  global_mac_prefix  = "52:54:00"
-  global_mtu         = 1450
-  global_mss         = 1360
-  node_exporter_port = 9100
+foundation_identity = {
+  owner_code      = "platform-foundation"
+  repository_name = "platform-foundation"
 }
 
-project_code = "platform-foundation"
+external_owner_quotas = {
+  "opgitlab" = {
+    services   = ["gitlab", "harbor"]
+    cidr_index = { first = 140, last = 153 }
+  }
+  "platform-observability" = {
+    services   = ["observability", "host-log-rendezvous"]
+    cidr_index = { first = 155, last = 162 }
+  }
+}
 
 service_catalog = {
   "spire" = {
@@ -47,7 +50,7 @@ service_catalog = {
         runtime        = "talos"
         os_disk_format = "raw"
         cidr_index     = 126
-        tags           = ["self-managed-lb"]
+        tags           = ["self-managed-lb", "clustermesh-excluded"]
         ip_range       = { start_ip = 200, end_ip = 202 }
         ssh            = { enabled = false } # Talos Linux does not support SSH
         ports = {
@@ -64,16 +67,18 @@ service_catalog = {
     components = {
       "frontend" = {
         provider       = "kvm"
-        runtime        = "baremetal"
+        runtime        = "talos"
         os_disk_format = "raw"
         cidr_index     = 127
-        tags           = []
+        tags           = ["self-managed-lb", "clustermesh-excluded"]
         ip_range       = { start_ip = 200, end_ip = 202 }
-        ssh            = { enabled = true, username = "operator" }
+        ssh            = { enabled = false } # Talos Linux does not support SSH
         ports = {
           "api" = {
             frontend_port            = 443,
             backend_port             = 8200
+            # Removed Raft peers seal immediately but remain in HAProxy rotation for inter*fall (50s).
+            # Run raft remove-peer against the active leader address directly, never the VIP.
             health_check_type        = "http"
             health_check_http_path   = "/v1/sys/health"
             health_check_http_expect = "rstatus (200|429)"
@@ -87,7 +92,7 @@ service_catalog = {
       }
     }
   },
-  "harbor-origin" = {
+  "harbor-upstream" = {
     owner        = "devops"
     stage        = "production"
     components = {
@@ -96,7 +101,7 @@ service_catalog = {
         runtime        = "docker"
         os_disk_format = "qcow2"
         cidr_index     = 128
-        tags           = []
+        tags           = ["self-managed-lb"]
         ip_range       = { start_ip = 200, end_ip = 200 }
         ssh            = { enabled = true, username = "operator" }
         ports = {
@@ -106,10 +111,10 @@ service_catalog = {
         }
         data_disks = [{ name_suffix = "data", capacity_gib = 50 }]
         ingress = {
-          "frontend" = { subdomains = ["harbor-origin"] }
+          "frontend" = { subdomains = ["harbor-upstream"] }
         }
         oidc_client = {
-          name          = "Harbor Origin"
+          name          = "Harbor Upstream"
           redirect_path = "/c/oidc/callback"
         }
       }

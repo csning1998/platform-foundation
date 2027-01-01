@@ -19,12 +19,42 @@ output "foundation_storage" {
   value       = module.foundation_libvirt_resources.storage
 }
 
-output "foundation_vault_path" {
-  description = "Vault KV coordinates of the service catalog: the project_code segment, the folder of each component, the leaf paths below each component folder, the SSH identity leaf keyed by cluster_name, and the project-wide guest VM secret."
+output "foundation_identity" {
+  description = "Identity facts for this repository: owner_code, project_code, repository_name, and stage_domains."
   value = {
-    project_code     = local.foundation_project_code
-    credential_paths = module.foundation_libvirt_resources.vault_path.credential_paths
-    kv_paths         = local.foundation_kv_paths
+    owner_code      = var.foundation_identity.owner_code
+    project_code    = var.foundation_identity.owner_code
+    repository_name = var.foundation_identity.repository_name
+    stage_domains   = local.stage_domains
+  }
+}
+
+output "foundation_external_owners" {
+  description = "Network quotas and reserved service names assigned to external owner repositories."
+  value = {
+    quotas = local.external_owner_quotas
+  }
+}
+
+output "foundation_clustermesh" {
+  description = "ClusterMesh member clusters derived from kubernetes_native_runtimes and the clustermesh-excluded catalog tag."
+  value = {
+    exclude_tag    = local.clustermesh_exclude_tag
+    apiserver_port = local.clustermesh_apiserver_port
+    members        = local.clustermesh_members
+  }
+}
+
+output "foundation_vault_path" {
+  description = "Vault KV coordinates of the service catalog: the owner_code segment, the folder of each component, the leaf paths below each component folder, the SSH identity leaf keyed by cluster_name, and the normalized addon and OIDC client paths."
+  value = {
+    owner_code            = local.foundation_owner_code
+    project_code          = local.foundation_owner_code
+    credential_paths      = module.foundation_libvirt_resources.vault_path.credential_paths
+    kv_paths              = local.foundation_kv_paths
+    addon_paths           = local.foundation_addon_paths
+    oidc_client_base_path = local.oidc_client_base_path
+    oidc_client_paths     = local.foundation_oidc_client_paths
     ssh_credential_paths = {
       for key, base in module.foundation_libvirt_resources.vault_path.ssh_credential_paths : key => "${base}/${local.kv_leaf.ssh}"
     }
