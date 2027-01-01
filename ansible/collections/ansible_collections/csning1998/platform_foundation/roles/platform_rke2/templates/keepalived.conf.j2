@@ -6,7 +6,7 @@ global_defs {
 }
 
 vrrp_script chk_rke2_api {
-    script "/usr/bin/curl -sfk --max-time 2 https://127.0.0.1:{{ platform_rke2_api_server_port }}/readyz"
+    script "/usr/bin/pgrep -x kube-apiserver"
     interval 2
 }
 

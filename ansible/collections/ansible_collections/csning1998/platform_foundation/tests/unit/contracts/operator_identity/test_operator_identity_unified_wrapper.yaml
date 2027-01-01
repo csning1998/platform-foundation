@@ -165,4 +165,7 @@
           {% if 'utils_terraform_operator_identity_wrapper_name_map' not in _uw_child_ws -%}
             {% set _ = errs.append('provision-spire-child/workstation-agent.tf must pass wrapper_name_map') -%}
           {% endif -%}
+          {% if 'utils_spire_agent_vault_operator_spiffe_id' not in _uw_playbook -%}
+            {% set _ = errs.append('playbook must forward utils_spire_agent_vault_operator_spiffe_id') -%}
+          {% endif -%}
           {{ errs }}

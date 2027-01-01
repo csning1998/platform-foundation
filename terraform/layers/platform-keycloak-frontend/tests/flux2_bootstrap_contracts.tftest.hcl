@@ -319,7 +319,7 @@ override_data {
       harbor_upstream_registry_mirror = {
         host             = "harbor.example.internal"
         service_vip      = "172.16.128.250"
-        mirrors          = { "ghcr.io" = "github-container-registry-proxy" }
+        mirrors          = { "ghcr.io" = "proxy-github-container-registry" }
         chart_repository = "oci://harbor.example.internal/helm-charts"
       }
       harbor_upstream_flux_oci = {

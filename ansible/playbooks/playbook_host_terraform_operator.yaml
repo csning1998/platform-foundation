@@ -29,6 +29,7 @@
         utils_spire_agent_vault_operator_auth_mount: "{{ vault_operator_auth_mount | default('') }}"
         utils_spire_agent_vault_operator_role_name: "{{ vault_operator_role_name | default('') }}"
         utils_spire_agent_vault_operator_wrapper: "{{ vault_operator_wrapper | default('') }}"
+        utils_spire_agent_vault_operator_spiffe_id: "{{ vault_operator_spiffe_id | default('') }}"
         utils_spire_agent_vault_operator_use_ambient_token: "{{ vault_operator_use_ambient_token | default(false) | bool }}"
         utils_spire_agent_spire_trust_domain: "{{ spire_trust_domain }}"
         utils_spire_agent_spire_cluster_name: "{{ spire_cluster_name }}"
@@ -72,6 +73,7 @@
         utils_spire_agent_vault_operator_auth_mount: "{{ vault_operator_auth_mount | default('') }}"
         utils_spire_agent_vault_operator_role_name: "{{ vault_operator_role_name | default('') }}"
         utils_spire_agent_vault_operator_wrapper: "{{ vault_operator_wrapper | default('') }}"
+        utils_spire_agent_vault_operator_spiffe_id: "{{ vault_operator_spiffe_id | default('') }}"
         utils_spire_agent_vault_operator_use_ambient_token: "{{ vault_operator_use_ambient_token | default(false) | bool }}"
         utils_spire_agent_child_kubeconfig_kv_path: "{{ spire_child_kubeconfig_kv_path | default('') }}"
         utils_spire_agent_child_api_server_url: "{{ spire_child_api_server_url | default('') }}"
@@ -210,7 +212,8 @@
           {% set _parsed = (_raw | from_json)
             if (_raw is string and (_raw | trim | length > 0))
             else (_raw if (_raw is sequence and _raw is not string) else []) %}
-          {{ _parsed if (_parsed | length > 0) else [utils_terraform_operator_identity_jwt_audience | default('vault')] }}
+          {% set _default_aud = [utils_terraform_operator_identity_jwt_audience | default('vault')] %}
+          {{ (_parsed if (_parsed | length > 0) else _default_aud) | to_json }}
         utils_terraform_operator_identity_allowed_spiffe_ids: >-
           {% set _wrapper = _utils_terraform_operator_identity_wrapper_name_map
             .get(_operator_identity_name, 'spire-fetch-' ~ _operator_identity_name) %}
@@ -226,7 +229,7 @@
             .get(_operator_identity_name, []) %}
             {% set _ = _paths.append('spiffe://' ~ spire_trust_domain ~ _p) %}
           {% endfor %}
-          {{ _paths | unique | list }}
+          {{ _paths | unique | list | to_json }}
         utils_terraform_operator_identity_service_user: >-
           {{
             _utils_terraform_operator_identity_service_user_map

@@ -371,9 +371,9 @@
         platform_kubeadm_master_ips: ["10.64.10.200"]
         platform_kubeadm_pod_cidr: "10.200.0.0/17"
         platform_kubeadm_service_cidr: "10.210.0.0/20"
-        platform_kubeadm_docker_registry_proxy: "docker-proxy"
+        platform_kubeadm_docker_registry_proxy: "proxy-docker"
         platform_kubeadm_kubernetes_registry_proxy: "k8s-proxy-mirror"
-        platform_kubeadm_quay_registry_proxy: "quay-proxy"
+        platform_kubeadm_quay_registry_proxy: "proxy-quay"
       ansible.builtin.set_fact:
         rendered_kubeadm_cfg: >-
           {{ lookup('ansible.builtin.template', roles_dir ~ '/platform_kubeadm/templates/kubeadm-config.yaml.j2') }}
@@ -392,10 +392,10 @@
           - "'podSubnet: \"10.200.0.0/17\"' in rendered_kubeadm_cfg"
           - "'serviceSubnet: \"10.210.0.0/20\"' in rendered_kubeadm_cfg"
           - "'10.244.0.0/16' not in rendered_kubeadm_cfg"
-          - "'10.64.143.250/kubernetes-registry-proxy' in rendered_kubeadm_cfg"
+          - "'10.64.143.250/proxy-kubernetes-registry' in rendered_kubeadm_cfg"
           - >-
             (rendered_kubeadm_reg | selectattr('proxy', 'defined') | map(attribute='proxy') | list)
-            == ['docker-proxy', 'k8s-proxy-mirror', 'quay-proxy']
+            == ['proxy-docker', 'k8s-proxy-mirror', 'proxy-quay']
 
     - name: Case 6 - Render platform_microk8s launch config and registry config
       vars:
@@ -403,9 +403,9 @@
         platform_microk8s_service_cidr: "10.210.128.0/20"
         platform_microk8s_registry_host: "registry.example.invalid"
         platform_microk8s_registry_vip: "10.64.143.250"
-        platform_microk8s_docker_registry_proxy: "docker-proxy"
-        platform_microk8s_kubernetes_registry_proxy: "kubernetes-registry-proxy"
-        platform_microk8s_quay_registry_proxy: "quay-proxy"
+        platform_microk8s_docker_registry_proxy: "proxy-docker"
+        platform_microk8s_kubernetes_registry_proxy: "proxy-kubernetes-registry"
+        platform_microk8s_quay_registry_proxy: "proxy-quay"
       ansible.builtin.set_fact:
         rendered_microk8s_lc: >-
           {{
@@ -452,7 +452,7 @@
           - "'10.211.0.1' in rendered_microk8s_lc_unaligned.extraSANs"
           - >-
             (rendered_microk8s_reg | selectattr('proxy', 'defined') | map(attribute='proxy') | list)
-            == ['docker-proxy', 'kubernetes-registry-proxy', 'quay-proxy']
+            == ['proxy-docker', 'proxy-kubernetes-registry', 'proxy-quay']
           - "'default-ipv4-ippool' in (microk8s_cnodes_raw.content | b64decode)"
           - "'natOutgoing' in (microk8s_cnodes_raw.content | b64decode)"
 

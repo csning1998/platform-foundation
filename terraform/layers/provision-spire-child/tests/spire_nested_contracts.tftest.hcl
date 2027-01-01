@@ -354,6 +354,11 @@ run "spire_parent_registration_passes_operator_spiffe_id" {
     condition     = try(local.ansible_extra_vars.provision_spire_child_operator_spiffe_id, null) == local.state.provision_spire_parent.terraform_operator["spire-child"].spiffe_path
     error_message = "spire_parent_registration must pass provision_spire_child_operator_spiffe_id matching the Parent operator spiffe_path to route the dual-socket wrapper to the Parent agent."
   }
+
+  assert {
+    condition     = try(local.workstation_agent_extra_vars.vault_operator_spiffe_id, null) == local.state.provision_spire_parent.terraform_operator["spire-child"].spiffe_path
+    error_message = "workstation_child_agent must pass vault_operator_spiffe_id matching the Parent operator spiffe_path to make the dual-socket wrapper select the spire-child identity."
+  }
 }
 
 run "metrics_service_uses_cluster_traffic_policy_and_addons_namespace" {

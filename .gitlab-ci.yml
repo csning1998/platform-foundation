@@ -112,6 +112,7 @@ test:ansible:
   before_script:
     - mkdir -p "${CI_PROJECT_DIR}/.ci-cache/tmp"
     - export TMPDIR="${CI_PROJECT_DIR}/.ci-cache/tmp"
+    - apk add --no-cache sudo
     - pip install "ansible-core==${ANSIBLE_CORE_VERSION}"
   after_script:
     - rm -rf "${CI_PROJECT_DIR}/.ci-cache/tmp"

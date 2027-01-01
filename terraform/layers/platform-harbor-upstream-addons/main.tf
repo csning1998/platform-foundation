@@ -222,6 +222,7 @@ module "helm_chart_harbor" {
     existing_secret_admin_password = "harbor-admin-password"
     existing_secret_secret_key     = "harbor-core-secret-key"
     dns_sans                       = local.harbor_pki_entry.dns_san
+    enable_trivy                   = var.harbor_addon_config.enable_trivy
   }
 
   expose_config = {

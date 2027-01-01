@@ -44,42 +44,42 @@ locals {
       registry_name   = "hub.docker.com"
       endpoint_url    = "https://hub.docker.com"
       provider_name   = "docker-hub"
-      project_name    = "docker-proxy"
+      project_name    = "proxy-docker"
     }
     k8s_io = {
       upstream_domain = "registry.k8s.io"
       registry_name   = "registry.k8s.io"
       endpoint_url    = "https://registry.k8s.io"
       provider_name   = "docker-registry"
-      project_name    = "kubernetes-registry-proxy"
+      project_name    = "proxy-kubernetes-registry"
     }
     quay_io = {
       upstream_domain = "quay.io"
       registry_name   = "quay.io"
       endpoint_url    = "https://quay.io"
       provider_name   = "docker-registry"
-      project_name    = "quay-proxy"
+      project_name    = "proxy-quay"
     }
     gitlab_com = {
       upstream_domain = "registry.gitlab.com"
       registry_name   = "registry.gitlab.com"
       endpoint_url    = "https://registry.gitlab.com"
       provider_name   = "docker-registry"
-      project_name    = "gitlab-proxy"
+      project_name    = "proxy-gitlab"
     }
     gcr_io = {
       upstream_domain = "gcr.io"
       registry_name   = "gcr.io"
       endpoint_url    = "https://gcr.io"
       provider_name   = "docker-registry"
-      project_name    = "google-container-registry-proxy"
+      project_name    = "proxy-google-container-registry"
     }
     ghcr_io = {
       upstream_domain = "ghcr.io"
       registry_name   = "ghcr.io"
       endpoint_url    = "https://ghcr.io"
       provider_name   = "docker-registry"
-      project_name    = "github-container-registry-proxy"
+      project_name    = "proxy-github-container-registry"
     }
   }
 }

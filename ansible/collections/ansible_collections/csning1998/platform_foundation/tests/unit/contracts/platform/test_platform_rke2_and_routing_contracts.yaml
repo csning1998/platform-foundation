@@ -407,9 +407,9 @@
         platform_rke2_client_key_b64: "ZXhhbXBsZS1rZXk="
         platform_rke2_registry_host: "registry.example.invalid"
         platform_rke2_registry_vip: "10.64.143.250"
-        platform_rke2_docker_registry_proxy: "docker-proxy"
-        platform_rke2_kubernetes_registry_proxy: "kubernetes-registry-proxy"
-        platform_rke2_quay_registry_proxy: "quay-proxy"
+        platform_rke2_docker_registry_proxy: "proxy-docker"
+        platform_rke2_kubernetes_registry_proxy: "proxy-kubernetes-registry"
+        platform_rke2_quay_registry_proxy: "proxy-quay"
         platform_rke2_node_extra_hosts:
           - host: "extra.example.invalid"
       ansible.builtin.set_fact:
@@ -445,9 +445,9 @@
     - name: Case 8 - Assert registries.yaml mirrors, rewrites, CA bundle, and kubeconfig VIP
       ansible.builtin.assert:
         that:
-          - _rke2_registries.mirrors['docker.io'].rewrite['^(.*)$'] == 'docker-proxy/$1'
-          - _rke2_registries.mirrors['registry.k8s.io'].rewrite['^(.*)$'] == 'kubernetes-registry-proxy/$1'
-          - _rke2_registries.mirrors['quay.io'].rewrite['^(.*)$'] == 'quay-proxy/$1'
+          - _rke2_registries.mirrors['docker.io'].rewrite['^(.*)$'] == 'proxy-docker/$1'
+          - _rke2_registries.mirrors['registry.k8s.io'].rewrite['^(.*)$'] == 'proxy-kubernetes-registry/$1'
+          - _rke2_registries.mirrors['quay.io'].rewrite['^(.*)$'] == 'proxy-quay/$1'
           - _rke2_registries.mirrors['10.64.143.250'].endpoint == ['https://registry.example.invalid']
           - _rke2_registries.mirrors['extra.example.invalid'].endpoint == ['https://extra.example.invalid']
           - _rke2_registries.configs['registry.example.invalid'].tls.ca_file == '/etc/pki/tls/certs/ca-bundle.crt'

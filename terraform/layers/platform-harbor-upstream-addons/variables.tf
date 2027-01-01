@@ -19,6 +19,7 @@ variable "harbor_addon_config" {
     harbor_repository                    = optional(string, "https://helm.goharbor.io")
     harbor_chart_version                 = string
     notary_prefix                        = optional(string, "notary")
+    enable_trivy                         = optional(bool, true)
     timeout                              = optional(number, 600)
   })
 }
