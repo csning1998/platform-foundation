@@ -4,6 +4,11 @@ data "terraform_remote_state" "platform_cilium_hubble" {
   config  = { address = "${local._state_base}/platform-cilium-hubble" }
 }
 
+data "terraform_remote_state" "platform_cilium_hubble_operators" {
+  backend = "http"
+  config  = { address = "${local._state_base}/platform-cilium-hubble-operators" }
+}
+
 data "terraform_remote_state" "foundation_libvirt_resources" {
   backend = "http"
   config  = { address = "${local._state_base}/foundation-libvirt-resources" }
@@ -20,8 +25,13 @@ ephemeral "vault_kv_secret_v2" "cilium_hubble" {
   name     = local.state.foundation_libvirt_resources.foundation_vault_path.kv_paths["cilium"]["hubble"].cluster_config
 }
 
-# Cluster readiness checks MUST re-validate quorum convergence during apply operations
-# because concurrent disk writes from sibling layers destabilize etcd consensus.
+ephemeral "vault_kv_secret_v2" "harbor_upstream_robot" {
+  provider = vault.downstream
+  mount    = "secret"
+  name     = local.state.security_vault_downstream_tenants.foundation_vault_path.kv_paths["harbor-upstream"]["frontend"].robot
+}
+
+# This health check re-validates etcd quorum during apply against concurrent disk writes from sibling layers.
 ephemeral "talos_cluster_health" "this" {
   client_configuration = {
     ca_certificate     = ephemeral.vault_kv_secret_v2.cilium_hubble.data["talos_ca_certificate_b64"]
