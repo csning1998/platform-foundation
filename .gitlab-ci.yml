@@ -30,7 +30,7 @@ include:
       ansible_globs: ['ansible/**/*', 'ansible.cfg']
       enable_ansible_test: true
       ansible_collection_dir: 'ansible/collections/ansible_collections/csning1998/platform_foundation'
-      ansible_test_dir: 'ansible/collections/ansible_collections/csning1998/platform_foundation/tests'
+      ansible_test_dir: 'ansible/collections/ansible_collections/csning1998/platform_foundation/tests/unit/contracts'
       ansible_test_allow_empty: false
       ansible_test_always_run: true
   - component: $CI_SERVER_FQDN/$CI_PROJECT_ROOT_NAMESPACE/gitlab-ci-with-code-reviewer/lang-go@1.10.0

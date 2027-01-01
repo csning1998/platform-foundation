@@ -1,0 +1,116 @@
+---
+- name: Verify core SPIRE Parent, HAProxy, and Downstream Vault role contracts
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
+    roles_dir: "{{ collection_root }}/roles"
+    _contract_failures: []
+  tasks:
+    - name: Read core SPIRE, HAProxy, and Vault role files
+      ansible.builtin.slurp:
+        src: "{{ roles_dir }}/{{ item }}"
+      loop:
+        - platform_haproxy/meta/argument_specs.yml
+        - platform_vault/meta/argument_specs.yml
+        - platform_vault/tasks/main.yaml
+        - platform_spire_parent/tasks/check-clock-convergence.yaml
+        - provision_vault_downstream/tasks/main.yaml
+        - platform_spire_parent/tasks/B-configure.yaml
+      register: _src_raw
+
+    - name: Parse core role YAML documents
+      ansible.builtin.set_fact:
+        _haproxy_argspec: "{{ (_src_raw.results[0].content | b64decode) | from_yaml }}"
+        _vault_argspec: "{{ (_src_raw.results[1].content | b64decode) | from_yaml }}"
+        _vault_main: "{{ (_src_raw.results[2].content | b64decode) | from_yaml }}"
+        _spire_clock: "{{ (_src_raw.results[3].content | b64decode) | from_yaml }}"
+        _prov_vault_text: "{{ _src_raw.results[4].content | b64decode }}"
+        _spire_b_conf: "{{ (_src_raw.results[5].content | b64decode) | from_yaml }}"
+
+    - name: Case 1 - Check platform_haproxy argument_specs declares Vault operator login options
+      vars:
+        _opts: "{{ _haproxy_argspec.argument_specs.main.options.keys() | list }}"
+        _required_opts:
+          - platform_haproxy_vault_operator_use_ambient
+          - platform_haproxy_vault_operator_wrapper
+          - platform_haproxy_vault_operator_role
+          - platform_haproxy_vault_operator_auth_mount
+        _missing: "{{ _required_opts | difference(_opts) }}"
+      ansible.builtin.set_fact:
+        _contract_failures: >-
+          {{
+            _contract_failures + (
+              ['platform_haproxy argument_specs missing: ' ~ (_missing | join(', '))]
+              if (_missing | length > 0) else []
+            )
+          }}
+
+    - name: Case 2 - Check platform_vault argument_specs and upfront assert cover leader_api_addr
+      vars:
+        _opts: "{{ _vault_argspec.argument_specs.main.options.keys() | list }}"
+        _assert_that: "{{ (_vault_main[0]['ansible.builtin.assert'].that) | join('\n') }}"
+      ansible.builtin.set_fact:
+        _contract_failures: >-
+          {{
+            _contract_failures +
+            (['platform_vault argument_specs missing platform_vault_leader_api_addr']
+             if ('platform_vault_leader_api_addr' not in _opts) else []) +
+            (['platform_vault upfront assert does not require platform_vault_leader_api_addr on replicas']
+             if ('platform_vault_leader_api_addr' not in _assert_that) else [])
+          }}
+
+    - name: Case 3 - Check platform_spire_parent gates ptp_kvm modules-load.d drop-in on /dev/ptp_kvm probe
+      vars:
+        _persist_tasks: >-
+          {{
+            _spire_clock | selectattr('name', 'search', 'Persist ptp_kvm') | list
+          }}
+        _persist_task: "{{ _persist_tasks | first }}"
+        _persist_when: "{{ _persist_task.when | default('') | string }}"
+      ansible.builtin.set_fact:
+        _contract_failures: >-
+          {{
+            _contract_failures + (
+              ['check-clock-convergence persists /etc/modules-load.d/ptp_kvm.conf without /dev/ptp_kvm gate']
+              if ('_platform_spire_parent_ptp_kvm_stat' not in _persist_when) else []
+            )
+          }}
+
+    - name: Case 4 - Check provision_vault_downstream A6c handles JSON null cluster_instance_id
+      ansible.builtin.set_fact:
+        _contract_failures: >-
+          {{
+            _contract_failures + (
+              ['provision_vault_downstream A6c uses default(\x27\x27) without boolean true for cluster_instance_id']
+              if ("_probe_data.cluster_instance_id | default('', true)" not in _prov_vault_text) else []
+            )
+          }}
+
+    - name: Case 5 - Check platform_spire_parent asserts non-empty SSH CIDRs before enabling UFW
+      vars:
+        _b1_tasks: "{{ _spire_b_conf[0].block }}"
+        _b1_json: "{{ _b1_tasks | to_json }}"
+        _ssh_assert_tasks: >-
+          {{
+            _b1_tasks |
+            selectattr('name', 'search', 'SSH') |
+            map('dict2items') | flatten |
+            selectattr('key', 'equalto', 'ansible.builtin.assert') |
+            list
+          }}
+      ansible.builtin.set_fact:
+        _contract_failures: >-
+          {{
+            _contract_failures + (
+              ['platform_spire_parent B-configure lacks SSH CIDR assert before enabling UFW']
+              if (_ssh_assert_tasks | length == 0) else []
+            )
+          }}
+
+    - name: Assert zero core SPIRE, HAProxy, and Vault contract failures
+      ansible.builtin.assert:
+        that:
+          - _contract_failures | length == 0
+        fail_msg: "Core role contract failures: {{ _contract_failures }}"

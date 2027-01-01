@@ -1,0 +1,250 @@
+---
+- name: Verify sysctl persistence contracts and negative fixtures across all roles
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
+    roles_dir: "{{ collection_root }}/roles"
+    helper_file: "{{ playbook_dir | dirname }}/tasks/collect_sysctl_tasks.yaml"
+    fixture_cases:
+      - name: positive_valid_dropin_and_sysctl_set
+        expect_violation: false
+        role: example_role_ok
+        tasks:
+          - name: Configure example drop-in
+            ansible.posix.sysctl:
+              name: net.ipv4.ip_nonlocal_bind
+              value: '1'
+              sysctl_file: /etc/sysctl.d/60-example-net.conf
+              sysctl_set: true
+              state: present
+              reload: true
+      - name: negative_missing_sysctl_file
+        expect_violation: true
+        role: example_role_missing_file
+        tasks:
+          - name: Missing drop-in path
+            ansible.posix.sysctl:
+              name: net.ipv4.ip_nonlocal_bind
+              value: '1'
+              sysctl_set: true
+              state: present
+              reload: true
+      - name: negative_deprecated_sysctl_conf
+        expect_violation: true
+        role: example_role_deprecated
+        tasks:
+          - name: Deprecated sysctl.conf target
+            ansible.posix.sysctl:
+              name: net.ipv4.ip_nonlocal_bind
+              value: '1'
+              sysctl_file: /etc/sysctl.conf
+              sysctl_set: true
+              state: present
+              reload: true
+      - name: negative_missing_sysctl_set
+        expect_violation: true
+        role: example_role_missing_set
+        tasks:
+          - name: Missing sysctl_set flag
+            ansible.posix.sysctl:
+              name: net.ipv4.ip_nonlocal_bind
+              value: '1'
+              sysctl_file: /etc/sysctl.d/60-example-net.conf
+              state: present
+              reload: true
+      - name: negative_nested_rescue_block
+        expect_violation: true
+        role: example_role_nested
+        tasks:
+          - name: Outer block
+            block:
+              - name: Inner block
+                block: []
+                rescue:
+                  - name: Nested rescue task missing drop-in
+                    ansible.posix.sysctl:
+                      name: net.ipv4.ip_forward
+                      value: '1'
+                      sysctl_set: true
+                      state: present
+                      reload: true
+
+  tasks:
+    - name: Evaluate positive valid fixture
+      ansible.builtin.set_fact:
+        _sysctl_violations: []
+        _sysctl_role_dropins: []
+
+    - name: Walk positive fixture
+      ansible.builtin.include_tasks:
+        file: "{{ helper_file }}"
+      vars:
+        _walk_tasks: "{{ fixture_cases[0].tasks }}"
+        _walk_source: "{{ fixture_cases[0].name }}"
+        _walk_role: "{{ fixture_cases[0].role }}"
+
+    - name: Assert positive fixture produces zero violations
+      ansible.builtin.assert:
+        that:
+          - _sysctl_violations | length == 0
+        fail_msg: "Positive fixture unexpectedly failed: {{ _sysctl_violations }}"
+
+    - name: Evaluate negative missing sysctl_file fixture
+      ansible.builtin.set_fact:
+        _sysctl_violations: []
+        _sysctl_role_dropins: []
+
+    - name: Walk negative missing sysctl_file fixture
+      ansible.builtin.include_tasks:
+        file: "{{ helper_file }}"
+      vars:
+        _walk_tasks: "{{ fixture_cases[1].tasks }}"
+        _walk_source: "{{ fixture_cases[1].name }}"
+        _walk_role: "{{ fixture_cases[1].role }}"
+
+    - name: Assert missing sysctl_file fixture is rejected
+      ansible.builtin.assert:
+        that:
+          - _sysctl_violations | length == 1
+          - "'missing sysctl_file' in _sysctl_violations[0].reasons"
+        fail_msg: "Negative fixture missing sysctl_file was not rejected: {{ _sysctl_violations }}"
+
+    - name: Evaluate negative deprecated sysctl.conf fixture
+      ansible.builtin.set_fact:
+        _sysctl_violations: []
+        _sysctl_role_dropins: []
+
+    - name: Walk negative deprecated sysctl.conf fixture
+      ansible.builtin.include_tasks:
+        file: "{{ helper_file }}"
+      vars:
+        _walk_tasks: "{{ fixture_cases[2].tasks }}"
+        _walk_source: "{{ fixture_cases[2].name }}"
+        _walk_role: "{{ fixture_cases[2].role }}"
+
+    - name: Assert deprecated sysctl.conf fixture is rejected
+      ansible.builtin.assert:
+        that:
+          - _sysctl_violations | length == 1
+          - "'invalid sysctl_file=/etc/sysctl.conf' in _sysctl_violations[0].reasons"
+        fail_msg: "Negative fixture /etc/sysctl.conf was not rejected: {{ _sysctl_violations }}"
+
+    - name: Evaluate negative missing sysctl_set fixture
+      ansible.builtin.set_fact:
+        _sysctl_violations: []
+        _sysctl_role_dropins: []
+
+    - name: Walk negative missing sysctl_set fixture
+      ansible.builtin.include_tasks:
+        file: "{{ helper_file }}"
+      vars:
+        _walk_tasks: "{{ fixture_cases[3].tasks }}"
+        _walk_source: "{{ fixture_cases[3].name }}"
+        _walk_role: "{{ fixture_cases[3].role }}"
+
+    - name: Assert missing sysctl_set fixture is rejected
+      ansible.builtin.assert:
+        that:
+          - _sysctl_violations | length == 1
+          - "'sysctl_set must be true' in _sysctl_violations[0].reasons"
+        fail_msg: "Negative fixture missing sysctl_set was not rejected: {{ _sysctl_violations }}"
+
+    - name: Evaluate negative nested rescue fixture
+      ansible.builtin.set_fact:
+        _sysctl_violations: []
+        _sysctl_role_dropins: []
+
+    - name: Walk negative nested rescue fixture
+      ansible.builtin.include_tasks:
+        file: "{{ helper_file }}"
+      vars:
+        _walk_tasks: "{{ fixture_cases[4].tasks }}"
+        _walk_source: "{{ fixture_cases[4].name }}"
+        _walk_role: "{{ fixture_cases[4].role }}"
+
+    - name: Assert nested rescue fixture is rejected
+      ansible.builtin.assert:
+        that:
+          - _sysctl_violations | length == 1
+          - "_sysctl_violations[0].task == 'Nested rescue task missing drop-in'"
+          - "'missing sysctl_file' in _sysctl_violations[0].reasons"
+        fail_msg: "Negative nested rescue fixture was not rejected: {{ _sysctl_violations }}"
+
+    - name: Discover all role task YAML files recursively
+      ansible.builtin.find:
+        paths: "{{ roles_dir }}"
+        patterns:
+          - '*.yaml'
+          - '*.yml'
+        recurse: true
+        file_type: file
+        contains: '.*ansible\.posix\.sysctl.*'
+      register: sysctl_candidate_files
+
+    - name: Filter candidate files residing inside role tasks directories
+      ansible.builtin.set_fact:
+        role_task_files: >-
+          {{
+            sysctl_candidate_files.files
+            | map(attribute='path')
+            | select('match', '^' ~ (roles_dir | regex_escape) ~ '/[^/]+/tasks/')
+            | sort
+            | list
+          }}
+
+    - name: Read every discovered role task file referencing ansible.posix.sysctl
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop: "{{ role_task_files }}"
+      loop_control:
+        label: "{{ item | relpath(collection_root) }}"
+      register: role_task_contents
+
+    - name: Initialize collection-wide sysctl scan accumulators
+      ansible.builtin.set_fact:
+        _sysctl_violations: []
+        _sysctl_role_dropins: []
+
+    - name: Walk every discovered role task file recursively
+      ansible.builtin.include_tasks:
+        file: "{{ helper_file }}"
+      loop: "{{ role_task_contents.results }}"
+      loop_control:
+        loop_var: scanned_file
+        label: "{{ scanned_file.item | relpath(collection_root) }}"
+      vars:
+        _parsed_content: "{{ (scanned_file.content | b64decode) | from_yaml }}"
+        _walk_tasks: "{{ _parsed_content if _parsed_content is sequence and _parsed_content is not string else [] }}"
+        _walk_source: "{{ scanned_file.item | relpath(collection_root) }}"
+        _walk_role: "{{ (scanned_file.item | relpath(roles_dir)).split('/')[0] }}"
+
+    - name: Compute cross-role drop-in filename collisions
+      ansible.builtin.set_fact:
+        _dropin_collisions: >-
+          {% set ownership = {} -%}
+          {% for entry in _sysctl_role_dropins -%}
+          {% set current = ownership.get(entry.file, []) -%}
+          {% if entry.role not in current -%}
+          {% set _ = ownership.update({entry.file: current + [entry.role]}) -%}
+          {% endif -%}
+          {% endfor -%}
+          {% set conflicts = {} -%}
+          {% for file_path, owners in ownership.items() -%}
+          {% if owners | length > 1 -%}
+          {% set _ = conflicts.update({file_path: owners}) -%}
+          {% endif -%}
+          {% endfor -%}
+          {{ conflicts }}
+
+    - name: Assert discovered sysctl tasks exist and satisfy persistence rules
+      ansible.builtin.assert:
+        that:
+          - _sysctl_role_dropins | length > 0
+          - _sysctl_violations | length == 0
+          - _dropin_collisions | length == 0
+        fail_msg: >-
+          Sysctl persistence contract failed.
+          violations={{ _sysctl_violations }}
+          collisions={{ _dropin_collisions }}

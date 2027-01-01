@@ -1,0 +1,114 @@
+---
+- name: Verify SPIRE Child JWT-SVID exec and registrar removal contracts
+  hosts: localhost
+  gather_facts: false
+  vars:
+    scje_collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
+    scje_ansible_root: >-
+      {{ scje_collection_root | dirname | dirname | dirname | dirname }}
+    scje_repo_root: "{{ scje_ansible_root | dirname }}"
+    scje_roles_dir: "{{ scje_collection_root }}/roles"
+    scje_layers_dir: "{{ scje_repo_root }}/terraform/layers"
+    scje_registrar_tf: >-
+      {{ scje_layers_dir }}/provision-spire-child/registrar.tf
+
+  tasks:
+    - name: Check whether legacy registrar.tf exists
+      ansible.builtin.stat:
+        path: "{{ scje_registrar_tf }}"
+      register: _scje_registrar_stat
+
+    - name: Read SPIRE Child JWT-SVID exec Ansible and Terraform files
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop:
+        - "{{ scje_roles_dir }}/utils_spire_server_command/defaults/main.yaml"
+        - "{{ scje_roles_dir }}/utils_spire_server_command/tasks/main.yaml"
+        - "{{ scje_roles_dir }}/utils_spire_agent/defaults/main.yaml"
+        - "{{ scje_roles_dir }}/utils_spire_agent/tasks/main.yaml"
+        - "{{ scje_roles_dir }}/utils_spire_workload_entry/defaults/main.yaml"
+        - "{{ scje_roles_dir }}/utils_spire_workload_entry/tasks/main.yaml"
+        - "{{ scje_roles_dir }}/utils_terraform_operator_identity/tasks/main.yaml"
+        - "{{ scje_roles_dir }}/utils_terraform_operator_identity/tasks/reconcile.yaml"
+        - "{{ scje_roles_dir }}/platform_harbor_upstream/tasks/main.yaml"
+        - "{{ scje_roles_dir }}/platform_keycloak/tasks/main.yaml"
+        - "{{ scje_ansible_root }}/playbooks/playbook_infra_frontend.yaml"
+        - "{{ scje_ansible_root }}/playbooks/playbook_host_terraform_operator.yaml"
+        - "{{ scje_layers_dir }}/provision-spire-child/owner-registration.tf"
+        - "{{ scje_layers_dir }}/provision-spire-child/outputs.tf"
+        - "{{ scje_layers_dir }}/provision-spire-child/workstation-agent.tf"
+        - "{{ scje_layers_dir }}/security-vault-downstream-tenants/components.tf"
+        - "{{ scje_layers_dir }}/provision-spire-child/parent-operator-rbac.tf"
+      register: _scje_files
+
+    - name: Assert SPIRE Child JWT-SVID exec contracts pass
+      ansible.builtin.assert:
+        that:
+          - _scje_errs | length == 0
+        fail_msg: "{{ _scje_errs | join('; ') }}"
+      vars:
+        _scje_srv_def: "{{ _scje_files.results[0].content | b64decode }}"
+        _scje_srv_tasks: "{{ _scje_files.results[1].content | b64decode }}"
+        _scje_ag_def: "{{ _scje_files.results[2].content | b64decode }}"
+        _scje_ag_tasks: "{{ _scje_files.results[3].content | b64decode }}"
+        _scje_we_def: "{{ _scje_files.results[4].content | b64decode }}"
+        _scje_we_tasks: "{{ _scje_files.results[5].content | b64decode }}"
+        _scje_oid_main: "{{ _scje_files.results[6].content | b64decode }}"
+        _scje_oid_rec: "{{ _scje_files.results[7].content | b64decode }}"
+        _scje_harbor: "{{ _scje_files.results[8].content | b64decode }}"
+        _scje_keycloak: "{{ _scje_files.results[9].content | b64decode }}"
+        _scje_pb_fe: "{{ _scje_files.results[10].content | b64decode }}"
+        _scje_pb_op: "{{ _scje_files.results[11].content | b64decode }}"
+        _scje_owner_reg: "{{ _scje_files.results[12].content | b64decode }}"
+        _scje_outputs: "{{ _scje_files.results[13].content | b64decode }}"
+        _scje_ws_agent: "{{ _scje_files.results[14].content | b64decode }}"
+        _scje_components: "{{ _scje_files.results[15].content | b64decode }}"
+        _scje_parent_rbac: "{{ _scje_files.results[16].content | b64decode }}"
+        _scje_errs: >-
+          {% set errs = [] -%}
+          {% if _scje_registrar_stat.stat.exists -%}
+            {% set _ = errs.append('registrar.tf must be removed') -%}
+          {% endif -%}
+          {% if 'workstation_join_token' in _scje_owner_reg -%}
+            {% set _ = errs.append('owner-registration.tf must remove workstation_join_token') -%}
+          {% endif -%}
+          {% if 'spire_child_registrar_kv_path' in _scje_outputs -%}
+            {% set _ = errs.append('outputs.tf must remove spire_child_registrar_kv_path') -%}
+          {% endif -%}
+          {% if 'output "spire_child_api_server"' not in _scje_outputs -%}
+            {% set _ = errs.append('outputs.tf must export spire_child_api_server') -%}
+          {% endif -%}
+          {% if 'spire_parent_operator' not in _scje_parent_rbac -%}
+            {% set _ = errs.append('provision-spire-child missing spire_parent_operator RBAC') -%}
+          {% endif -%}
+          {% if 'registrar' in _scje_components -%}
+            {% set _ = errs.append('tenants components.tf must remove registrar KV policy') -%}
+          {% endif -%}
+          {% if 'utils_spire_server_command_child_jwt_spiffe_id' not in _scje_srv_def -%}
+            {% set _ = errs.append('server_command defaults missing child_jwt_spiffe_id') -%}
+          {% endif -%}
+          {% if '-spiffeID' not in _scje_srv_tasks -%}
+            {% set _ = errs.append('server_command tasks must pass -spiffeID when set') -%}
+          {% endif -%}
+          {% if 'utils_spire_agent_child_api_server_url' not in _scje_ag_def
+            or 'utils_spire_server_command_child_api_server_url' not in _scje_ag_tasks -%}
+            {% set _ = errs.append('utils_spire_agent must forward child_api_server_url') -%}
+          {% endif -%}
+          {% if 'utils_spire_workload_entry_child_api_server_url' not in _scje_we_def
+            or 'utils_spire_server_command_child_api_server_url' not in _scje_we_tasks -%}
+            {% set _ = errs.append('utils_spire_workload_entry missing child_api_server_url') -%}
+          {% endif -%}
+          {% if 'utils_spire_workload_entry_child_api_server_url' not in _scje_oid_main
+            or 'utils_spire_server_command_child_api_server_url' not in _scje_oid_rec -%}
+            {% set _ = errs.append('operator_identity must forward child_api_server_url') -%}
+          {% endif -%}
+          {% if 'child_api_server_url' not in _scje_harbor or 'child_api_server_url' not in _scje_keycloak -%}
+            {% set _ = errs.append('harbor and keycloak roles must forward child_api_server_url') -%}
+          {% endif -%}
+          {% if 'child_api_server_url' not in _scje_pb_fe or 'child_api_server_url' not in _scje_pb_op -%}
+            {% set _ = errs.append('playbooks must forward child_api_server_url') -%}
+          {% endif -%}
+          {% if 'registrar' in _scje_ws_agent -%}
+            {% set _ = errs.append('workstation-agent.tf must stop referencing registrar') -%}
+          {% endif -%}
+          {{ errs }}

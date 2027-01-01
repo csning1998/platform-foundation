@@ -1,0 +1,30 @@
+---
+- name: Verify hypervisor_baseline required input contract is not shadowed by defaults
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
+    role_dir: "{{ collection_root }}/roles/hypervisor_baseline"
+  tasks:
+    - name: Read defaults/main.yaml and meta/argument_specs.yml
+      ansible.builtin.slurp:
+        src: "{{ role_dir }}/{{ item }}"
+      loop:
+        - defaults/main.yaml
+        - meta/argument_specs.yml
+      register: _hb_files
+
+    - name: Parse role defaults and argument_specs
+      ansible.builtin.set_fact:
+        _hb_defaults: "{{ _hb_files.results[0].content | b64decode | from_yaml }}"
+        _hb_argspec: "{{ (_hb_files.results[1].content | b64decode | from_yaml).argument_specs.main.options }}"
+
+    - name: Assert hypervisor_baseline_mss_clamp_cidr is required in argument_specs and omitted from defaults
+      ansible.builtin.assert:
+        that:
+          - _hb_argspec.hypervisor_baseline_mss_clamp_cidr.required | default(false)
+          - "'hypervisor_baseline_mss_clamp_cidr' not in _hb_defaults"
+        fail_msg: >-
+          hypervisor_baseline_mss_clamp_cidr is required in argument_specs.yml
+          but shadowed by a default value in defaults/main.yaml.

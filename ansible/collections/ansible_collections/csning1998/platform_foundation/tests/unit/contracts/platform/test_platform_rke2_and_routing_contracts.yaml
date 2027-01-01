@@ -1,0 +1,486 @@
+---
+- name: Verify utils_asymmetric_routing RedHat NetworkManager and platform_rke2 contracts
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
+    roles_dir: "{{ collection_root }}/roles"
+    rke2_required_options:
+      - platform_rke2_cluster_name
+      - platform_rke2_pod_cidr
+      - platform_rke2_service_cidr
+      - platform_rke2_advertise_ip
+      - platform_rke2_api_server_vip
+      - platform_rke2_api_server_port
+      - platform_rke2_vault_downstream_url
+      - platform_rke2_spire_cluster_name
+      - platform_rke2_vault_downstream_issuer_cert_b64
+      - platform_rke2_vault_downstream_ca_cert_b64
+      - platform_rke2_vault_downstream_auth_mount
+      - platform_rke2_vault_agent_role_name
+      - platform_rke2_vault_downstream_pki_mount
+      - platform_rke2_vault_downstream_role_name
+      - platform_rke2_vault_agent_common_name
+      - platform_rke2_vault_downstream_kv_path
+      - platform_rke2_node_cidrs
+      - platform_rke2_client_cidrs
+    forbidden_selinux_patterns:
+      - ':(z|Z)(\b|$)'
+      - 'relabel='
+      - 'spc_t'
+      - 'label=disable'
+      - '\bchcon\b'
+      - '\brestorecon\b'
+      - '\bsemanage\b'
+      - 'type=bind'
+
+  tasks:
+    - name: Case 1 - Read utils_asymmetric_routing tasks and verify Debian and RedHat branches
+      ansible.builtin.slurp:
+        src: "{{ roles_dir }}/utils_asymmetric_routing/tasks/main.yaml"
+      register: _routing_tasks_raw
+
+    - name: Case 1 - Assert Debian netplan and RedHat NetworkManager branches coexist
+      vars:
+        _text: "{{ _routing_tasks_raw.content | b64decode }}"
+      ansible.builtin.assert:
+        that:
+          - "\"ansible_os_family == 'Debian'\" in _text"
+          - "\"ansible_os_family == 'RedHat'\" in _text"
+          - "'asymmetric-routing-netplan.yaml.j2' in _text"
+          - "'asymmetric-routing-nm-routes.j2' in _text"
+          - "'asymmetric-routing-nm-routes-normalized.j2' in _text"
+          - "'nmcli' in _text"
+          - "'Reapply NetworkManager' in _text"
+          - "'utils_asymmetric_routing_egress_ifaces: []' in _text"
+          - "'default({}, true)' in _text"
+
+    - name: Case 2 - Render Debian netplan template with advertised-mss
+      vars:
+        _utils_asymmetric_routing_netplan_id: "eth1"
+        utils_asymmetric_routing_static_routes:
+          - to: "10.64.125.0/24"
+            via: "10.64.10.1"
+            metric: 120
+        utils_asymmetric_routing_mss: 1360
+      ansible.builtin.set_fact:
+        _rendered_netplan: >-
+          {{
+            lookup(
+              'ansible.builtin.template',
+              roles_dir ~ '/utils_asymmetric_routing/templates/asymmetric-routing-netplan.yaml.j2'
+            ) | from_yaml
+          }}
+
+    - name: Case 2 - Assert Debian netplan output preserved
+      ansible.builtin.assert:
+        that:
+          - _rendered_netplan.network.ethernets.eth1.routes[0].to == "10.64.125.0/24"
+          - _rendered_netplan.network.ethernets.eth1.routes[0].via == "10.64.10.1"
+          - _rendered_netplan.network.ethernets.eth1.routes[0].metric == 120
+          - _rendered_netplan.network.ethernets.eth1.routes[0]['advertised-mss'] == 1360
+
+    - name: Case 3 - Render RedHat NetworkManager route templates across formats
+      vars:
+        utils_asymmetric_routing_static_routes:
+          - to: "10.64.125.0/24"
+            via: "10.64.10.1"
+            metric: 100
+          - to: "10.64.143.0/24"
+            via: "10.64.10.1"
+        utils_asymmetric_routing_mss: 1360
+        _nm_tpl: "{{ roles_dir }}/utils_asymmetric_routing/templates/asymmetric-routing-nm-routes.j2"
+        _nm_norm_tpl: "{{ roles_dir }}/utils_asymmetric_routing/templates/asymmetric-routing-nm-routes-normalized.j2"
+      ansible.builtin.set_fact:
+        _nm_empty_merged: "{{ lookup('ansible.builtin.template', _nm_tpl) | trim }}"
+        _nm_brace_current: "{{ lookup('ansible.builtin.template', _nm_norm_tpl) | from_yaml | sort }}"
+        _nm_brace_desired: >-
+          {{
+            (lookup('ansible.builtin.template', _nm_tpl) | trim).split(',') |
+            map('trim') | reject('equalto', '') | list | sort
+          }}
+      ignore_errors: false
+
+    - name: Case 3 - Check Format A (brace) idempotency and unmanaged route preservation
+      vars:
+        utils_asymmetric_routing_static_routes:
+          - to: "10.64.125.0/24"
+            via: "10.64.10.1"
+            metric: 100
+          - to: "10.64.143.0/24"
+            via: "10.64.10.1"
+        utils_asymmetric_routing_mss: 1360
+        _utils_asymmetric_routing_nm_current_routes: >-
+          { ip = 10.64.125.0/24, nh = 10.64.10.1, mt = 100, advmss = 1360 } |
+          { ip = 10.64.143.0/24, nh = 10.64.10.1, mt = 100, advmss = 1360 } |
+          { ip = 10.64.200.0/24, nh = 10.64.10.254, mt = 200 }
+        _nm_tpl: "{{ roles_dir }}/utils_asymmetric_routing/templates/asymmetric-routing-nm-routes.j2"
+        _nm_norm_tpl: "{{ roles_dir }}/utils_asymmetric_routing/templates/asymmetric-routing-nm-routes-normalized.j2"
+        _merged: "{{ lookup('ansible.builtin.template', _nm_tpl) | trim }}"
+        _curr: "{{ lookup('ansible.builtin.template', _nm_norm_tpl) | from_yaml | sort }}"
+        _want: "{{ _merged.split(',') | map('trim') | reject('equalto', '') | list | sort }}"
+      ansible.builtin.assert:
+        that:
+          - _curr == _want
+          - "'10.64.200.0/24 10.64.10.254 200' in _merged"
+          - "'10.64.125.0/24 10.64.10.1 100 advmss=1360' in _nm_empty_merged"
+
+    - name: Case 3 - Check stale advmss drift detection and Format B replacement
+      vars:
+        utils_asymmetric_routing_static_routes:
+          - to: "10.64.125.0/24"
+            via: "10.64.10.1"
+            metric: 100
+        utils_asymmetric_routing_mss: 1360
+        _utils_asymmetric_routing_nm_current_routes: "10.64.125.0/24 10.64.10.1 100 advmss=1400"
+        _nm_tpl: "{{ roles_dir }}/utils_asymmetric_routing/templates/asymmetric-routing-nm-routes.j2"
+        _nm_norm_tpl: "{{ roles_dir }}/utils_asymmetric_routing/templates/asymmetric-routing-nm-routes-normalized.j2"
+        _merged: "{{ lookup('ansible.builtin.template', _nm_tpl) | trim }}"
+        _curr: "{{ lookup('ansible.builtin.template', _nm_norm_tpl) | from_yaml | sort }}"
+        _want: "{{ _merged.split(',') | map('trim') | reject('equalto', '') | list | sort }}"
+      ansible.builtin.assert:
+        that:
+          - _curr != _want
+          - _merged == "10.64.125.0/24 10.64.10.1 100 advmss=1360"
+
+    - name: Case 4 - Read platform_rke2 meta/argument_specs.yml and defaults/main.yaml
+      ansible.builtin.slurp:
+        src: "{{ roles_dir }}/platform_rke2/{{ item }}"
+      loop:
+        - meta/argument_specs.yml
+        - defaults/main.yaml
+      register: _rke2_meta_files
+
+    - name: Case 4 - Assert platform_rke2 argument spec contract and defaults
+      vars:
+        _spec_opts: "{{ (_rke2_meta_files.results[0].content | b64decode | from_yaml).argument_specs.main.options }}"
+        _defaults: "{{ _rke2_meta_files.results[1].content | b64decode | from_yaml }}"
+        _declared_req: >-
+          {{
+            _spec_opts |
+            dict2items |
+            selectattr('value.required', 'defined') |
+            selectattr('value.required', 'equalto', true) |
+            map(attribute='key') |
+            list
+          }}
+      ansible.builtin.assert:
+        that:
+          - (rke2_required_options | difference(_declared_req)) | length == 0
+          - (_spec_opts.keys() | list | reject('match', '^platform_rke2_') | list) | length == 0
+          - "'platform_rke2_pod_cidr' not in _defaults"
+          - "'platform_rke2_service_cidr' not in _defaults"
+          - "'platform_rke2_node_cidrs' not in _defaults"
+          - "'platform_rke2_client_cidrs' not in _defaults"
+          - _defaults.platform_rke2_routing_mss == 0
+          - _spec_opts.platform_rke2_routing_mss.default == 0
+          - _defaults.platform_rke2_vault_operator_use_ambient_token == false
+
+    - name: Case 5 - Verify platform_rke2 fails validate_argument_spec when inputs omitted
+      block:
+        - name: Case 5 - Invoke platform_rke2 without inputs
+          ansible.builtin.include_role:
+            name: csning1998.platform_foundation.platform_rke2
+        - name: Case 5 - Fail if platform_rke2 accepted missing inputs
+          ansible.builtin.fail:
+            msg: "platform_rke2 must reject omitted required inputs"
+      rescue:
+        - name: Case 5 - Assert platform_rke2 failed in validate_argument_spec
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.validate_argument_spec'
+              - "'missing required arguments:' in ansible_failed_result.msg"
+
+    - name: Case 5b - Verify platform_rke2 rejects empty node CIDR list at entry assert
+      vars:
+        ansible_os_family: "RedHat"
+        platform_rke2_cluster_name: "example-rke2"
+        platform_rke2_pod_cidr: "10.200.0.0/17"
+        platform_rke2_service_cidr: "10.210.0.0/20"
+        platform_rke2_advertise_ip: "10.64.50.10"
+        platform_rke2_api_server_vip: "10.64.50.250"
+        platform_rke2_api_server_port: 6443
+        platform_rke2_vault_downstream_url: "https://vault.example.invalid"
+        platform_rke2_spire_cluster_name: "example-spire"
+        platform_rke2_vault_downstream_issuer_cert_b64: "ZXhhbXBsZS1pc3N1ZXI="
+        platform_rke2_vault_downstream_ca_cert_b64: "ZXhhbXBsZS1jYQ=="
+        platform_rke2_vault_downstream_auth_mount: "jwt"
+        platform_rke2_vault_agent_role_name: "example-role"
+        platform_rke2_vault_downstream_pki_mount: "pki"
+        platform_rke2_vault_downstream_role_name: "example-pki-role"
+        platform_rke2_vault_agent_common_name: "node.example.invalid"
+        platform_rke2_vault_downstream_kv_path: "example/kv"
+        platform_rke2_node_cidrs: []
+        platform_rke2_client_cidrs:
+          - "10.64.0.0/16"
+      block:
+        - name: Case 5b - Invoke platform_rke2 with empty node CIDRs
+          ansible.builtin.include_role:
+            name: csning1998.platform_foundation.platform_rke2
+        - name: Case 5b - Fail if platform_rke2 accepted empty node CIDRs
+          ansible.builtin.fail:
+            msg: "platform_rke2 must reject empty platform_rke2_node_cidrs"
+      rescue:
+        - name: Case 5b - Assert platform_rke2 failed in entry assert for empty node CIDRs
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.assert'
+              - "'platform_rke2_node_cidrs' in ansible_failed_result.msg"
+
+    - name: Case 5c - Verify platform_rke2 rejects blank client CIDR element at entry assert
+      vars:
+        ansible_os_family: "RedHat"
+        platform_rke2_cluster_name: "example-rke2"
+        platform_rke2_pod_cidr: "10.200.0.0/17"
+        platform_rke2_service_cidr: "10.210.0.0/20"
+        platform_rke2_advertise_ip: "10.64.50.10"
+        platform_rke2_api_server_vip: "10.64.50.250"
+        platform_rke2_api_server_port: 6443
+        platform_rke2_vault_downstream_url: "https://vault.example.invalid"
+        platform_rke2_spire_cluster_name: "example-spire"
+        platform_rke2_vault_downstream_issuer_cert_b64: "ZXhhbXBsZS1pc3N1ZXI="
+        platform_rke2_vault_downstream_ca_cert_b64: "ZXhhbXBsZS1jYQ=="
+        platform_rke2_vault_downstream_auth_mount: "jwt"
+        platform_rke2_vault_agent_role_name: "example-role"
+        platform_rke2_vault_downstream_pki_mount: "pki"
+        platform_rke2_vault_downstream_role_name: "example-pki-role"
+        platform_rke2_vault_agent_common_name: "node.example.invalid"
+        platform_rke2_vault_downstream_kv_path: "example/kv"
+        platform_rke2_node_cidrs:
+          - "10.64.50.0/24"
+        platform_rke2_client_cidrs:
+          - "   "
+      block:
+        - name: Case 5c - Invoke platform_rke2 with blank client CIDR
+          ansible.builtin.include_role:
+            name: csning1998.platform_foundation.platform_rke2
+        - name: Case 5c - Fail if platform_rke2 accepted blank client CIDR
+          ansible.builtin.fail:
+            msg: "platform_rke2 must reject blank platform_rke2_client_cidrs element"
+      rescue:
+        - name: Case 5c - Assert platform_rke2 failed in entry assert for blank client CIDR
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.assert'
+              - "'platform_rke2_client_cidrs' in ansible_failed_result.msg"
+
+    - name: Case 6 - Read platform_rke2 task files for structural contract checks
+      ansible.builtin.slurp:
+        src: "{{ roles_dir }}/platform_rke2/tasks/{{ item }}"
+      loop:
+        - main.yaml
+        - A-prerequisites.yaml
+        - B-firewall.yaml
+        - E-join-secondary.yaml
+        - F-kubeconfig.yaml
+      register: _rke2_task_files
+
+    - name: Case 6 - Assert main, CA trust, firewalld, HA join, and JWT-SVID upload contracts
+      vars:
+        _main_raw: "{{ _rke2_task_files.results[0].content | b64decode }}"
+        _main_tasks: "{{ _main_raw | from_yaml }}"
+        _prereq_raw: "{{ _rke2_task_files.results[1].content | b64decode }}"
+        _fw_raw: "{{ _rke2_task_files.results[2].content | b64decode }}"
+        _fw_tasks: "{{ (_fw_raw | from_yaml)[0].block }}"
+        _fw_port_only_rules: >-
+          {{
+            _fw_tasks |
+            selectattr('ansible.posix.firewalld', 'defined') |
+            map(attribute='ansible.posix.firewalld') |
+            selectattr('port', 'defined') |
+            list
+          }}
+        _join_raw: "{{ _rke2_task_files.results[3].content | b64decode }}"
+        _kc_raw: "{{ _rke2_task_files.results[4].content | b64decode }}"
+        _routing_calls: >-
+          {%- set matches = [] -%}
+          {%- for t in _main_tasks -%}
+            {%- if 'ansible.builtin.include_role' in t and
+              t['ansible.builtin.include_role'].name == 'csning1998.platform_foundation.utils_asymmetric_routing' -%}
+              {%- set _ = matches.append(t) -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {{ matches }}
+        _vault_agent_calls: >-
+          {%- set matches = [] -%}
+          {%- for t in _main_tasks -%}
+            {%- if 'ansible.builtin.include_role' in t and
+              t['ansible.builtin.include_role'].name == 'csning1998.platform_foundation.utils_vault_agent' -%}
+              {%- set _ = matches.append(t) -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {{ matches }}
+      ansible.builtin.assert:
+        that:
+          - "'ansible.builtin.assert' in _main_tasks[0]"
+          - "\"ansible_os_family == 'RedHat'\" in _main_raw"
+          - _routing_calls | length == 1
+          - "'utils_asymmetric_routing_static_routes' in _routing_calls[0].vars"
+          - "'utils_asymmetric_routing_mss' in _routing_calls[0].vars"
+          - _vault_agent_calls | length == 1
+          - _vault_agent_calls[0].vars.utils_vault_agent_cert_base_dir == '/etc/rancher/rke2/certs'
+          - "'/etc/pki/ca-trust/source/anchors/vault-ca.crt' in _prereq_raw"
+          - "'Update CA Trust' in _prereq_raw"
+          - "'flush_handlers' in _prereq_raw"
+          - "'rke2-registries.yaml.j2' in _prereq_raw"
+          - "'ansible.posix.firewalld' in _fw_raw"
+          - "'zone: trusted' in _fw_raw"
+          - _fw_port_only_rules | length == 0
+          - "'2379' in _fw_raw"
+          - "'2380' in _fw_raw"
+          - "'10250' in _fw_raw"
+          - "'8472' in _fw_raw"
+          - "'4240' in _fw_raw"
+          - "'/var/lib/rancher/rke2/server/node-token' in _join_raw"
+          - "'no_log: true' in _join_raw"
+          - "'utils_vault_operator_login' in _kc_raw"
+          - "'utils_vault_api' in _kc_raw"
+          - "'/infrastructure/kubeconfig/' in _kc_raw"
+          - "'platform_rke2_vault_downstream_kv_path | trim' in _kc_raw"
+          - "'_platform_rke2_kube_home' in _kc_raw"
+          - "'/root' in _kc_raw"
+          - "'no_log: true' in _kc_raw"
+
+    - name: Case 7 - Render platform_rke2 primary and secondary config.yaml templates
+      vars:
+        platform_rke2_advertise_ip: "10.64.50.10"
+        platform_rke2_api_server_vip: "10.64.50.250"
+        platform_rke2_pod_cidr: "10.200.0.0/17"
+        platform_rke2_service_cidr: "10.210.0.0/20"
+        platform_rke2_cni: "cilium"
+        platform_rke2_write_kubeconfig_mode: "0600"
+        platform_rke2_extra_sans:
+          - "api.rke2.example.invalid"
+        platform_rke2_disable_components:
+          - "rke2-ingress-nginx"
+        _cfg_tpl: "{{ roles_dir }}/platform_rke2/templates/rke2-config.yaml.j2"
+      ansible.builtin.set_fact:
+        _rke2_primary_cfg: >-
+          {{
+            lookup(
+              'ansible.builtin.template',
+              _cfg_tpl,
+              template_vars={
+                '_platform_rke2_is_primary': true,
+                '_platform_rke2_is_secondary': false
+              }
+            ) | from_yaml
+          }}
+        _rke2_secondary_cfg: >-
+          {{
+            lookup(
+              'ansible.builtin.template',
+              _cfg_tpl,
+              template_vars={
+                '_platform_rke2_is_primary': false,
+                '_platform_rke2_is_secondary': true,
+                '_platform_rke2_join_server_url': 'https://10.64.50.10:9345',
+                '_platform_rke2_node_token': 'example-placeholder-value'
+              }
+            ) | from_yaml
+          }}
+
+    - name: Case 7 - Assert primary and secondary RKE2 configs
+      ansible.builtin.assert:
+        that:
+          - _rke2_primary_cfg['cluster-cidr'] == "10.200.0.0/17"
+          - _rke2_primary_cfg['service-cidr'] == "10.210.0.0/20"
+          - _rke2_primary_cfg['cluster-init'] == true
+          - "'server' not in _rke2_primary_cfg"
+          - "'token' not in _rke2_primary_cfg"
+          - "'10.64.50.250' in _rke2_primary_cfg['tls-san']"
+          - "'api.rke2.example.invalid' in _rke2_primary_cfg['tls-san']"
+          - _rke2_primary_cfg.disable == ['rke2-ingress-nginx']
+          - "'cluster-init' not in _rke2_secondary_cfg"
+          - _rke2_secondary_cfg.server == "https://10.64.50.10:9345"
+          - _rke2_secondary_cfg.token == "example-placeholder-value"
+          - "'10.64.50.250' in _rke2_secondary_cfg['tls-san']"
+
+    - name: Case 8 - Render platform_rke2 registries.yaml and kubeconfig templates
+      vars:
+        platform_rke2_cluster_name: "example-rke2"
+        platform_rke2_api_server_vip: "10.64.50.250"
+        platform_rke2_api_server_port: 6443
+        platform_rke2_ca_crt_b64: "ZXhhbXBsZS1jYQ=="
+        platform_rke2_client_crt_b64: "ZXhhbXBsZS1jcnQ="
+        platform_rke2_client_key_b64: "ZXhhbXBsZS1rZXk="
+        platform_rke2_registry_host: "registry.example.invalid"
+        platform_rke2_registry_vip: "10.64.143.250"
+        platform_rke2_docker_registry_proxy: "docker-proxy"
+        platform_rke2_kubernetes_registry_proxy: "kubernetes-registry-proxy"
+        platform_rke2_quay_registry_proxy: "quay-proxy"
+        platform_rke2_node_extra_hosts:
+          - host: "extra.example.invalid"
+      ansible.builtin.set_fact:
+        _rke2_registries: >-
+          {{
+            lookup(
+              'ansible.builtin.template',
+              roles_dir ~ '/platform_rke2/templates/rke2-registries.yaml.j2'
+            ) | from_yaml
+          }}
+        _rke2_registries_host_only: >-
+          {{
+            lookup(
+              'ansible.builtin.template',
+              roles_dir ~ '/platform_rke2/templates/rke2-registries.yaml.j2',
+              template_vars={
+                'platform_rke2_registry_vip': '',
+                'platform_rke2_docker_registry_proxy': '',
+                'platform_rke2_kubernetes_registry_proxy': '',
+                'platform_rke2_quay_registry_proxy': '',
+                'platform_rke2_node_extra_hosts': []
+              }
+            ) | from_yaml
+          }}
+        _rke2_kubeconfig: >-
+          {{
+            lookup(
+              'ansible.builtin.template',
+              roles_dir ~ '/platform_rke2/templates/kubeconfig.yaml.j2'
+            ) | from_yaml
+          }}
+
+    - name: Case 8 - Assert registries.yaml mirrors, rewrites, CA bundle, and kubeconfig VIP
+      ansible.builtin.assert:
+        that:
+          - _rke2_registries.mirrors['docker.io'].rewrite['^(.*)$'] == 'docker-proxy/$1'
+          - _rke2_registries.mirrors['registry.k8s.io'].rewrite['^(.*)$'] == 'kubernetes-registry-proxy/$1'
+          - _rke2_registries.mirrors['quay.io'].rewrite['^(.*)$'] == 'quay-proxy/$1'
+          - _rke2_registries.mirrors['10.64.143.250'].endpoint == ['https://registry.example.invalid']
+          - _rke2_registries.mirrors['extra.example.invalid'].endpoint == ['https://extra.example.invalid']
+          - _rke2_registries.configs['registry.example.invalid'].tls.ca_file == '/etc/pki/tls/certs/ca-bundle.crt'
+          - "'mirrors' not in _rke2_registries_host_only"
+          - "'registry.example.invalid' in _rke2_registries_host_only.configs"
+          - _rke2_kubeconfig.clusters[0].cluster.server == 'https://10.64.50.250:6443'
+          - _rke2_kubeconfig['current-context'] == 'example-rke2'
+
+    - name: Case 9 - Scan utils_asymmetric_routing and platform_rke2 for forbidden SELinux and mount flags
+      ansible.builtin.find:
+        paths:
+          - "{{ roles_dir }}/utils_asymmetric_routing"
+          - "{{ roles_dir }}/platform_rke2"
+        recurse: true
+        file_type: file
+      register: _scanned_files
+
+    - name: Case 9 - Slurp all files in target roles
+      ansible.builtin.slurp:
+        src: "{{ item.path }}"
+      loop: "{{ _scanned_files.files }}"
+      loop_control:
+        label: "{{ item.path | basename }}"
+      register: _scanned_contents
+
+    - name: Case 9 - Assert zero forbidden SELinux or host bind mount flags exist
+      vars:
+        _text: "{{ item.0.content | b64decode }}"
+        _pattern: "{{ item.1 }}"
+      ansible.builtin.assert:
+        that:
+          - "not (_text is regex(_pattern))"
+        fail_msg: "Forbidden pattern '{{ _pattern }}' matched in {{ item.0.source }}"
+      loop: "{{ _scanned_contents.results | product(forbidden_selinux_patterns) | list }}"
+      loop_control:
+        label: "{{ item.0.source | basename }} :: {{ item.1 }}"

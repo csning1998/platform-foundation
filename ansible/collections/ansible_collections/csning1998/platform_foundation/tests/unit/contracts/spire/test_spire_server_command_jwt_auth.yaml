@@ -1,0 +1,61 @@
+---
+- name: Verify utils_spire_server_command JWT-SVID child auth contracts
+  hosts: localhost
+  gather_facts: false
+  vars:
+    ssc_collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
+    ssc_role_dir: "{{ ssc_collection_root }}/roles/utils_spire_server_command"
+  tasks:
+    - name: Read defaults, argument_specs, and tasks
+      ansible.builtin.slurp:
+        src: "{{ ssc_role_dir }}/{{ item }}"
+      loop:
+        - defaults/main.yaml
+        - meta/argument_specs.yml
+        - tasks/main.yaml
+      register: _ssc_files
+
+    - name: Validate JWT-SVID child auth declarations and guards
+      ansible.builtin.assert:
+        that:
+          - _ssc_errors | length == 0
+        fail_msg: "{{ _ssc_errors | join('; ') }}"
+      vars:
+        _ssc_defaults: >-
+          {{ _ssc_files.results[0].content | b64decode | from_yaml }}
+        _ssc_specs: >-
+          {{
+            (_ssc_files.results[1].content | b64decode | from_yaml)
+            .argument_specs.main.options
+          }}
+        _ssc_tasks: "{{ _ssc_files.results[2].content | b64decode }}"
+        _ssc_errors: >-
+          {% set errs = [] -%}
+          {% for key in [
+            'utils_spire_server_command_child_api_server_url',
+            'utils_spire_server_command_child_api_server_ca_cert_b64',
+            'utils_spire_server_command_child_jwt_audience',
+          ] -%}
+          {% if key not in _ssc_defaults -%}
+          {% set _ = errs.append('defaults missing ' ~ key) -%}
+          {% endif -%}
+          {% if key not in _ssc_specs -%}
+          {% set _ = errs.append('argument_specs missing ' ~ key) -%}
+          {% endif -%}
+          {% endfor -%}
+          {% if 'utils_spire_server_command_child_api_server_url'
+                not in _ssc_tasks -%}
+          {% set _ = errs.append(
+            'tasks must branch on child_api_server_url') -%}
+          {% endif -%}
+          {% if "token:" not in _ssc_tasks
+                and "'token':" not in _ssc_tasks -%}
+          {% set _ = errs.append(
+            'tasks must build bearer-token kubeconfig for JWT-SVID auth') -%}
+          {% endif -%}
+          {% if 'utils_spire_server_command_child_jwt_audience'
+                not in _ssc_tasks -%}
+          {% set _ = errs.append(
+            'tasks must pass child_jwt_audience when fetching JWT-SVID') -%}
+          {% endif -%}
+          {{ errs }}

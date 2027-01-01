@@ -1,0 +1,87 @@
+---
+- name: Verify VM x509pop attestation and on-demand leaf issuance contracts
+  hosts: localhost
+  gather_facts: false
+  vars:
+    vx_collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
+    vx_ansible_root: "{{ vx_collection_root | dirname | dirname | dirname | dirname }}"
+    vx_repo_root: "{{ vx_ansible_root | dirname }}"
+    vx_roles_dir: "{{ vx_collection_root }}/roles"
+    vx_layers_dir: "{{ vx_repo_root }}/terraform/layers"
+
+  tasks:
+    - name: Read VM x509pop role, playbook, and Terraform layer files
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop:
+        - "{{ vx_roles_dir }}/utils_spire_agent/defaults/main.yaml"
+        - "{{ vx_roles_dir }}/utils_spire_agent/tasks/main.yaml"
+        - "{{ vx_roles_dir }}/platform_harbor_upstream/defaults/main.yaml"
+        - "{{ vx_roles_dir }}/platform_harbor_upstream/tasks/main.yaml"
+        - "{{ vx_roles_dir }}/platform_keycloak/defaults/main.yaml"
+        - "{{ vx_roles_dir }}/platform_keycloak/tasks/main.yaml"
+        - "{{ vx_ansible_root }}/playbooks/playbook_infra_frontend.yaml"
+        - "{{ vx_layers_dir }}/platform-harbor-upstream-frontend/locals.tf"
+        - "{{ vx_layers_dir }}/platform-keycloak-frontend/runtime-generic.tf"
+      register: _vx_files
+
+    - name: Assert VM x509pop attestation contracts pass
+      ansible.builtin.assert:
+        that:
+          - _vx_errs | length == 0
+        fail_msg: "{{ _vx_errs | join('; ') }}"
+      vars:
+        _vx_ag_def: "{{ _vx_files.results[0].content | b64decode }}"
+        _vx_ag_tasks: "{{ _vx_files.results[1].content | b64decode }}"
+        _vx_hb_def: "{{ _vx_files.results[2].content | b64decode }}"
+        _vx_hb_tasks: "{{ _vx_files.results[3].content | b64decode }}"
+        _vx_kc_def: "{{ _vx_files.results[4].content | b64decode }}"
+        _vx_kc_tasks: "{{ _vx_files.results[5].content | b64decode }}"
+        _vx_pb_fe: "{{ _vx_files.results[6].content | b64decode }}"
+        _vx_hb_tf: "{{ _vx_files.results[7].content | b64decode }}"
+        _vx_kc_tf: "{{ _vx_files.results[8].content | b64decode }}"
+        _vx_errs: >-
+          {% set errs = [] -%}
+          {% if 'utils_spire_agent_x509pop_pki_mount' not in _vx_ag_def -%}
+            {% set _ = errs.append('utils_spire_agent defaults missing x509pop_pki_mount') -%}
+          {% endif -%}
+          {% if 'utils_spire_agent_x509pop_pki_role' not in _vx_ag_def -%}
+            {% set _ = errs.append('utils_spire_agent defaults missing x509pop_pki_role') -%}
+          {% endif -%}
+          {% if 'utils_spire_agent_x509pop_subject_cn' not in _vx_ag_def -%}
+            {% set _ = errs.append('utils_spire_agent defaults missing x509pop_subject_cn') -%}
+          {% endif -%}
+          {% if 'utils_spire_agent_x509pop_pki_mount' not in _vx_ag_tasks -%}
+            {% set _ = errs.append('utils_spire_agent tasks missing on-demand PKI issuance') -%}
+          {% endif -%}
+          {% if 'platform_harbor_upstream_spire_attestation_mode' not in _vx_hb_def -%}
+            {% set _ = errs.append('platform_harbor_upstream defaults missing spire_attestation_mode') -%}
+          {% endif -%}
+          {% if 'utils_spire_workload_entry_node_attestor' not in _vx_hb_tasks -%}
+            {% set _ = errs.append('platform_harbor_upstream tasks must forward node_attestor') -%}
+          {% endif -%}
+          {% if 'platform_keycloak_spire_attestation_mode' not in _vx_kc_def -%}
+            {% set _ = errs.append('platform_keycloak defaults missing spire_attestation_mode') -%}
+          {% endif -%}
+          {% if 'utils_spire_workload_entry_node_attestor' not in _vx_kc_tasks -%}
+            {% set _ = errs.append('platform_keycloak tasks must forward node_attestor') -%}
+          {% endif -%}
+          {% if 'spire_x509pop_pki_mount' not in _vx_pb_fe -%}
+            {% set _ = errs.append('playbook_infra_frontend must forward spire_x509pop_pki_mount') -%}
+          {% endif -%}
+          {% if 'spire_attestation_mode' not in _vx_hb_tf or '"x509pop"' not in _vx_hb_tf -%}
+            {% set _ = errs.append('platform-harbor-upstream-frontend must configure x509pop') -%}
+          {% endif -%}
+          {% if 'spire_attestation_mode' not in _vx_kc_tf or '"x509pop"' not in _vx_kc_tf -%}
+            {% set _ = errs.append('platform-keycloak-frontend must configure x509pop') -%}
+          {% endif -%}
+          {% if "~ '\\n' ~" in _vx_ag_tasks -%}
+            {% set _ = errs.append('utils_spire_agent Fx0a-3 must not use Jinja literal \\n inside YAML folded scalar') -%}
+          {% endif -%}
+          {% if 'utils_spire_agent_x509pop_min_validity_seconds' not in _vx_ag_def -%}
+            {% set _ = errs.append('utils_spire_agent defaults missing x509pop_min_validity_seconds') -%}
+          {% endif -%}
+          {% if '-checkend' not in _vx_ag_tasks or '_utils_spire_agent_x509pop_existing_valid' not in _vx_ag_tasks -%}
+            {% set _ = errs.append('utils_spire_agent tasks missing Step Fx0a existing valid cert reuse guard') -%}
+          {% endif -%}
+          {{ errs }}

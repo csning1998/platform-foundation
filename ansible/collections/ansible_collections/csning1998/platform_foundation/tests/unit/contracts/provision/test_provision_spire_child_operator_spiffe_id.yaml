@@ -1,0 +1,101 @@
+---
+- name: Verify provision_spire_child forwards operator spiffe_id to utils_vault_kv2_read
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    provision_spire_child_collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
+    provision_spire_child_role_dir: >-
+      {{ provision_spire_child_collection_root }}/roles/provision_spire_child
+    provision_spire_child_spec_path: "{{ provision_spire_child_role_dir }}/meta/argument_specs.yml"
+    provision_spire_child_tasks_path: "{{ provision_spire_child_role_dir }}/tasks/main.yaml"
+    provision_spire_child_spiffe_fixtures:
+      - name: positive_parent_operator_path
+        value: "/example-owner/terraform-operator/spire/child"
+        defined: true
+        expect_valid: true
+      - name: negative_undefined_value
+        value: ""
+        defined: false
+        expect_valid: false
+      - name: negative_empty_string
+        value: ""
+        defined: true
+        expect_valid: false
+      - name: negative_whitespace_only
+        value: "   "
+        defined: true
+        expect_valid: false
+
+  tasks:
+    - name: Read provision_spire_child argument_specs and tasks
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop:
+        - "{{ provision_spire_child_spec_path }}"
+        - "{{ provision_spire_child_tasks_path }}"
+      register: _provision_spire_child_files
+
+    - name: Parse YAML specification and tasks
+      ansible.builtin.set_fact:
+        _provision_spire_child_spec: >-
+          {{ _provision_spire_child_files.results[0].content | b64decode | from_yaml }}
+        _provision_spire_child_tasks: >-
+          {{ _provision_spire_child_files.results[1].content | b64decode | from_yaml }}
+
+    - name: Evaluate operator spiffe_id assertion fixtures
+      ansible.builtin.set_fact:
+        _provision_spire_child_fixture_failures: >-
+          {% set errs = [] -%}
+          {% for fx in provision_spire_child_spiffe_fixtures -%}
+          {% set is_valid = fx.defined and (fx.value is string) and ((fx.value | trim | length) > 0) -%}
+          {% if is_valid != fx.expect_valid -%}
+          {% set _ = errs.append(fx.name ~ ': expected=' ~ fx.expect_valid ~ ' got=' ~ is_valid) -%}
+          {% endif -%}
+          {% endfor -%}
+          {{ errs }}
+
+    - name: Assert synthetic operator spiffe_id fixtures evaluate accurately
+      ansible.builtin.assert:
+        that:
+          - _provision_spire_child_fixture_failures | length == 0
+        fail_msg: >-
+          operator spiffe_id fixture logic failed: {{ _provision_spire_child_fixture_failures }}
+
+    - name: Record contract failures for provision_spire_child operator spiffe_id wiring
+      ansible.builtin.set_fact:
+        _provision_spire_child_contract_failures: >-
+          {% set errs = [] -%}
+          {% set spec_opts = _provision_spire_child_spec.argument_specs.main.options -%}
+          {% set spiffe_spec = spec_opts.get('provision_spire_child_operator_spiffe_id', {}) -%}
+          {% if spiffe_spec.get('type') != 'str' or not (spiffe_spec.get('required', false) | bool) -%}
+          {% set _ = errs.append(
+            'argument_specs.yml must declare required str option provision_spire_child_operator_spiffe_id'
+          ) -%}
+          {% endif -%}
+          {% set assert_task = _provision_spire_child_tasks[0] -%}
+          {% set assert_clauses = assert_task.get('ansible.builtin.assert', {}).get('that', []) -%}
+          {% set assert_text = assert_clauses | join(' ') -%}
+          {% if 'provision_spire_child_operator_spiffe_id is defined' not in assert_text
+            or 'provision_spire_child_operator_spiffe_id is string' not in assert_text
+            or '(provision_spire_child_operator_spiffe_id | trim | length) > 0' not in assert_text -%}
+          {% set _ = errs.append(
+            'tasks/main.yaml assert must require defined non-empty string provision_spire_child_operator_spiffe_id'
+          ) -%}
+          {% endif -%}
+          {% set kv_block = _provision_spire_child_tasks[1].get('block', []) -%}
+          {% set kv_access = (kv_block[0] | default({})).get('vars', {}).get('utils_vault_kv2_read_access', {}) -%}
+          {% if kv_access.get('spiffe_id') != '{{ provision_spire_child_operator_spiffe_id }}' -%}
+          {% set _ = errs.append(
+            'tasks/main.yaml utils_vault_kv2_read_access must pass spiffe_id from provision_spire_child_operator_spiffe_id'
+          ) -%}
+          {% endif -%}
+          {{ errs }}
+
+    - name: Assert provision_spire_child forwards operator spiffe_id
+      ansible.builtin.assert:
+        that:
+          - _provision_spire_child_contract_failures | length == 0
+        fail_msg: >-
+          provision_spire_child operator spiffe_id contract failures:
+          {{ _provision_spire_child_contract_failures }}

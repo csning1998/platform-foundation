@@ -1,0 +1,226 @@
+---
+- name: Verify !131 operator identity, SPIRE agent x509pop, and server command review contracts
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
+    repo_root: "{{ collection_root | dirname | dirname | dirname | dirname | dirname }}"
+    roles_dir: "{{ collection_root }}/roles"
+    operator_playbook_path: "{{ repo_root }}/ansible/playbooks/playbook_host_terraform_operator.yaml"
+    _review_failures: []
+  tasks:
+    - name: Read !131 target source files
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop:
+        - "{{ roles_dir }}/utils_spire_agent/tasks/main.yaml"
+        - "{{ operator_playbook_path }}"
+        - "{{ roles_dir }}/utils_spire_server_command/tasks/main.yaml"
+      register: _src_raw
+
+    - name: Parse !131 YAML documents
+      ansible.builtin.set_fact:
+        _spire_agent_tasks: "{{ (_src_raw.results[0].content | b64decode) | from_yaml }}"
+        _operator_plays: "{{ (_src_raw.results[1].content | b64decode) | from_yaml }}"
+        _server_cmd_tasks: "{{ (_src_raw.results[2].content | b64decode) | from_yaml }}"
+
+    - name: Case 1 (f5e89ff4) - Check utils_spire_agent Block F-x509 does not overwrite role input names
+      vars:
+        _block_fx: >-
+          {{
+            (_spire_agent_tasks | selectattr('name', 'search', 'Block F-x509') | list | first).block
+          }}
+        _fx_inner: >-
+          {{
+            _block_fx | selectattr('block', 'defined') | map(attribute='block') | flatten | list
+          }}
+        _fx_set_fact_keys: >-
+          {{
+            _fx_inner |
+            map('dict2items') | flatten |
+            selectattr('key', 'equalto', 'ansible.builtin.set_fact') |
+            map(attribute='value') |
+            map('dict2items') | flatten | map(attribute='key') | list
+          }}
+        _forbidden_fact_names:
+          - utils_spire_agent_x509pop_cert_b64
+          - utils_spire_agent_x509pop_key_b64
+          - utils_spire_agent_trust_bundle_pem
+        _mutated_inputs: "{{ _fx_set_fact_keys | intersect(_forbidden_fact_names) }}"
+      ansible.builtin.set_fact:
+        _review_failures: >-
+          {{
+            _review_failures + (
+              ['f5e89ff4: set_fact overwrites role input vars: ' ~ (_mutated_inputs | join(', '))]
+              if (_mutated_inputs | length > 0) else []
+            )
+          }}
+
+    - name: Case 2 (961af4ff) - Check Play [SPIRE Child Agent] passes Vault operator client cert/key paths
+      vars:
+        _child_play: >-
+          {{
+            _operator_plays | selectattr('name', 'search', 'SPIRE Child Agent') | list | first
+          }}
+        _child_role_vars: "{{ _child_play.roles[0].vars }}"
+        _missing_mtls_vars: >-
+          {{
+            [
+              'utils_spire_agent_vault_operator_client_cert_path',
+              'utils_spire_agent_vault_operator_client_key_path',
+            ] | difference(_child_role_vars.keys() | list)
+          }}
+      ansible.builtin.set_fact:
+        _review_failures: >-
+          {{
+            _review_failures + (
+              ['961af4ff: SPIRE Child Agent omits: ' ~ (_missing_mtls_vars | join(', '))]
+              if (_missing_mtls_vars | length > 0) else []
+            )
+          }}
+
+    - name: Case 3 (95e9caa8) - Check utils_spire_server_command falls back to Vault KV when JWT coords incomplete
+      block:
+        - name: Case 3 - Create temporary directory for when-expression checks
+          ansible.builtin.tempfile:
+            state: directory
+            prefix: test_mr131_srv_cmd_
+          register: _srv_tmpdir
+
+        - name: Case 3 - Extract Step B1a/B1b/B1/B2 when expressions
+          vars:
+            _block_b: >-
+              {{
+                (_server_cmd_tasks | selectattr('name', 'search', 'Block B:') | list | first).block
+              }}
+          ansible.builtin.set_fact:
+            _b1a_when: "{{ (_block_b | selectattr('name', 'search', 'Step B1a\\.') | list | first).when }}"
+            _b1b_when: "{{ (_block_b | selectattr('name', 'search', 'Step B1b\\.') | list | first).when }}"
+            _b1_when: "{{ (_block_b | selectattr('name', 'search', 'Step B1\\.') | list | first).when }}"
+            _b2_when: "{{ (_block_b | selectattr('name', 'search', 'Step B2\\.') | list | first).when }}"
+
+        - name: Case 3 - Write template evaluating Step B1a/B1b/B1/B2 guards with partial direct-JWT + full KV
+          ansible.builtin.copy:
+            content: |
+              b1a={{ '{{ (' ~ _b1a_when ~ ') | bool }}' }}
+              b1b={{ '{{ (' ~ _b1b_when ~ ') | bool }}' }}
+              b1={{ '{{ (' ~ _b1_when ~ ') | bool }}' }}
+              b2={{ '{{ (' ~ _b2_when ~ ') | bool }}' }}
+            dest: "{{ _srv_tmpdir.path }}/guards.j2"
+            mode: "0600"
+
+        - name: Case 3 - Render guards under partial direct-JWT + full KV fixture
+          ansible.builtin.template:
+            src: "{{ _srv_tmpdir.path }}/guards.j2"
+            dest: "{{ _srv_tmpdir.path }}/guards.txt"
+            mode: "0600"
+          vars:
+            utils_spire_server_command_child_api_server_url: "https://child.example.invalid:6443"
+            utils_spire_server_command_child_api_server_ca_cert_b64: ""
+            utils_spire_server_command_child_jwt_audience: ""
+            utils_spire_server_command_child_kubeconfig_kv_path: "example/kubeconfig"
+            utils_spire_server_command_vault_operator_wrapper: "/usr/local/bin/spire-fetch-example"
+            utils_spire_server_command_vault_operator_role_name: "example-role"
+            utils_spire_server_command_vault_operator_auth_mount: "jwt-parent"
+            utils_spire_server_command_vault_operator_url: "https://vault.example.invalid:8200"
+            utils_spire_server_command_vault_operator_ca_cert_path: "/etc/ssl/example-ca.pem"
+
+        - name: Case 3 - Read rendered guard evaluations
+          ansible.builtin.slurp:
+            src: "{{ _srv_tmpdir.path }}/guards.txt"
+          register: _guards_raw
+
+        - name: Case 3 - Record failure if B1a/B1b run or B1/B2 are skipped under incomplete direct-JWT coords
+          vars:
+            _guards_text: "{{ _guards_raw.content | b64decode | trim }}"
+            _expected_text: "b1a=False\nb1b=False\nb1=True\nb2=True"
+          ansible.builtin.set_fact:
+            _review_failures: >-
+              {{
+                _review_failures + (
+                  ['95e9caa8: unexpected Block B branch guards: ' ~ (_guards_text | replace('\n', ', '))]
+                  if (_guards_text != _expected_text) else []
+                )
+              }}
+      always:
+        - name: Case 3 - Clean up temporary directory
+          ansible.builtin.file:
+            path: "{{ _srv_tmpdir.path }}"
+            state: absent
+          when: _srv_tmpdir is defined and _srv_tmpdir.path is defined
+
+    - name: Case 4 (69a202e7) - Check empty allowed_audiences_override falls back to default audience
+      block:
+        - name: Case 4 - Create temporary directory for audience expression check
+          ansible.builtin.tempfile:
+            state: directory
+            prefix: test_mr131_aud_
+          register: _aud_tmpdir
+
+        - name: Case 4 - Extract allowed_audiences expression from operator playbook
+          vars:
+            _id_play: >-
+              {{
+                _operator_plays | selectattr('name', 'search', 'Terraform Operator Identity') | list | first
+              }}
+            _reg_task: >-
+              {{
+                _id_play.tasks | selectattr('name', 'equalto', 'Register workload identity') | list | first
+              }}
+          ansible.builtin.copy:
+            content: "{{ _reg_task.vars.utils_terraform_operator_identity_allowed_audiences }}"
+            dest: "{{ _aud_tmpdir.path }}/aud.j2"
+            mode: "0600"
+
+        - name: Case 4 - Render expression for empty list [] override
+          ansible.builtin.template:
+            src: "{{ _aud_tmpdir.path }}/aud.j2"
+            dest: "{{ _aud_tmpdir.path }}/empty_list.txt"
+            mode: "0600"
+          vars:
+            utils_terraform_operator_identity_allowed_audiences_override: []
+            utils_terraform_operator_identity_jwt_audience: "vault"
+
+        - name: Case 4 - Render expression for JSON string "[]" override
+          ansible.builtin.template:
+            src: "{{ _aud_tmpdir.path }}/aud.j2"
+            dest: "{{ _aud_tmpdir.path }}/empty_json.txt"
+            mode: "0600"
+          vars:
+            utils_terraform_operator_identity_allowed_audiences_override: "[]"
+            utils_terraform_operator_identity_jwt_audience: "vault"
+
+        - name: Case 4 - Read rendered audience fallback outputs
+          ansible.builtin.slurp:
+            src: "{{ _aud_tmpdir.path }}/{{ item }}"
+          loop:
+            - empty_list.txt
+            - empty_json.txt
+          register: _aud_raw
+
+        - name: Case 4 - Record failure if empty overrides do not fall back to ['vault']
+          vars:
+            _res_list: "{{ (_aud_raw.results[0].content | b64decode | trim) | from_yaml }}"
+            _res_json: "{{ (_aud_raw.results[1].content | b64decode | trim) | from_yaml }}"
+          ansible.builtin.set_fact:
+            _review_failures: >-
+              {{
+                _review_failures +
+                (['69a202e7: empty list override resolved to ' ~ (_res_list | to_json)]
+                 if (_res_list != ['vault']) else []) +
+                (['69a202e7: empty JSON string override resolved to ' ~ (_res_json | to_json)]
+                 if (_res_json != ['vault']) else [])
+              }}
+      always:
+        - name: Case 4 - Clean up temporary directory
+          ansible.builtin.file:
+            path: "{{ _aud_tmpdir.path }}"
+            state: absent
+          when: _aud_tmpdir is defined and _aud_tmpdir.path is defined
+
+    - name: Assert zero !131 review regression failures
+      ansible.builtin.assert:
+        that:
+          - _review_failures | length == 0
+        fail_msg: "!131 review contract failures: {{ _review_failures }}"

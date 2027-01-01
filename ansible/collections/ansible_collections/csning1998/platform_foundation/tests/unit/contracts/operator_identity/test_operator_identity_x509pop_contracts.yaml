@@ -1,0 +1,129 @@
+---
+- name: Verify operator identity and host playbook x509pop node alias wiring contracts
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    op_id_collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
+    op_id_ansible_root: "{{ op_id_collection_root | dirname | dirname | dirname | dirname }}"
+    op_id_role_dir: "{{ op_id_collection_root }}/roles/utils_terraform_operator_identity"
+    op_id_defaults_path: "{{ op_id_role_dir }}/defaults/main.yaml"
+    op_id_spec_path: "{{ op_id_role_dir }}/meta/argument_specs.yml"
+    op_id_tasks_path: "{{ op_id_role_dir }}/tasks/main.yaml"
+    op_id_playbook_path: "{{ op_id_ansible_root }}/playbooks/playbook_host_terraform_operator.yaml"
+    op_id_fixtures:
+      - name: positive_child_x509pop_complete
+        attestation_mode: x509pop
+        alias_id: spiffe://example.internal/platform-foundation/workstation-child-agent
+        subject_cn: platform-foundation-workstation.example.internal
+        expect_valid: true
+      - name: positive_join_token_mode_allows_empty_alias
+        attestation_mode: join_token
+        alias_id: ""
+        subject_cn: ""
+        expect_valid: true
+      - name: negative_x509pop_missing_alias_rejected
+        attestation_mode: x509pop
+        alias_id: ""
+        subject_cn: platform-foundation-workstation.example.internal
+        expect_valid: false
+      - name: negative_x509pop_missing_cn_rejected
+        attestation_mode: x509pop
+        alias_id: spiffe://example.internal/platform-foundation/workstation-child-agent
+        subject_cn: ""
+        expect_valid: false
+
+  tasks:
+    - name: Read operator identity role files and host operator playbook
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop:
+        - "{{ op_id_defaults_path }}"
+        - "{{ op_id_spec_path }}"
+        - "{{ op_id_tasks_path }}"
+        - "{{ op_id_playbook_path }}"
+      register: _op_id_files
+
+    - name: Parse YAML files and decode raw text
+      ansible.builtin.set_fact:
+        _op_id_defaults: "{{ _op_id_files.results[0].content | b64decode | from_yaml }}"
+        _op_id_spec: "{{ _op_id_files.results[1].content | b64decode | from_yaml }}"
+        _op_id_tasks_raw: "{{ _op_id_files.results[2].content | b64decode }}"
+        _op_id_playbook_raw: "{{ _op_id_files.results[3].content | b64decode }}"
+
+    - name: Evaluate synthetic x509pop forwarding fixtures
+      ansible.builtin.set_fact:
+        _op_id_fixture_failures: >-
+          {% set errs = [] -%}
+          {% for fx in op_id_fixtures -%}
+          {% set valid = (fx.attestation_mode == 'join_token')
+            or (fx.attestation_mode == 'x509pop'
+              and (fx.alias_id | length > 0)
+              and (fx.subject_cn | length > 0)) -%}
+          {% if valid != fx.expect_valid -%}
+          {% set _ = errs.append(fx.name ~ ': expected=' ~ fx.expect_valid ~ ' got=' ~ valid) -%}
+          {% endif -%}
+          {% endfor -%}
+          {{ errs }}
+
+    - name: Assert synthetic x509pop forwarding fixtures evaluate accurately
+      ansible.builtin.assert:
+        that:
+          - _op_id_fixture_failures | length == 0
+        fail_msg: "x509pop forwarding fixture logic failed: {{ _op_id_fixture_failures }}"
+
+    - name: Record contract failures for x509pop wiring
+      ansible.builtin.set_fact:
+        _op_id_contract_failures: >-
+          {% set errs = [] -%}
+          {% set spec_opts = _op_id_spec.argument_specs.main.options -%}
+          {% set defs = _op_id_defaults -%}
+          {% if 'utils_terraform_operator_identity_node_attestor' not in defs
+            or defs.utils_terraform_operator_identity_node_attestor != 'join_token' -%}
+          {% set _ = errs.append('defaults missing utils_terraform_operator_identity_node_attestor: join_token') -%}
+          {% endif -%}
+          {% if 'utils_terraform_operator_identity_x509pop_node_alias_spiffe_id' not in defs -%}
+          {% set _ = errs.append('defaults missing utils_terraform_operator_identity_x509pop_node_alias_spiffe_id') -%}
+          {% endif -%}
+          {% if 'utils_terraform_operator_identity_x509pop_subject_cn' not in defs -%}
+          {% set _ = errs.append('defaults missing utils_terraform_operator_identity_x509pop_subject_cn') -%}
+          {% endif -%}
+          {% if 'utils_terraform_operator_identity_node_attestor' not in spec_opts
+            or 'x509pop' not in (spec_opts.utils_terraform_operator_identity_node_attestor.choices | default([])) -%}
+          {% set _ = errs.append('argument_specs missing node_attestor choices [join_token, x509pop]') -%}
+          {% endif -%}
+          {% if 'utils_spire_workload_entry_node_attestor:' not in _op_id_tasks_raw -%}
+          {% set _ = errs.append('tasks/main.yaml must forward utils_spire_workload_entry_node_attestor') -%}
+          {% endif -%}
+          {% if 'utils_spire_workload_entry_x509pop_node_alias_spiffe_id:' not in _op_id_tasks_raw -%}
+          {% set _ = errs.append(
+            'tasks/main.yaml must forward utils_spire_workload_entry_x509pop_node_alias_spiffe_id'
+          ) -%}
+          {% endif -%}
+          {% if 'utils_spire_workload_entry_x509pop_subject_cn:' not in _op_id_tasks_raw -%}
+          {% set _ = errs.append('tasks/main.yaml must forward utils_spire_workload_entry_x509pop_subject_cn') -%}
+          {% endif -%}
+          {% if 'spire_child_attestation_mode' not in _op_id_playbook_raw -%}
+          {% set _ = errs.append('playbook_host_terraform_operator.yaml missing spire_child_attestation_mode') -%}
+          {% endif -%}
+          {% if 'spire_child_x509pop_cert_b64' not in _op_id_playbook_raw -%}
+          {% set _ = errs.append('playbook_host_terraform_operator.yaml missing spire_child_x509pop_cert_b64') -%}
+          {% endif -%}
+          {% if 'spire_child_x509pop_key_b64' not in _op_id_playbook_raw -%}
+          {% set _ = errs.append('playbook_host_terraform_operator.yaml missing spire_child_x509pop_key_b64') -%}
+          {% endif -%}
+          {% if 'spire_child_trust_bundle_pem' not in _op_id_playbook_raw -%}
+          {% set _ = errs.append('playbook_host_terraform_operator.yaml missing spire_child_trust_bundle_pem') -%}
+          {% endif -%}
+          {% if 'utils_terraform_operator_identity_node_attestor:' not in _op_id_playbook_raw -%}
+          {% set _ = errs.append(
+            'playbook_host_terraform_operator.yaml must pass utils_terraform_operator_identity_node_attestor'
+          ) -%}
+          {% endif -%}
+          {{ errs }}
+
+    - name: Assert operator identity and host playbook wire x509pop node alias end to end
+      ansible.builtin.assert:
+        that:
+          - _op_id_contract_failures | length == 0
+        fail_msg: "x509pop wiring contract failures: {{ _op_id_contract_failures }}"

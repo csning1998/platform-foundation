@@ -1,0 +1,35 @@
+---
+- name: Verify provision_harbor_upstream pushes Flux OCI artifacts cleanly
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    provision_harbor_collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
+    provision_harbor_role_dir: "{{ provision_harbor_collection_root }}/roles/provision_harbor_upstream"
+
+  tasks:
+    - name: Read provision_harbor_upstream defaults, specs, and tasks
+      ansible.builtin.slurp:
+        src: "{{ provision_harbor_role_dir }}/{{ item }}"
+      loop:
+        - defaults/main.yaml
+        - meta/argument_specs.yml
+        - tasks/main.yaml
+      register: _provision_harbor_files
+
+    - name: Assert Flux OCI push contract exists with no_log protection
+      ansible.builtin.assert:
+        that:
+          - "'provision_harbor_upstream_flux_oci_artifacts' in _defaults"
+          - "'provision_harbor_upstream_flux_oci_artifacts' in _specs"
+          - "'- push' in _tasks_text and '- artifact' in _tasks_text"
+          - "'no_log: true' in _tasks_text"
+          - "'username_pusher' in _tasks_text"
+          - "'password_pusher' in _tasks_text"
+        fail_msg: >-
+          provision_harbor_upstream must declare provision_harbor_upstream_flux_oci_artifacts
+          and push configured artifacts with no_log credentials from Downstream Vault.
+      vars:
+        _defaults: "{{ _provision_harbor_files.results[0].content | b64decode | from_yaml }}"
+        _specs: "{{ (_provision_harbor_files.results[1].content | b64decode | from_yaml).argument_specs.main.options }}"
+        _tasks_text: "{{ _provision_harbor_files.results[2].content | b64decode }}"

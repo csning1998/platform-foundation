@@ -1,0 +1,195 @@
+---
+- name: Verify utils_spire_workload_entry x509pop node alias contracts
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    utils_spire_workload_entry_collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
+    utils_spire_workload_entry_role_dir: >-
+      {{ utils_spire_workload_entry_collection_root }}/roles/utils_spire_workload_entry
+    utils_spire_workload_entry_defaults_path: "{{ utils_spire_workload_entry_role_dir }}/defaults/main.yaml"
+    utils_spire_workload_entry_spec_path: "{{ utils_spire_workload_entry_role_dir }}/meta/argument_specs.yml"
+    utils_spire_workload_entry_tasks_path: "{{ utils_spire_workload_entry_role_dir }}/tasks/main.yaml"
+    utils_spire_workload_entry_expected_alias: >-
+      spiffe://example.internal/platform-foundation/workstation-parent-agent
+    utils_spire_workload_entry_expected_alias_path: /platform-foundation/workstation-parent-agent
+    utils_spire_workload_entry_expected_cn: platform-foundation-workstation.example.internal
+    utils_spire_workload_entry_alias_fixtures:
+      - name: positive_valid_x509pop_alias
+        expect_valid: true
+        parent_id: spiffe://example.internal/platform-foundation/workstation-parent-agent
+        subject_cn: platform-foundation-workstation.example.internal
+        existing_alias_entries:
+          - id: alias-1
+            parent_id:
+              path: /spire/server
+            selectors:
+              - type: x509pop
+                value: subject:cn:platform-foundation-workstation.example.internal
+        existing_workload_entries:
+          - id: wl-1
+            parent_id:
+              path: /platform-foundation/workstation-parent-agent
+            selectors:
+              - type: unix
+                value: uid:387
+        expect_alias_stale_count: 0
+        expect_workload_stale_count: 0
+      - name: negative_ephemeral_x509pop_fingerprint_parent_id
+        expect_valid: false
+        parent_id: >-
+          spiffe://example.internal/spire/agent/x509pop/0adb2079b7b27b0755de653589a78e03a2c9f246
+        subject_cn: platform-foundation-workstation.example.internal
+        existing_alias_entries: []
+        existing_workload_entries: []
+        expect_alias_stale_count: 0
+        expect_workload_stale_count: 0
+      - name: negative_missing_subject_cn
+        expect_valid: false
+        parent_id: spiffe://example.internal/platform-foundation/workstation-parent-agent
+        subject_cn: ""
+        existing_alias_entries: []
+        existing_workload_entries: []
+        expect_alias_stale_count: 0
+        expect_workload_stale_count: 0
+      - name: negative_stale_alias_selector_mismatch
+        expect_valid: true
+        parent_id: spiffe://example.internal/platform-foundation/workstation-parent-agent
+        subject_cn: platform-foundation-workstation.example.internal
+        existing_alias_entries:
+          - id: alias-stale
+            parent_id:
+              path: /spire/server
+            selectors:
+              - type: join_token
+                value: deadbeef
+        existing_workload_entries: []
+        expect_alias_stale_count: 1
+        expect_workload_stale_count: 0
+      - name: negative_stale_workload_pinned_to_old_sha1
+        expect_valid: true
+        parent_id: spiffe://example.internal/platform-foundation/workstation-parent-agent
+        subject_cn: platform-foundation-workstation.example.internal
+        existing_alias_entries: []
+        existing_workload_entries:
+          - id: wl-stale
+            parent_id:
+              path: /spire/agent/x509pop/0adb2079b7b27b0755de653589a78e03a2c9f246
+            selectors:
+              - type: unix
+                value: uid:387
+        expect_alias_stale_count: 0
+        expect_workload_stale_count: 1
+
+  tasks:
+    - name: Read utils_spire_workload_entry defaults, argument_specs, and tasks
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop:
+        - "{{ utils_spire_workload_entry_defaults_path }}"
+        - "{{ utils_spire_workload_entry_spec_path }}"
+        - "{{ utils_spire_workload_entry_tasks_path }}"
+      register: _utils_spire_workload_entry_files
+
+    - name: Parse YAML files and decode raw task text
+      ansible.builtin.set_fact:
+        _utils_spire_workload_entry_defaults: >-
+          {{ _utils_spire_workload_entry_files.results[0].content | b64decode | from_yaml }}
+        _utils_spire_workload_entry_spec: >-
+          {{ _utils_spire_workload_entry_files.results[1].content | b64decode | from_yaml }}
+        _utils_spire_workload_entry_tasks_raw: >-
+          {{ _utils_spire_workload_entry_files.results[2].content | b64decode }}
+
+    - name: Evaluate synthetic x509pop alias and stale-entry fixtures
+      ansible.builtin.set_fact:
+        _utils_spire_workload_entry_fixture_failures: >-
+          {% set errs = [] -%}
+          {% for fx in utils_spire_workload_entry_alias_fixtures -%}
+          {% set is_ephemeral = '/spire/agent/x509pop/' in fx.parent_id -%}
+          {% set valid = fx.parent_id.startswith('spiffe://')
+            and (not is_ephemeral)
+            and (fx.subject_cn | length > 0) -%}
+          {% if valid != fx.expect_valid -%}
+          {% set _ = errs.append(fx.name ~ ': valid expected=' ~ fx.expect_valid ~ ' got=' ~ valid) -%}
+          {% endif -%}
+          {% set expected_sel = [{'type': 'x509pop', 'value': 'subject:cn:' ~ fx.subject_cn}] -%}
+          {% set alias_stale = [] -%}
+          {% for e in fx.existing_alias_entries -%}
+          {% if e.parent_id.path != '/spire/server' or e.selectors != expected_sel -%}
+          {% set _ = alias_stale.append(e.id) -%}
+          {% endif -%}
+          {% endfor -%}
+          {% if (alias_stale | length) != fx.expect_alias_stale_count -%}
+          {% set _ = errs.append(
+            fx.name ~ ': alias_stale expected=' ~ fx.expect_alias_stale_count ~ ' got=' ~ (alias_stale | length)
+          ) -%}
+          {% endif -%}
+          {% set wl_stale = [] -%}
+          {% for e in fx.existing_workload_entries -%}
+          {% if e.parent_id.path != utils_spire_workload_entry_expected_alias_path -%}
+          {% set _ = wl_stale.append(e.id) -%}
+          {% endif -%}
+          {% endfor -%}
+          {% if (wl_stale | length) != fx.expect_workload_stale_count -%}
+          {% set _ = errs.append(
+            fx.name ~ ': wl_stale expected=' ~ fx.expect_workload_stale_count ~ ' got=' ~ (wl_stale | length)
+          ) -%}
+          {% endif -%}
+          {% endfor -%}
+          {{ errs }}
+
+    - name: Assert synthetic x509pop alias fixtures evaluate accurately
+      ansible.builtin.assert:
+        that:
+          - _utils_spire_workload_entry_fixture_failures | length == 0
+        fail_msg: >-
+          x509pop alias fixture logic failed: {{ _utils_spire_workload_entry_fixture_failures }}
+
+    - name: Record contract failures for utils_spire_workload_entry x509pop node alias support
+      ansible.builtin.set_fact:
+        _utils_spire_workload_entry_contract_failures: >-
+          {% set errs = [] -%}
+          {% set spec_opts = _utils_spire_workload_entry_spec.argument_specs.main.options -%}
+          {% set defs = _utils_spire_workload_entry_defaults -%}
+          {% if 'utils_spire_workload_entry_node_attestor' not in defs
+            or defs.utils_spire_workload_entry_node_attestor != 'join_token' -%}
+          {% set _ = errs.append('defaults missing utils_spire_workload_entry_node_attestor: join_token') -%}
+          {% endif -%}
+          {% if 'utils_spire_workload_entry_x509pop_node_alias_spiffe_id' not in defs -%}
+          {% set _ = errs.append('defaults missing utils_spire_workload_entry_x509pop_node_alias_spiffe_id') -%}
+          {% endif -%}
+          {% if 'utils_spire_workload_entry_x509pop_subject_cn' not in defs -%}
+          {% set _ = errs.append('defaults missing utils_spire_workload_entry_x509pop_subject_cn') -%}
+          {% endif -%}
+          {% if 'utils_spire_workload_entry_node_attestor' not in spec_opts
+            or 'x509pop' not in (spec_opts.utils_spire_workload_entry_node_attestor.choices | default([])) -%}
+          {% set _ = errs.append('argument_specs missing node_attestor choices [join_token, x509pop]') -%}
+          {% endif -%}
+          {% if 'utils_spire_workload_entry_x509pop_node_alias_spiffe_id' not in spec_opts -%}
+          {% set _ = errs.append('argument_specs missing x509pop_node_alias_spiffe_id') -%}
+          {% endif -%}
+          {% if 'utils_spire_workload_entry_x509pop_subject_cn' not in spec_opts -%}
+          {% set _ = errs.append('argument_specs missing x509pop_subject_cn') -%}
+          {% endif -%}
+          {% if 'x509pop:subject:cn:' not in _utils_spire_workload_entry_tasks_raw -%}
+          {% set _ = errs.append('tasks/main.yaml missing x509pop:subject:cn: selector reconciliation') -%}
+          {% endif -%}
+          {% if '-node' not in _utils_spire_workload_entry_tasks_raw -%}
+          {% set _ = errs.append('tasks/main.yaml missing -node flag for x509pop node alias entry') -%}
+          {% endif -%}
+          {% if "'/spire/agent/x509pop/' not in" not in _utils_spire_workload_entry_tasks_raw -%}
+          {% set _ = errs.append('tasks/main.yaml missing guard rejecting ephemeral /spire/agent/x509pop/') -%}
+          {% endif -%}
+          {% if (_utils_spire_workload_entry_tasks_raw
+            | regex_findall("['\"]/spire/agent/x509pop/['\"]\\s*~")) | length > 0 -%}
+          {% set _ = errs.append('tasks/main.yaml must not construct ephemeral /spire/agent/x509pop/<sha1>') -%}
+          {% endif -%}
+          {{ errs }}
+
+    - name: Assert utils_spire_workload_entry supports x509pop node alias without ephemeral SHA1 parentID
+      ansible.builtin.assert:
+        that:
+          - _utils_spire_workload_entry_contract_failures | length == 0
+        fail_msg: >-
+          utils_spire_workload_entry x509pop contract failures:
+          {{ _utils_spire_workload_entry_contract_failures }}

@@ -1,0 +1,166 @@
+---
+- name: Verify provision_vault_downstream silent re-initialization guard contracts
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    provision_vault_downstream_collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
+    provision_vault_downstream_role_dir: >-
+      {{ provision_vault_downstream_collection_root }}/roles/provision_vault_downstream
+    provision_vault_downstream_defaults_path: "{{ provision_vault_downstream_role_dir }}/defaults/main.yaml"
+    provision_vault_downstream_spec_path: "{{ provision_vault_downstream_role_dir }}/meta/argument_specs.yml"
+    provision_vault_downstream_tasks_path: "{{ provision_vault_downstream_role_dir }}/tasks/main.yaml"
+    provision_vault_downstream_guard_fixtures:
+      - name: positive_already_initialized_with_matching_cluster_id
+        initialized: true
+        init_leaf_status: 200
+        init_leaf_has_active_data: true
+        stored_cluster_instance_id: 'cluster-sha256-a'
+        current_cluster_instance_id: 'cluster-sha256-a'
+        expect_init: false
+        expect_fail: false
+      - name: positive_greenfield_uninitialized_without_init_leaf
+        initialized: false
+        init_leaf_status: 404
+        init_leaf_has_active_data: false
+        stored_cluster_instance_id: ''
+        current_cluster_instance_id: 'cluster-sha256-a'
+        expect_init: true
+        expect_fail: false
+      - name: positive_greenfield_uninitialized_with_soft_deleted_init_leaf
+        initialized: false
+        init_leaf_status: 200
+        init_leaf_has_active_data: false
+        stored_cluster_instance_id: ''
+        current_cluster_instance_id: 'cluster-sha256-a'
+        expect_init: true
+        expect_fail: false
+      - name: positive_destroy_rebuild_prior_cluster_instance_reconciles
+        initialized: false
+        init_leaf_status: 200
+        init_leaf_has_active_data: true
+        stored_cluster_instance_id: 'cluster-sha256-prior'
+        current_cluster_instance_id: 'cluster-sha256-new'
+        expect_init: true
+        expect_fail: false
+      - name: negative_same_cluster_instance_blocks_reinit
+        initialized: false
+        init_leaf_status: 200
+        init_leaf_has_active_data: true
+        stored_cluster_instance_id: 'cluster-sha256-a'
+        current_cluster_instance_id: 'cluster-sha256-a'
+        expect_init: false
+        expect_fail: true
+      - name: negative_untracked_legacy_init_leaf_blocks_reinit
+        initialized: false
+        init_leaf_status: 200
+        init_leaf_has_active_data: true
+        stored_cluster_instance_id: ''
+        current_cluster_instance_id: 'cluster-sha256-a'
+        expect_init: false
+        expect_fail: true
+
+  tasks:
+    - name: Read provision_vault_downstream defaults, argument_specs, and tasks
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop:
+        - "{{ provision_vault_downstream_defaults_path }}"
+        - "{{ provision_vault_downstream_spec_path }}"
+        - "{{ provision_vault_downstream_tasks_path }}"
+      register: _provision_vault_downstream_files
+
+    - name: Parse YAML files and decode raw task text
+      ansible.builtin.set_fact:
+        _provision_vault_downstream_defaults: >-
+          {{ _provision_vault_downstream_files.results[0].content | b64decode | from_yaml }}
+        _provision_vault_downstream_spec: >-
+          {{ _provision_vault_downstream_files.results[1].content | b64decode | from_yaml }}
+        _provision_vault_downstream_tasks_raw: >-
+          {{ _provision_vault_downstream_files.results[2].content | b64decode }}
+
+    - name: Evaluate synthetic cluster-identity reconciliation fixtures
+      ansible.builtin.set_fact:
+        _provision_vault_downstream_fixture_failures: >-
+          {% set errs = [] -%}
+          {% for fx in provision_vault_downstream_guard_fixtures -%}
+          {% set stored_id = fx.stored_cluster_instance_id | string | trim -%}
+          {% set current_id = fx.current_cluster_instance_id | string | trim -%}
+          {% set belongs_to_prior = (stored_id | length > 0) and (stored_id != current_id) -%}
+          {% set should_fail = (not fx.initialized) and (fx.init_leaf_status == 200)
+            and fx.init_leaf_has_active_data and (not belongs_to_prior) -%}
+          {% set should_init = (not fx.initialized) and (not should_fail) -%}
+          {% if should_fail != fx.expect_fail -%}
+          {% set _ = errs.append(fx.name ~ ': fail expected=' ~ fx.expect_fail ~ ' got=' ~ should_fail) -%}
+          {% endif -%}
+          {% if should_init != fx.expect_init -%}
+          {% set _ = errs.append(fx.name ~ ': init expected=' ~ fx.expect_init ~ ' got=' ~ should_init) -%}
+          {% endif -%}
+          {% endfor -%}
+          {{ errs }}
+
+    - name: Assert synthetic cluster-identity reconciliation fixtures evaluate accurately
+      ansible.builtin.assert:
+        that:
+          - _provision_vault_downstream_fixture_failures | length == 0
+        fail_msg: >-
+          re-initialization guard fixture logic failed: {{ _provision_vault_downstream_fixture_failures }}
+
+    - name: Record contract failures for provision_vault_downstream lifecycle symmetry
+      ansible.builtin.set_fact:
+        _provision_vault_downstream_contract_failures: >-
+          {% set errs = [] -%}
+          {% set spec_opts = _provision_vault_downstream_spec.argument_specs.main.options -%}
+          {% set defs = _provision_vault_downstream_defaults -%}
+          {% if 'provision_vault_downstream_allow_reinit' in defs
+            or 'provision_vault_downstream_allow_reinit' in spec_opts
+            or 'provision_vault_downstream_allow_reinit' in _provision_vault_downstream_tasks_raw -%}
+          {% set _ = errs.append(
+            'ad-hoc override provision_vault_downstream_allow_reinit must not exist (50-terraform.md § 2.3/§ 5.6)'
+          ) -%}
+          {% endif -%}
+          {% if 'provision_vault_downstream_cluster_instance_id' not in spec_opts
+            or spec_opts.provision_vault_downstream_cluster_instance_id.type != 'str'
+            or not (spec_opts.provision_vault_downstream_cluster_instance_id.required | default(false) | bool) -%}
+          {% set _ = errs.append(
+            'argument_specs missing required str provision_vault_downstream_cluster_instance_id'
+          ) -%}
+          {% endif -%}
+          {% set init_pos = _provision_vault_downstream_tasks_raw.find('vault operator init') -%}
+          {% set probe_pos = _provision_vault_downstream_tasks_raw.find('status_codes: [200, 404]') -%}
+          {% set guard_pos = _provision_vault_downstream_tasks_raw.find('_probe_belongs_to_prior_cluster') -%}
+          {% set persist_pos = _provision_vault_downstream_tasks_raw.find("'cluster_instance_id':") -%}
+          {% if probe_pos == -1 or (init_pos != -1 and probe_pos > init_pos) -%}
+          {% set _ = errs.append('tasks/main.yaml must probe init leaf with [200, 404] before vault operator init') -%}
+          {% endif -%}
+          {% if guard_pos == -1 or (init_pos != -1 and guard_pos > init_pos) -%}
+          {% set _ = errs.append(
+            'tasks/main.yaml must reconcile cluster_instance_id via _probe_belongs_to_prior_cluster before init'
+          ) -%}
+          {% endif -%}
+          {% if persist_pos == -1 or (init_pos != -1 and persist_pos < init_pos) -%}
+          {% set _ = errs.append(
+            'tasks/main.yaml A8b must persist cluster_instance_id into the Bastion init leaf after init'
+          ) -%}
+          {% endif -%}
+          {% set active_data_pos = _provision_vault_downstream_tasks_raw.find('is mapping') -%}
+          {% set deletion_time_pos = _provision_vault_downstream_tasks_raw.find('deletion_time') -%}
+          {% if active_data_pos == -1 or (init_pos != -1 and active_data_pos > init_pos) -%}
+          {% set _ = errs.append(
+            'tasks/main.yaml A6c must require active KV v2 data mapping before init'
+          ) -%}
+          {% endif -%}
+          {% if deletion_time_pos == -1 or (init_pos != -1 and deletion_time_pos > init_pos) -%}
+          {% set _ = errs.append(
+            'tasks/main.yaml A6c must ignore soft-deleted KV v2 versions with deletion_time'
+          ) -%}
+          {% endif -%}
+          {{ errs }}
+
+    - name: Assert provision_vault_downstream enforces cluster-identity lifecycle symmetry
+      ansible.builtin.assert:
+        that:
+          - _provision_vault_downstream_contract_failures | length == 0
+        fail_msg: >-
+          provision_vault_downstream lifecycle symmetry contract failures:
+          {{ _provision_vault_downstream_contract_failures }}

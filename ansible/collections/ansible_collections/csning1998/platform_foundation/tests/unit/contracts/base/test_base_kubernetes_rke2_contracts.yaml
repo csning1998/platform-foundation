@@ -1,0 +1,311 @@
+---
+- name: Verify base_kubernetes_rke2 role input, tag normalization, and idempotency contracts
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
+    role_dir: "{{ collection_root }}/roles/base_kubernetes_rke2"
+    ansible_facts:
+      os_family: RedHat
+    base_kubernetes_rke2_version: "1.37.4-rke2r1"
+    base_kubernetes_rke2_sha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    base_kubernetes_rke2_arch: "amd64"
+    base_kubernetes_rke2_install_prefix: "/usr/local"
+    _version_cases:
+      - input: "1.37.4-rke2r1"
+        expected: "v1.37.4+rke2r1"
+      - input: "v1.37.4-rke2r1"
+        expected: "v1.37.4+rke2r1"
+      - input: "1.37.4+rke2r1"
+        expected: "v1.37.4+rke2r1"
+      - input: "v1.37.4+rke2r1"
+        expected: "v1.37.4+rke2r1"
+  tasks:
+    - name: Case 1 - Read base_kubernetes_rke2 argument_specs.yml
+      ansible.builtin.slurp:
+        src: "{{ role_dir }}/meta/argument_specs.yml"
+      register: _rke2_argspec_raw
+
+    - name: Case 1 - Assert install_prefix restricts choices to standard systemd UnitPath prefixes
+      ansible.builtin.assert:
+        that:
+          - >-
+            ((_rke2_argspec_raw.content | b64decode | from_yaml)
+              .argument_specs.main.options.base_kubernetes_rke2_install_prefix.choices
+              | default([])) | sort == ['/usr', '/usr/local']
+        fail_msg: >-
+          base_kubernetes_rke2_install_prefix choices must be ['/usr', '/usr/local'].
+
+    - name: Case 2 - Read tasks/main.yaml and tasks/B-install-rke2.yaml
+      ansible.builtin.slurp:
+        src: "{{ role_dir }}/tasks/{{ item }}"
+      loop:
+        - main.yaml
+        - B-install-rke2.yaml
+      register: _rke2_task_files
+
+    - name: Case 2 - Index parsed role task lists
+      ansible.builtin.set_fact:
+        _rke2_main_tasks: "{{ _rke2_task_files.results[0].content | b64decode | from_yaml }}"
+        _rke2_install_tasks: "{{ _rke2_task_files.results[1].content | b64decode | from_yaml }}"
+
+    - name: Case 2 - Verify extracted upfront assert rejects /opt/rke2 and accepts standard prefixes
+      block:
+        - name: Case 2 - Create temporary directory for extracted assert and normalization tasks
+          ansible.builtin.tempfile:
+            state: directory
+            prefix: rke2_contracts_
+          register: _rke2_tmp
+
+        - name: Case 2 - Write extracted upfront assert task
+          ansible.builtin.copy:
+            content: "{{ [_rke2_main_tasks[0]] | to_nice_yaml(indent=2) }}"
+            dest: "{{ _rke2_tmp.path }}/assert_main.yaml"
+            mode: "0644"
+
+        - name: Case 2 - Write extracted tag normalization task
+          ansible.builtin.copy:
+            content: "{{ [_rke2_install_tasks[0]] | to_nice_yaml(indent=2) }}"
+            dest: "{{ _rke2_tmp.path }}/normalize_tag.yaml"
+            mode: "0644"
+
+        - name: Case 2 - Initialize failure accumulator
+          ansible.builtin.set_fact:
+            _contract_test_failures: []
+
+        - name: Case 2 - Evaluate positive and negative install_prefix assert cases
+          ansible.builtin.include_tasks: "{{ playbook_dir | dirname }}/tasks/run_assert_case.yaml"
+          vars:
+            assert_task_file: "{{ _rke2_tmp.path }}/assert_main.yaml"
+            case_label: "{{ item.label }}"
+            expect_assert_failure: "{{ item.expect_failure }}"
+            base_kubernetes_rke2_install_prefix: "{{ item.prefix }}"
+          loop:
+            - label: "accept /usr/local"
+              prefix: "/usr/local"
+              expect_failure: false
+            - label: "accept /usr"
+              prefix: "/usr"
+              expect_failure: false
+            - label: "reject /opt/rke2"
+              prefix: "/opt/rke2"
+              expect_failure: true
+
+        - name: Case 2 - Assert install_prefix upfront assert cases matched expectations
+          ansible.builtin.assert:
+            that:
+              - _contract_test_failures | length == 0
+            fail_msg: "{{ _contract_test_failures | join('; ') }}"
+
+        - name: Case 3 - Initialize tag normalization failure accumulator
+          ansible.builtin.set_fact:
+            _rke2_tag_results: []
+
+        - name: Case 3 - Normalize each version variant individually
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir | dirname }}/tasks/check_rke2_tag_case.yaml"
+          vars:
+            normalize_task_file: "{{ _rke2_tmp.path }}/normalize_tag.yaml"
+            base_kubernetes_rke2_version: "{{ item.input }}"
+            expected_rke2_tag: "{{ item.expected }}"
+          loop: "{{ _version_cases }}"
+          loop_control:
+            label: "{{ item.input }}"
+
+        - name: Case 3 - Assert all version inputs normalized cleanly
+          ansible.builtin.assert:
+            that:
+              - _rke2_tag_results | length == 0
+            fail_msg: "{{ _rke2_tag_results | join('; ') }}"
+
+        - name: Case 4 - Inspect B-install-rke2 command ordering, register, URL encoding, and block structure
+          vars:
+            _cmd_idx: >-
+              {%- set ns = namespace(val=-1) -%}
+              {%- for t in _rke2_install_tasks -%}
+              {%- if 'ansible.builtin.command' in t and ns.val == -1 -%}
+              {%- set ns.val = loop.index0 -%}
+              {%- endif -%}
+              {%- endfor -%}
+              {{ ns.val }}
+            _block_idx: >-
+              {%- set ns = namespace(val=-1) -%}
+              {%- for t in _rke2_install_tasks -%}
+              {%- if 'block' in t and 'always' in t and ns.val == -1 -%}
+              {%- set ns.val = loop.index0 -%}
+              {%- endif -%}
+              {%- endfor -%}
+              {{ ns.val }}
+            _version_check_tasks: >-
+              {%- set hits = [] -%}
+              {%- for t in _rke2_install_tasks -%}
+              {%- if 'ansible.builtin.command' in t -%}{%- set _ = hits.append(t) -%}{%- endif -%}
+              {%- endfor -%}
+              {{ hits }}
+            _gated_blocks: >-
+              {{
+                _rke2_install_tasks
+                | selectattr('block', 'defined')
+                | selectattr('always', 'defined')
+                | list
+              }}
+            _get_url_tasks: >-
+              {%- set hits = [] -%}
+              {%- for t in (_gated_blocks[0].block | default([])) -%}
+              {%- if 'ansible.builtin.get_url' in t -%}{%- set _ = hits.append(t) -%}{%- endif -%}
+              {%- endfor -%}
+              {{ hits }}
+            _block_keys: >-
+              {%- set keys = [] -%}
+              {%- for t in (_gated_blocks[0].block | default([])) -%}
+              {%- for k in t.keys() -%}
+              {%- if k.startswith('ansible.builtin.') -%}{%- set _ = keys.append(k) -%}{%- endif -%}
+              {%- endfor -%}
+              {%- endfor -%}
+              {{ keys }}
+            _always_file_tasks: >-
+              {%- set hits = [] -%}
+              {%- for t in (_gated_blocks[0].always | default([])) -%}
+              {%- if 'ansible.builtin.file' in t -%}{%- set _ = hits.append(t) -%}{%- endif -%}
+              {%- endfor -%}
+              {{ hits }}
+          ansible.builtin.assert:
+            that:
+              - _version_check_tasks | length >= 1
+              - "'rke2 --version' in _version_check_tasks[0]['ansible.builtin.command']"
+              - _version_check_tasks[0].changed_when == false
+              - _version_check_tasks[0].failed_when == false
+              - _version_check_tasks[0].register | default('') == '_base_kubernetes_rke2_installed_version'
+              - _gated_blocks | length >= 1
+              - _cmd_idx | int >= 0
+              - _block_idx | int >= 0
+              - (_cmd_idx | int) < (_block_idx | int)
+              - _gated_blocks[0].when is defined
+              - _get_url_tasks | length == 1
+              - "'ansible.builtin.get_url' in _block_keys"
+              - "'ansible.builtin.unarchive' in _block_keys"
+              - _always_file_tasks | length == 1
+              - _always_file_tasks[0]['ansible.builtin.file'].state == 'absent'
+            fail_msg: >-
+              B-install-rke2.yaml must register _base_kubernetes_rke2_installed_version via rke2 --version
+              before a single gated block/always containing get_url, unarchive, and archive cleanup.
+
+        - name: Case 3b - Extract get_url url template and verify %2B encoding
+          vars:
+            _gated_block: >-
+              {{
+                (_rke2_install_tasks
+                | selectattr('block', 'defined')
+                | selectattr('always', 'defined')
+                | list)[0]
+              }}
+            _get_url_task: >-
+              {%- set hits = [] -%}
+              {%- for t in _gated_block.block -%}
+              {%- if 'ansible.builtin.get_url' in t -%}{%- set _ = hits.append(t) -%}{%- endif -%}
+              {%- endfor -%}
+              {{ hits[0] }}
+          ansible.builtin.copy:
+            content: >-
+              {{
+                [{
+                  'name': 'Render get_url url template',
+                  'ansible.builtin.set_fact': {
+                    '_rke2_rendered_url': _get_url_task['ansible.builtin.get_url'].url
+                  }
+                }] | to_nice_yaml(indent=2)
+              }}
+            dest: "{{ _rke2_tmp.path }}/render_url.yaml"
+            mode: "0644"
+
+        - name: Case 3b - Render get_url url with +rke2r1 tag
+          ansible.builtin.include_tasks:
+            file: "{{ _rke2_tmp.path }}/render_url.yaml"
+          vars:
+            _base_kubernetes_rke2_tag: "v1.37.4+rke2r1"
+            base_kubernetes_rke2_arch: "amd64"
+
+        - name: Case 3b - Assert rendered get_url url encodes '+' as '%2B'
+          ansible.builtin.assert:
+            that:
+              - >-
+                _rke2_rendered_url ==
+                'https://github.com/rancher/rke2/releases/download/v1.37.4%2Brke2r1/rke2.linux-amd64.tar.gz'
+            fail_msg: >-
+              Expected %2B-encoded GitHub Releases URL, got '{{ _rke2_rendered_url }}'.
+
+        - name: Case 4b - Write extracted block when evaluation tasks
+          vars:
+            _gated_when: >-
+              {{
+                (_rke2_install_tasks
+                | selectattr('block', 'defined')
+                | selectattr('always', 'defined')
+                | list)[0].when
+              }}
+          ansible.builtin.copy:
+            content: >-
+              {{
+                [
+                  {
+                    'name': 'Reset gate decision',
+                    'ansible.builtin.set_fact': {
+                      '_rke2_gate_triggered': false
+                    }
+                  },
+                  {
+                    'name': 'Evaluate extracted block when condition',
+                    'ansible.builtin.set_fact': {
+                      '_rke2_gate_triggered': true
+                    },
+                    'when': _gated_when
+                  }
+                ] | to_nice_yaml(indent=2)
+              }}
+            dest: "{{ _rke2_tmp.path }}/eval_when.yaml"
+            mode: "0644"
+
+        - name: Case 4b - Initialize when evaluation failure accumulator
+          ansible.builtin.set_fact:
+            _rke2_when_results: []
+
+        - name: Case 4b - Evaluate extracted block when across 3 simulated rke2 --version outcomes
+          ansible.builtin.include_tasks:
+            file: "{{ playbook_dir | dirname }}/tasks/check_rke2_when_case.yaml"
+          vars:
+            eval_when_task_file: "{{ _rke2_tmp.path }}/eval_when.yaml"
+            case_label: "{{ item.label }}"
+            expected_triggered: "{{ item.expected_triggered }}"
+            _base_kubernetes_rke2_tag: "v1.37.4+rke2r1"
+            _base_kubernetes_rke2_installed_version: "{{ item.installed }}"
+          loop:
+            - label: "missing binary (rc=1)"
+              installed:
+                rc: 1
+                stdout: ""
+              expected_triggered: true
+            - label: "matching version installed (rc=0)"
+              installed:
+                rc: 0
+                stdout: "rke2 version v1.37.4+rke2r1 (abc123)"
+              expected_triggered: false
+            - label: "different version installed (rc=0)"
+              installed:
+                rc: 0
+                stdout: "rke2 version v1.36.9+rke2r1 (def456)"
+              expected_triggered: true
+          loop_control:
+            label: "{{ item.label }}"
+
+        - name: Case 4b - Assert all block when simulations matched expectations
+          ansible.builtin.assert:
+            that:
+              - _rke2_when_results | length == 0
+            fail_msg: "{{ _rke2_when_results | join('; ') }}"
+      always:
+        - name: Clean up temporary contract test directory
+          ansible.builtin.file:
+            path: "{{ _rke2_tmp.path }}"
+            state: absent
+          when: _rke2_tmp is defined and _rke2_tmp.path is defined

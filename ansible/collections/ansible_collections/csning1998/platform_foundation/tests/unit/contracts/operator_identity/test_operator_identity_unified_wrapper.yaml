@@ -1,0 +1,168 @@
+---
+- name: Verify unified wrapper and -spiffeID forwarding contracts
+  hosts: localhost
+  gather_facts: false
+  vars:
+    uw_collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
+    uw_ansible_root: >-
+      {{ uw_collection_root | dirname | dirname | dirname | dirname }}
+    uw_repo_root: "{{ uw_ansible_root | dirname }}"
+    uw_oid_dir: >-
+      {{ uw_collection_root }}/roles/utils_terraform_operator_identity
+    uw_login_dir: "{{ uw_collection_root }}/roles/utils_vault_operator_login"
+    uw_kv_dir: "{{ uw_collection_root }}/roles/utils_vault_kv2_read"
+    uw_tf_helper_locals: >-
+      {{ uw_repo_root }}/terraform/modules/kvm-provisioning/helpers/
+      {{- 'terraform-operator-identity/locals.tf' }}
+    uw_playbook_path: >-
+      {{ uw_ansible_root }}/playbooks/playbook_host_terraform_operator.yaml
+    uw_routing_fixtures:
+      - name: positive_parent_path_routes_to_parent_socket
+        spiffe_id: "/platform-foundation/terraform-operator/spire/child"
+        parent_paths:
+          - "/platform-foundation/terraform-operator/spire/child"
+        default_socket: "/run/spire-agent-child/public/api.sock"
+        expected_socket: "/run/spire-agent-parent/public/api.sock"
+      - name: positive_child_path_uses_default_socket
+        spiffe_id: "/platform-foundation/terraform-operator/cilium/hubble"
+        parent_paths:
+          - "/platform-foundation/terraform-operator/spire/child"
+        default_socket: "/run/spire-agent-child/public/api.sock"
+        expected_socket: "/run/spire-agent-child/public/api.sock"
+      - name: positive_full_uri_parent_routes_to_parent_socket
+        spiffe_id: >-
+          spiffe://example.internal/platform-foundation/terraform-operator/spire/child
+        parent_paths:
+          - "/platform-foundation/terraform-operator/spire/child"
+        default_socket: "/run/spire-agent-child/public/api.sock"
+        expected_socket: "/run/spire-agent-parent/public/api.sock"
+
+  tasks:
+    - name: Read unified wrapper, login, kv2_read, playbook, and tf helper
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop:
+        - "{{ uw_oid_dir }}/defaults/main.yaml"
+        - "{{ uw_oid_dir }}/meta/argument_specs.yml"
+        - "{{ uw_oid_dir }}/templates/spire-fetch-jwt.sh.j2"
+        - "{{ uw_oid_dir }}/templates/sudoers.j2"
+        - "{{ uw_login_dir }}/defaults/main.yaml"
+        - "{{ uw_login_dir }}/meta/argument_specs.yml"
+        - "{{ uw_login_dir }}/tasks/main.yaml"
+        - "{{ uw_kv_dir }}/tasks/main.yaml"
+        - "{{ uw_playbook_path }}"
+        - "{{ uw_tf_helper_locals }}"
+        - "{{ uw_oid_dir }}/tasks/reconcile.yaml"
+        - "{{ uw_repo_root }}/terraform/layers/provision-spire-parent/locals.tf"
+        - "{{ uw_repo_root }}/terraform/layers/provision-spire-child/workstation-agent.tf"
+      register: _uw_files
+
+    - name: Evaluate synthetic socket routing fixtures
+      ansible.builtin.assert:
+        that:
+          - _uw_fixture_errs | length == 0
+        fail_msg: "{{ _uw_fixture_errs | join('; ') }}"
+      vars:
+        _uw_fixture_errs: >-
+          {% set errs = [] -%}
+          {% set td = 'example.internal' -%}
+          {% for fx in uw_routing_fixtures -%}
+          {% set raw_id = fx.spiffe_id | trim -%}
+          {% set full = ('spiffe://' ~ td ~ raw_id)
+            if raw_id.startswith('/') else raw_id -%}
+          {% set ns = namespace(sock=fx.default_socket) -%}
+          {% for pp in fx.parent_paths -%}
+          {% if full == ('spiffe://' ~ td ~ pp) -%}
+          {% set ns.sock = '/run/spire-agent-parent/public/api.sock' -%}
+          {% endif -%}
+          {% endfor -%}
+          {% if ns.sock != fx.expected_socket -%}
+          {% set _ = errs.append(
+            fx.name ~ ': got ' ~ ns.sock
+            ~ ' expected ' ~ fx.expected_socket) -%}
+          {% endif -%}
+          {% endfor -%}
+          {{ errs }}
+
+    - name: Assert unified wrapper and -spiffeID contracts pass
+      ansible.builtin.assert:
+        that:
+          - _uw_errs | length == 0
+        fail_msg: "{{ _uw_errs | join('; ') }}"
+      vars:
+        _uw_oid_def: "{{ _uw_files.results[0].content | b64decode }}"
+        _uw_oid_spec: "{{ _uw_files.results[1].content | b64decode }}"
+        _uw_wrapper: "{{ _uw_files.results[2].content | b64decode }}"
+        _uw_sudoers: "{{ _uw_files.results[3].content | b64decode }}"
+        _uw_login_def: "{{ _uw_files.results[4].content | b64decode }}"
+        _uw_login_spec: "{{ _uw_files.results[5].content | b64decode }}"
+        _uw_login_tasks: "{{ _uw_files.results[6].content | b64decode }}"
+        _uw_kv_tasks: "{{ _uw_files.results[7].content | b64decode }}"
+        _uw_playbook: "{{ _uw_files.results[8].content | b64decode }}"
+        _uw_tf_locals: "{{ _uw_files.results[9].content | b64decode }}"
+        _uw_reconcile: "{{ _uw_files.results[10].content | b64decode }}"
+        _uw_parent_locals: "{{ _uw_files.results[11].content | b64decode }}"
+        _uw_child_ws: "{{ _uw_files.results[12].content | b64decode }}"
+        _uw_errs: >-
+          {% set errs = [] -%}
+          {% if 'utils_terraform_operator_identity_parent_spiffe_paths' not in _uw_oid_def -%}
+            {% set _ = errs.append('oid defaults missing parent_spiffe_paths') -%}
+          {% endif -%}
+          {% if 'utils_terraform_operator_identity_allowed_socket_dirs' not in _uw_oid_def -%}
+            {% set _ = errs.append('oid defaults missing allowed_socket_dirs') -%}
+          {% endif -%}
+          {% if 'utils_terraform_operator_identity_parent_spiffe_paths' not in _uw_oid_spec -%}
+            {% set _ = errs.append('oid argument_specs missing parent_spiffe_paths') -%}
+          {% endif -%}
+          {% if 'utils_terraform_operator_identity_allowed_socket_dirs' not in _uw_oid_spec -%}
+            {% set _ = errs.append('oid argument_specs missing allowed_socket_dirs') -%}
+          {% endif -%}
+          {% if '/*) SPIFFE_ID="spiffe://' not in _uw_wrapper -%}
+            {% set _ = errs.append('wrapper must normalize relative /... -spiffeID') -%}
+          {% endif -%}
+          {% if 'utils_terraform_operator_identity_parent_spiffe_paths' not in _uw_wrapper -%}
+            {% set _ = errs.append('wrapper must route parent_spiffe_paths to parent socket') -%}
+          {% endif -%}
+          {% if 'utils_terraform_operator_identity_allowed_socket_dirs' not in _uw_sudoers -%}
+            {% set _ = errs.append('sudoers must iterate allowed_socket_dirs') -%}
+          {% endif -%}
+          {% if 'utils_vault_operator_login_spiffe_id' not in _uw_login_def -%}
+            {% set _ = errs.append('login defaults missing spiffe_id') -%}
+          {% endif -%}
+          {% if 'utils_vault_operator_login_spiffe_id' not in _uw_login_spec -%}
+            {% set _ = errs.append('login argument_specs missing spiffe_id') -%}
+          {% endif -%}
+          {% if '-spiffeID' not in _uw_login_tasks -%}
+            {% set _ = errs.append('login tasks must pass -spiffeID when set') -%}
+          {% endif -%}
+          {% if 'utils_vault_operator_login_spiffe_id' not in _uw_kv_tasks -%}
+            {% set _ = errs.append('kv2_read must forward spiffe_id to login') -%}
+          {% endif -%}
+          {% if 'utils_terraform_operator_identity_parent_spiffe_paths' not in _uw_playbook -%}
+            {% set _ = errs.append('playbook must forward parent_spiffe_paths') -%}
+          {% endif -%}
+          {% if 'utils_terraform_operator_identity_wrapper_name: >-' not in _uw_playbook -%}
+            {% set _ = errs.append('playbook must support shared wrapper_name override') -%}
+          {% endif -%}
+          {% if 'wrapper_name = "spire-fetch-${t.owner}"' not in _uw_tf_locals -%}
+            {% set _ = errs.append('tf helper must emit wrapper_name = spire-fetch-${t.owner}') -%}
+          {% endif -%}
+          {% if '_utils_terraform_operator_identity_service_user_map_raw | from_json' not in _uw_playbook -%}
+            {% set _ = errs.append('playbook missing from_json guard for service_user_map') -%}
+          {% endif -%}
+          {% if '_utils_terraform_operator_identity_wrapper_name_map_raw | from_json' not in _uw_playbook -%}
+            {% set _ = errs.append('playbook missing from_json guard for wrapper_name_map') -%}
+          {% endif -%}
+          {% if '_utils_terraform_operator_identity_parent_spiffe_paths_map_raw | from_json' not in _uw_playbook -%}
+            {% set _ = errs.append('playbook missing from_json guard for parent_spiffe_paths_map') -%}
+          {% endif -%}
+          {% if 'utils_terraform_operator_identity_reconcile_wrapper_names' not in _uw_reconcile -%}
+            {% set _ = errs.append('reconcile.yaml must protect shared wrapper names from removal') -%}
+          {% endif -%}
+          {% if 'utils_terraform_operator_identity_wrapper_name_map' not in _uw_parent_locals -%}
+            {% set _ = errs.append('provision-spire-parent/locals.tf must pass wrapper_name_map') -%}
+          {% endif -%}
+          {% if 'utils_terraform_operator_identity_wrapper_name_map' not in _uw_child_ws -%}
+            {% set _ = errs.append('provision-spire-child/workstation-agent.tf must pass wrapper_name_map') -%}
+          {% endif -%}
+          {{ errs }}
