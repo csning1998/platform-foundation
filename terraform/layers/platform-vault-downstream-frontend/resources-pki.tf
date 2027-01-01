@@ -5,6 +5,11 @@ locals {
   vault_listener_ip_addresses = concat([module.terraform_layer_context.primary.network_config.service_vip_config.vip], module.terraform_layer_context.primary.network.node_ips)
 }
 
+moved {
+  from = local_file.listener_ca_chain
+  to   = local_file.listener_issuer_chain
+}
+
 # Persists the listener issuer chain in tls/ for Downstream layer Vault providers.
 resource "local_file" "listener_issuer_chain" {
   content              = local.listener_issuer_chain_pem
