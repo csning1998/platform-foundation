@@ -70,8 +70,9 @@ resource "vault_pki_secret_backend_intermediate_cert_request" "intermediate" {
 
 # A change of the Name Constraints signs the same key again, and the mount issues from the new issuer.
 resource "vault_pki_secret_backend_root_sign_intermediate" "intermediate" {
-  provider = vault.downstream
-  for_each = local.intermediates
+  provider   = vault.downstream
+  for_each   = local.intermediates
+  depends_on = [module.vault_pki_setup]
 
   backend              = module.vault_pki_setup.pki_issuer.mount_path
   issuer_ref           = "default"

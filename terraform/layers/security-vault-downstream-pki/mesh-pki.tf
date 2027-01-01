@@ -28,7 +28,8 @@ resource "vault_pki_secret_backend_intermediate_cert_request" "mesh" {
 }
 
 resource "vault_pki_secret_backend_root_sign_intermediate" "mesh" {
-  provider = vault.downstream
+  provider   = vault.downstream
+  depends_on = [module.vault_pki_setup]
 
   backend              = module.vault_pki_setup.pki_issuer.mount_path
   issuer_ref           = "default"
