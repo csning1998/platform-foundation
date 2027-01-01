@@ -13,15 +13,60 @@
     utils_terraform_operator_identity_allowed_spiffe_ids:
       - "spiffe://example.invalid/owner/terraform-operator/svc/comp"
   tasks:
-    - name: Case 1 - Render sudoers.j2
+    - name: Case 1. Render sudoers.j2
       ansible.builtin.set_fact:
         _rendered_sudoers: >-
           {{ lookup('ansible.builtin.template',
           collection_root ~ '/roles/utils_terraform_operator_identity/templates/sudoers.j2') }}
 
-    - name: Case 1 - Assert no command rule contains a sudoers wildcard and explicit SPIFFE ID is rendered
+    - name: Case 1. Assert no command rule contains a sudoers wildcard and explicit SPIFFE ID is escaped
       ansible.builtin.assert:
         that:
           - _rendered_sudoers.splitlines() | select('search', 'NOPASSWD') | select('search', '\*') | list | length == 0
-          - "' -spiffeID spiffe://example.invalid/owner/terraform-operator/svc/comp ' in _rendered_sudoers"
-        fail_msg: "sudoers.j2 must enumerate explicit allowed SPIFFE IDs without wildcard arguments"
+          - "' -spiffeID spiffe\\://example.invalid/owner/terraform-operator/svc/comp ' in _rendered_sudoers"
+        fail_msg: "sudoers.j2 must enumerate explicit allowed SPIFFE IDs with escaped colons and no wildcards"
+
+    - name: Case 2. Validate rendered sudoers drop-in syntax with visudo -cf
+      block:
+        - name: Case 2. Create temporary sudoers file
+          ansible.builtin.tempfile:
+            state: file
+            prefix: "test-sudoers."
+          register: _tmp_sudoers
+
+        - name: Case 2. Write rendered sudoers content
+          ansible.builtin.copy:
+            dest: "{{ _tmp_sudoers.path }}"
+            mode: "0440"
+            content: "{{ _rendered_sudoers }}"
+
+        - name: Case 2. Execute visudo -cf
+          ansible.builtin.command:
+            argv:
+              - visudo
+              - -cf
+              - "{{ _tmp_sudoers.path }}"
+          changed_when: false
+      always:
+        - name: Case 2. Remove temporary sudoers file
+          ansible.builtin.file:
+            path: "{{ _tmp_sudoers.path }}"
+            state: absent
+          when: _tmp_sudoers.path is defined
+
+    - name: Case 3. Render sudoers.j2 with JSON-stringified list inputs and validate with visudo
+      vars:
+        utils_terraform_operator_identity_allowed_audiences: '["vault"]'
+        utils_terraform_operator_identity_allowed_spiffe_ids: >-
+          ["spiffe://example.invalid/owner/terraform-operator/svc/comp"]
+      ansible.builtin.set_fact:
+        _rendered_json_sudoers: >-
+          {{ lookup('ansible.builtin.template',
+          collection_root ~ '/roles/utils_terraform_operator_identity/templates/sudoers.j2') }}
+
+    - name: Case 3. Assert JSON-stringified inputs render intact rules without character splitting
+      ansible.builtin.assert:
+        that:
+          - "' -audience vault ' in _rendered_json_sudoers"
+          - "' -spiffeID spiffe\\://example.invalid/owner/terraform-operator/svc/comp ' in _rendered_json_sudoers"
+          - (_rendered_json_sudoers.splitlines() | select('search', 'NOPASSWD') | list | length) == 2

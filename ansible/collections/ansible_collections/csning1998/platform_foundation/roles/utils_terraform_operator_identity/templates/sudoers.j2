@@ -1,8 +1,12 @@
-{% for sock_dir in utils_terraform_operator_identity_allowed_socket_dirs %}
-{% for aud in utils_terraform_operator_identity_allowed_audiences %}
+{% set _sock_dirs = (utils_terraform_operator_identity_allowed_socket_dirs | from_json) if (utils_terraform_operator_identity_allowed_socket_dirs is string) else utils_terraform_operator_identity_allowed_socket_dirs %}
+{% set _audiences = (utils_terraform_operator_identity_allowed_audiences | from_json) if (utils_terraform_operator_identity_allowed_audiences is string) else utils_terraform_operator_identity_allowed_audiences %}
+{% set _raw_spiffe_ids = utils_terraform_operator_identity_allowed_spiffe_ids | default([]) %}
+{% set _spiffe_ids = (_raw_spiffe_ids | from_json) if (_raw_spiffe_ids is string) else _raw_spiffe_ids %}
+{% for sock_dir in _sock_dirs %}
+{% for aud in _audiences %}
 {{ utils_terraform_operator_identity_operator_user }} ALL=({{ utils_terraform_operator_identity_service_user }}) NOPASSWD: {{ utils_terraform_operator_identity_spire_agent_bin }} api fetch jwt -audience {{ aud }} -socketPath {{ sock_dir }}/api.sock -output json
-{% for spiffe_id in utils_terraform_operator_identity_allowed_spiffe_ids | default([]) %}
-{{ utils_terraform_operator_identity_operator_user }} ALL=({{ utils_terraform_operator_identity_service_user }}) NOPASSWD: {{ utils_terraform_operator_identity_spire_agent_bin }} api fetch jwt -audience {{ aud }} -spiffeID {{ spiffe_id }} -socketPath {{ sock_dir }}/api.sock -output json
+{% for spiffe_id in _spiffe_ids %}
+{{ utils_terraform_operator_identity_operator_user }} ALL=({{ utils_terraform_operator_identity_service_user }}) NOPASSWD: {{ utils_terraform_operator_identity_spire_agent_bin }} api fetch jwt -audience {{ aud }} -spiffeID {{ spiffe_id | replace(':', '\\:') }} -socketPath {{ sock_dir }}/api.sock -output json
 {% endfor %}
 {% endfor %}
 {% endfor %}
