@@ -6,13 +6,13 @@ mock_provider "vault" {
     defaults = {
       data = {
         keycloak_admin_user          = "admin"
-        keycloak_admin_password      = "mock-password"  # gitleaks:allow
+        keycloak_admin_password      = "mock-password" # gitleaks:allow
         content_b64                  = "Y2x1c3RlcnM6CiAgLSBjbHVzdGVyOgogICAgICBzZXJ2ZXI6IGh0dHBzOi8vMTAuMC4xMC4yNTA6NjQ0MwogICAgICBjZXJ0aWZpY2F0ZS1hdXRob3JpdHktZGF0YTogUVVFRQp1c2VyczoKICAtIHVzZXI6CiAgICAgIGNsaWVudC1jZXJ0aWZpY2F0ZS1kYXRhOiBRVUVFCiAgICAgIGNsaWVudC1rZXktZGF0YTogUVVFRQo="
         talos_ca_certificate_b64     = "QUFF"
         talos_client_certificate_b64 = "QUFF"
         talos_client_key_b64         = "QUFF"
         username_puller              = "robot$puller"
-        password_puller              = "mock-pass"  # gitleaks:allow
+        password_puller              = "mock-pass" # gitleaks:allow
       }
     }
   }

@@ -6,7 +6,7 @@ mock_provider "vault" {
     defaults = {
       data = {
         username_puller = "robot$puller"
-        password_puller = "mock-puller-password"  # gitleaks:allow
+        password_puller = "mock-puller-password" # gitleaks:allow
       }
     }
   }
