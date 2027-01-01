@@ -40,8 +40,8 @@ locals {
 
 # Claim mapping accepts owner operators from SPIRE Child and the platform spire-child operator from SPIRE Parent.
 locals {
-  spire_parent_operator_sub   = "spiffe://${local.spiffe_trust_domain}/platform-foundation/terraform-operator/spire/child"
-  spire_parent_operator_group = "platform-foundation-spire-child-operator"
+  spire_parent_operator_sub   = "spiffe://${local.spiffe_trust_domain}/${local.state.foundation_libvirt_resources.foundation_vault_path.owner_code}/terraform-operator/spire/child"
+  spire_parent_operator_group = "${local.state.foundation_libvirt_resources.foundation_vault_path.owner_code}-spire-child-operator"
 
   kube_apiserver_authentication_config = yamlencode({
     apiVersion = "apiserver.config.k8s.io/v1"

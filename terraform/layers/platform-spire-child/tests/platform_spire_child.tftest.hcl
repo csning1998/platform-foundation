@@ -155,3 +155,15 @@ run "embeds_cilium_and_enforces_kubernetes_health_checks" {
     error_message = "platform-spire-child must embed Cilium and keep skip_kubernetes_checks = false so apiserver:6443 and node Ready are guaranteed before addons run."
   }
 }
+
+run "derives_spire_parent_operator_identity_from_owner_code" {
+  command = plan
+
+  assert {
+    condition = (
+      local.spire_parent_operator_sub == "spiffe://example.internal/example-owner/terraform-operator/spire/child" &&
+      local.spire_parent_operator_group == "example-owner-spire-child-operator"
+    )
+    error_message = "spire_parent_operator_sub and spire_parent_operator_group must derive from foundation_vault_path.owner_code."
+  }
+}
