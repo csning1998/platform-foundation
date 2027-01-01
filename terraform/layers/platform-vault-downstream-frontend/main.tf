@@ -8,10 +8,11 @@ module "terraform_layer_context" {
   global_pki_map           = local.state.foundation_libvirt_resources.foundation_pki.map
   global_network_baseline  = local.state.foundation_libvirt_resources.foundation_network_global.network_baseline
   infrastructure_map       = local.state.foundation_libvirt_resources.foundation_topology.infrastructure
-  guest_usernames          = local.state.foundation_libvirt_resources.foundation_ssh.usernames
-
-  target_clusters    = local.target_clusters
-  image_config       = var.image_config
-  service_config     = var.service_config
-  packer_output_root = "${path.root}/../../../packer/output"
+  target_config            = { clusters = local.target_clusters }
+  host_config = {
+    guest_usernames    = local.state.foundation_libvirt_resources.foundation_ssh.usernames
+    packer_output_root = "${path.root}/../../../packer/output"
+  }
+  image_config   = var.image_config
+  service_config = var.service_config
 }

@@ -74,16 +74,16 @@ variable "talos_config" {
   type = object({
     talos_version      = string
     kubernetes_version = string
+    installer_registry = string
     kubeprism_port     = optional(number, 7445)
   })
   default = null
 }
 
 variable "helm_chart_version" {
-  description = "Helm chart versions rendered into cluster.inlineManifests. Required on the Talos runtime."
+  description = "Helm chart versions rendered into cluster.inlineManifests. cert-manager resides in platform-vault-downstream-operators. Required on the Talos runtime."
   type = object({
-    cilium       = string
-    cert_manager = string
+    cilium = string
   })
   default = null
 }

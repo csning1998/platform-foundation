@@ -28,9 +28,9 @@ pki_identity = {
 talos_config = {
   talos_version      = "v1.13.8"
   kubernetes_version = "v1.36.5"
+  installer_registry = "factory.talos.dev"
 }
 
 helm_chart_version = {
-  cilium       = "1.20.2"
-  cert_manager = "v1.21.2"
+  cilium = "1.20.2"
 }
