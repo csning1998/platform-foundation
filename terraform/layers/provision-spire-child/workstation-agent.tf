@@ -119,6 +119,7 @@ locals {
     vault_operator_client_cert_path = ""
     vault_operator_client_key_path  = ""
     vault_operator_wrapper          = local.terraform_operator.wrapper_name
+    vault_operator_spiffe_id        = local.state.provision_spire_parent.terraform_operator["spire-child"].spiffe_path
     vault_operator_role_name        = local.terraform_operator.role_name
     vault_operator_auth_mount       = local.terraform_operator.auth_mount
   }
