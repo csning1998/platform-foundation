@@ -1,0 +1,57 @@
+---
+- name: Verify dataplane_e2e_probes TLS selection and SSH argument quoting contracts
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
+    probe_tasks_path: "{{ collection_root }}/tests/integration/targets/dataplane_e2e_probes/tasks/main.yaml"
+    dataplane_tcp_targets:
+      - host: "plain-default.example.invalid"
+        port: 80
+      - host: "plain-explicit.example.invalid"
+        port: 8080
+        tls: false
+      - host: "strict-tls.example.invalid"
+        port: 443
+        tls: true
+  tasks:
+    - name: Read dataplane_e2e_probes task definitions
+      ansible.builtin.slurp:
+        src: "{{ probe_tasks_path }}"
+      register: _probe_raw
+
+    - name: Parse dataplane_e2e_probes tasks
+      ansible.builtin.set_fact:
+        _probe_tasks: "{{ _probe_raw.content | b64decode | from_yaml }}"
+
+    - name: Verify non-TLS loop includes omitted and explicit tls=false targets
+      vars:
+        _non_tls_hosts: >-
+          {{
+            (
+              (dataplane_tcp_targets | rejectattr('tls', 'defined') | list)
+              + (dataplane_tcp_targets | selectattr('tls', 'defined') | rejectattr('tls', 'equalto', true) | list)
+            ) | map(attribute='host') | list
+          }}
+        _tls_hosts: >-
+          {{
+            (dataplane_tcp_targets | selectattr('tls', 'defined') | selectattr('tls', 'equalto', true) | list)
+            | map(attribute='host') | list
+          }}
+      ansible.builtin.assert:
+        that:
+          - '"rejectattr(''tls'', ''equalto'', true)" in (_probe_raw.content | b64decode)'
+          - '"rejectattr(''tls'', ''defined'')" in (_probe_raw.content | b64decode)'
+          - '"selectattr(''tls'', ''equalto'', true)" in (_probe_raw.content | b64decode)'
+          - _non_tls_hosts == ['plain-default.example.invalid', 'plain-explicit.example.invalid']
+          - _tls_hosts == ['strict-tls.example.invalid']
+        fail_msg: "TLS and non-TLS loops must partition omitted, tls=false, and tls=true targets without drops."
+
+    - name: Verify SSH route probe quotes remote arguments and guards optional ssh_config
+      ansible.builtin.assert:
+        that:
+          - "'item.client_ip | quote' in (_probe_raw.content | b64decode)"
+          - "'item.vip | quote' in (_probe_raw.content | b64decode)"
+          - "'item.ssh_config | default' in (_probe_raw.content | b64decode)"
+        fail_msg: "SSH route probe must shell-quote remote arguments and guard optional ssh_config."

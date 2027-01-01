@@ -58,12 +58,14 @@
   ansible.builtin.command:
     argv: >-
       {{
-        [
-          'ssh',
-          '-F', item.ssh_config,
-          item.ssh_host,
-          'ip -j route get ' ~ item.client_ip ~ ' from ' ~ item.vip
-        ]
+        (
+          ['ssh']
+          + (['-F', item.ssh_config] if (item.ssh_config | default('') | length > 0) else [])
+          + [
+            item.ssh_host,
+            'ip -j route get ' ~ (item.client_ip | quote) ~ ' from ' ~ (item.vip | quote)
+          ]
+        )
         if (item.ssh_host | default('') | length > 0)
         else ['ip', '-j', 'route', 'get', item.client_ip, 'from', item.vip]
       }}
@@ -100,7 +102,11 @@
     port: "{{ item.port | int }}"
     timeout: "{{ item.timeout | default(5) | int }}"
     state: started
-  loop: "{{ dataplane_tcp_targets | rejectattr('tls', 'defined') | list }}"
+  loop: >-
+    {{
+      (dataplane_tcp_targets | rejectattr('tls', 'defined') | list)
+      + (dataplane_tcp_targets | selectattr('tls', 'defined') | rejectattr('tls', 'equalto', true) | list)
+    }}
   loop_control:
     label: "{{ item.host }}:{{ item.port }}"
 
