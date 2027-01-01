@@ -239,7 +239,7 @@ run "oidc_users_use_generated_wo_initial_passwords" {
   }
 
   assert {
-    condition     = startswith(data.vault_kv_secret_v2.oidc_user_initial_passwords.name, "example-owner/keycloak/frontend/oidc-users")
+    condition     = startswith(data.vault_kv_secret_v2.oidc_user_initial_passwords[0].name, "example-owner/keycloak/frontend/oidc-users")
     error_message = "Initial user passwords must be read from the credentials layer Vault KV path."
   }
 }
@@ -446,5 +446,41 @@ run "keycloak_groups_allow_destroy_and_users_ignore_required_actions_drift" {
   assert {
     condition     = can(regex("resource\\s+\"keycloak_user\"\\s+\"users\"[\\s\\S]*?ignore_changes\\s*=\\s*\\[[^\\]]*required_actions", file("${path.module}/resources.tf")))
     error_message = "keycloak_user.users must ignore required_actions changes to avoid UPDATE_PASSWORD drift."
+  }
+}
+
+run "organizations_derive_unique_domains_and_gate_empty_initial_passwords" {
+  command = plan
+
+  variables {
+    oidc_users = {}
+    oidc_client_secret_config = {
+      secret_revision = 2
+    }
+    keycloak_groups = {
+      "org-a" = {
+        parent     = null
+        attributes = { type = "org" }
+      }
+      "org-b" = {
+        parent     = null
+        attributes = { type = "org" }
+      }
+    }
+  }
+
+  assert {
+    condition     = one(keycloak_organization.organizations["org-a"].domain).name != one(keycloak_organization.organizations["org-b"].domain).name
+    error_message = "Multiple keycloak_organization resources must derive unique domain names."
+  }
+
+  assert {
+    condition     = length(data.vault_kv_secret_v2.oidc_user_initial_passwords) == 0
+    error_message = "oidc_user_initial_passwords data source must not be read when var.oidc_users is empty."
+  }
+
+  assert {
+    condition     = vault_kv_secret_v2.oidc_clients["vault_frontend"].data_json_wo_version == 2
+    error_message = "vault_kv_secret_v2.oidc_clients must propagate oidc_client_secret_config.secret_revision to data_json_wo_version."
   }
 }

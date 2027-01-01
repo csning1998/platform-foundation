@@ -43,5 +43,5 @@ resource "vault_kv_secret_v2" "oidc_clients" {
     client_secret = random_password.client_secrets[each.key].result
     issuer        = "${local.keycloak_frontend_url}/realms/${local.keycloak_realm_id}"
   })
-  data_json_wo_version = 1
+  data_json_wo_version = var.oidc_client_secret_config.secret_revision
 }

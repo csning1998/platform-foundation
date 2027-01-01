@@ -142,4 +142,12 @@ resource "keycloak_authentication_execution" "browser_otp_form" {
 resource "keycloak_authentication_bindings" "realm_flows" {
   realm_id     = keycloak_realm.infra_realm.id
   browser_flow = keycloak_authentication_flow.browser_admin_mfa.alias
+
+  depends_on = [
+    keycloak_authentication_execution.browser_cookie,
+    keycloak_authentication_execution.browser_idp_redirect,
+    keycloak_authentication_execution.browser_username_password,
+    keycloak_authentication_execution_config.browser_condition_mfa_role,
+    keycloak_authentication_execution.browser_otp_form,
+  ]
 }

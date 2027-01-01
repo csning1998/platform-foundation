@@ -16,6 +16,7 @@ data "terraform_remote_state" "security_vault_downstream_credentials" {
 
 # keycloak/keycloak 5.7.0 lacks write-only initial_password.value_wo, preventing ephemeral vault_kv_secret_v2 use here.
 data "vault_kv_secret_v2" "oidc_user_initial_passwords" {
+  count    = length(var.oidc_users) > 0 ? 1 : 0
   provider = vault.downstream
   mount    = local.state.security_vault_downstream_credentials.credential_paths.keycloak_oidc_users.mount
   name     = local.state.security_vault_downstream_credentials.credential_paths.keycloak_oidc_users.path

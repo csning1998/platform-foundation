@@ -27,7 +27,7 @@ resource "keycloak_organization" "organizations" {
   alias = each.key
 
   domain {
-    name     = local.state.foundation_libvirt_resources.foundation_network_global.domain_suffix
+    name     = lookup(each.value.attributes, "domain", "${each.key}.${local.state.foundation_libvirt_resources.foundation_network_global.domain_suffix}")
     verified = true
   }
 }
@@ -71,7 +71,7 @@ resource "keycloak_user" "users" {
   email_verified = true
 
   initial_password {
-    value     = data.vault_kv_secret_v2.oidc_user_initial_passwords.data[each.key]
+    value     = data.vault_kv_secret_v2.oidc_user_initial_passwords[0].data[each.key]
     temporary = true
   }
 

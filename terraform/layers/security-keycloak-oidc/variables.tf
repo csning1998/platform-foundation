@@ -84,3 +84,16 @@ variable "flux_config" {
     error_message = "flux_config.secret_revision MUST be a positive integer."
   }
 }
+
+variable "oidc_client_secret_config" {
+  description = "Rotation revision counter driving write-only Vault KV rewrites for OIDC client credentials."
+  type = object({
+    secret_revision = optional(number, 1)
+  })
+  default = {}
+
+  validation {
+    condition     = var.oidc_client_secret_config.secret_revision >= 1
+    error_message = "oidc_client_secret_config.secret_revision MUST be a positive integer."
+  }
+}
