@@ -17,9 +17,9 @@ localAPIEndpoint:
 apiVersion: kubeadm.k8s.io/v1beta4
 kind: ClusterConfiguration
 kubernetesVersion: "{{ platform_kubeadm_version }}"
-imageRepository: "{{ platform_kubeadm_registry_vip }}/kubernetes-registry-proxy"
+imageRepository: "{{ platform_kubeadm_registry_vip }}/proxy-kubernetes-registry"
 dns:
-  imageRepository: "{{ platform_kubeadm_registry_vip }}/kubernetes-registry-proxy/coredns"
+  imageRepository: "{{ platform_kubeadm_registry_vip }}/proxy-kubernetes-registry/coredns"
 controlPlaneEndpoint: "{{ platform_kubeadm_vip }}:6443"
 apiServer:
   certSANs:

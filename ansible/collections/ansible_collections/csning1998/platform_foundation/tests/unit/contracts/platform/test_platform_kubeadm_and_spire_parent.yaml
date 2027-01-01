@@ -28,11 +28,11 @@
       ansible.builtin.set_fact:
         _rendered_kubeadm: "{{ lookup('ansible.builtin.template', _kubeadm_tpl) }}"
 
-    - name: "Case 1. Assert Ruling P uses kubernetes-registry-proxy"
+    - name: "Case 1. Assert Ruling P uses proxy-kubernetes-registry"
       ansible.builtin.assert:
         that:
-          - "'10.64.143.250/kubernetes-registry-proxy' in _rendered_kubeadm"
-          - "'10.64.143.250/kubernetes-registry-proxy/coredns' in _rendered_kubeadm"
+          - "'10.64.143.250/proxy-kubernetes-registry' in _rendered_kubeadm"
+          - "'10.64.143.250/proxy-kubernetes-registry/coredns' in _rendered_kubeadm"
           - "'serviceSubnet: \"10.96.0.0/12\"' in _rendered_kubeadm"
           - "'k8s-proxy' not in _rendered_kubeadm"
 
