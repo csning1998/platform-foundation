@@ -9,9 +9,10 @@ variable "gitlab_terraform_state_base" {
 }
 
 variable "operator_chart_versions" {
-  description = "Helm chart versions and wait timeout for Downstream Vault operator controllers."
+  description = "Helm chart versions and wait timeout for Downstream Vault operator controllers. Required on Kubernetes-native runtimes; null on VM runtimes."
   type = object({
     cert_manager = string
     timeout      = optional(number, 600)
   })
+  default = null
 }

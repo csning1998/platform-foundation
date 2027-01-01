@@ -1,16 +1,27 @@
+resource "terraform_data" "talos_inputs_validation" {
+  count = local.is_runtime_talos ? 1 : 0
+
+  lifecycle {
+    precondition {
+      condition     = var.operator_chart_versions != null
+      error_message = "operator_chart_versions must be set when platform-vault-downstream-frontend uses a Kubernetes-native runtime."
+    }
+  }
+}
+
 # Installs cert-manager with startupapicheck and wait_for_jobs to verify webhook TLS, CA injection, and discovery.
 module "helm_chart_cert_manager" {
   count      = local.is_runtime_talos ? 1 : 0
   source     = "../../modules/kubernetes-addons/helm-chart-cert-manager"
-  depends_on = [ephemeral.talos_cluster_health.this]
+  depends_on = [terraform_data.talos_inputs_validation, ephemeral.talos_cluster_health.this]
 
   helm_config = {
     chart_repository = local.vault_downstream_operator_chart_repository.cert_manager
-    version          = var.operator_chart_versions.cert_manager
+    version          = try(var.operator_chart_versions.cert_manager, null)
     namespace        = local.vault_downstream_talos_cluster.cluster_issuer.namespace
     mode             = "release"
     wait             = true
-    timeout          = var.operator_chart_versions.timeout
+    timeout          = try(var.operator_chart_versions.timeout, null)
   }
 }
 
