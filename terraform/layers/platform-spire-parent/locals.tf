@@ -22,7 +22,7 @@ locals {
 
   bastion_pki_spire_cert_pem     = local.bastion_pki_spire.issuer_certs[local.bastion_pki_spire.root_ca_id]
   bastion_pki_platform_cert_pem  = local.bastion_pki_platform.issuer_certs[local.bastion_pki_platform.root_ca_id]
-  bastion_pki_workstation_ca_pem = "${trimspace(local.bastion_pki_workstation.issuer_certs[local.bastion_pki_workstation.root_ca_id])}\n${trimspace(local.registry_bastion.pki.trust_anchors[local.bastion_pki_workstation.root_ca_id])}\n"
+  bastion_pki_workstation_ca_pem = "${trimspace(local.bastion_pki_workstation.issuer_certs[local.bastion_pki_workstation.root_ca_id])}\n"
 }
 
 locals {
@@ -101,7 +101,7 @@ locals {
     for role, cfg in var.service_config : role => merge(cfg, {
       nodes = {
         for node_key, node in cfg.nodes : node_key => merge(node, {
-          extra_networks = role == local.primary_role && length(node.extra_networks) == 0 ? local.bastion_network_nodes[node_key] : node.extra_networks
+          extra_networks = role == local.primary_role ? merge(local.bastion_network_nodes[node_key], node.extra_networks) : node.extra_networks
         })
       }
     })
