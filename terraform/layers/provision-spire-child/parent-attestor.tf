@@ -97,13 +97,14 @@ module "spire_parent_registration" {
   ]
 
   status_trigger = local.ansible_status_trigger
-  ansible_config = local.ansible_config
+  ansible_config = merge(local.ansible_config, {
+    playbook_paths = [
+      "${local.ansible_config.root_path}/playbooks/playbook_provision.yaml"
+    ]
+    tags = []
+  })
   inventory_data = local.inventory_data
   extra_vars     = local.ansible_extra_vars
-  playbook_paths = [
-    "${local.ansible_config.root_path}/playbooks/playbook_provision.yaml"
-  ]
-  ansible_tags = []
 }
 
 locals {

@@ -1,8 +1,8 @@
 
-# Every owner registers its own entries through ClusterStaticEntry, and this file declares only the bounds of that registration.
+# This file declares admission and Vault bounds for owner-managed ClusterStaticEntry registrations.
 locals {
-  external_owners = local.state.security_vault_downstream_tenants.downstream_vault_owners
-  # The platform group MUST NOT receive the grant, since a platform component operator could register the identity of another component.
+  external_owners = local.state.security_vault_downstream_tenants.vault_downstream_owners
+  # registration_owners excludes the platform group to prevent one component operator from registering another component's identity.
   registration_owners = sort(keys(local.external_owners))
 
   owner_registration = {
@@ -24,7 +24,7 @@ locals {
   ]...)
 }
 
-# bound_subject matches exactly, hence a glob on the sub claim binds every identity below the owner prefix.
+# This role uses a sub claim glob because bound_subject only supports exact matches.
 resource "vault_jwt_auth_backend_role" "owner" {
   provider = vault.downstream
   for_each = local.owner_roles
@@ -86,16 +86,6 @@ resource "kubernetes_cluster_role_binding_v1" "owner_registration" {
   }
 }
 
-# The workstation agent attests with a join token, and its ID changes on every attestation.
-# The join token is spent once the agent attests, hence the ID may sit in plain state.
-data "vault_kv_secret_v2" "workstation_join_token" {
-  provider   = vault.downstream
-  depends_on = [module.workstation_child_agent]
-
-  mount = "secret"
-  name  = "${local.workstation_agent_extra_vars.spire_child_join_token_kv_path}/${local.workstation_cluster_name}/workstation"
-}
-
 resource "kubernetes_config_map_v1" "owner_registration" {
   metadata {
     name      = local.owner_registration.name
@@ -103,14 +93,13 @@ resource "kubernetes_config_map_v1" "owner_registration" {
   }
 
   data = {
-    (local.owner_registration.workstation_key) = "spiffe://${local.spiffe_trust_domain}/spire/agent/join_token/${nonsensitive(data.vault_kv_secret_v2.workstation_join_token.data["join_token"])}"
+    (local.owner_registration.workstation_key) = local.workstation_agent_extra_vars.spire_child_x509pop_node_alias_spiffe_id
   }
 }
 
-# The policy derives the owner from the group of the caller and confines the entries of that owner to its own prefix.
-# A node alias, whose parent is the server, MUST select only nodes with the owner CN, which only the owner can issue.
+# Confines owner-created entries to the caller's group prefix and limits node aliases to owner-issued CNs.
 resource "kubernetes_manifest" "owner_registration_policy" {
-  depends_on = [helm_release.spire_crds]
+  depends_on = [ephemeral.talos_cluster_health.this]
 
   manifest = {
     apiVersion = "admissionregistration.k8s.io/v1"

@@ -1,0 +1,4 @@
+chart_versions = {
+  cert_manager = "v1.21.2"
+  spire_crds   = "0.6.1"
+}

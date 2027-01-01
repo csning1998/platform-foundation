@@ -23,6 +23,7 @@ variable "talos_config" {
   type = object({
     talos_version      = string
     kubernetes_version = string
+    installer_registry = string
     kubeprism_port     = optional(number, 7445)
   })
 }
