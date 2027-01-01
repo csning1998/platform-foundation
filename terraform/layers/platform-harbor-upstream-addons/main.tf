@@ -4,16 +4,18 @@ module "vault_auth_harbor" {
 
   cluster_name = local.harbor_cluster_name
   pki_config = {
-    mount_path           = local.state.security_vault_downstream_pki.vault_downstream_pki_configuration.path
-    role_allowed_domains = local.harbor_pki_entry.dns_san
-    role_ou              = local.harbor_pki_entry.ou
-    issuer_policy_name   = local.terraform_operator.cluster_issuer_policy
+    mount_path         = local.state.security_vault_downstream_pki.vault_downstream_pki_configuration.path
+    role_name          = local.state.security_vault_downstream_pki.vault_downstream_pki_configuration.leaf_roles[local.harbor_endpoint.pki_key].name
+    issuer_policy_name = local.terraform_operator.cluster_issuer_policy
   }
   external_secrets_config = {
     kv_paths    = [local.downstream_kv_paths["harbor-upstream"]["frontend"].app]
     policy_name = local.terraform_operator.external_secrets_policy
   }
 }
+
+# Existing states must run terraform state rm on module.vault_auth_harbor.vault_pki_secret_backend_role.cluster_issuer[0]
+# before apply to keep the shared Vault PKI role owned by security-vault-downstream-pki.
 
 data "kubernetes_config_map_v1" "root_ca" {
   metadata {
@@ -187,11 +189,12 @@ module "manifest_certificate" {
   depends_on = [kubernetes_namespace_v1.harbor]
 
   certificate_config = {
-    name        = "harbor-tls"
-    namespace   = kubernetes_namespace_v1.harbor.metadata[0].name
-    common_name = local.harbor_endpoint.fqdn
-    dns_names   = local.harbor_pki_entry.dns_san
-    usages      = ["digital signature", "server auth"]
+    name             = "harbor-tls"
+    namespace        = kubernetes_namespace_v1.harbor.metadata[0].name
+    common_name      = local.harbor_endpoint.fqdn
+    dns_names        = local.harbor_pki_entry.dns_san
+    usages           = ["digital signature", "server auth"]
+    private_key_size = 384
   }
   issuer_ref = module.manifest_cluster_issuer.cluster_issuer
 }

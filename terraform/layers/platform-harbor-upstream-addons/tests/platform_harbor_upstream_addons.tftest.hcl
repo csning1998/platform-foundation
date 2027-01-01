@@ -74,6 +74,11 @@ override_data {
     outputs = {
       vault_downstream_pki_configuration = {
         path = "pki-intermediate"
+        leaf_roles = {
+          harbor-upstream-frontend = {
+            name = "example-harbor-upstream-frontend"
+          }
+        }
       }
       trust_bundle_pem = "-----BEGIN CERTIFICATE-----\nEXAMPLE\n-----END CERTIFICATE-----\n"
     }
@@ -165,5 +170,19 @@ run "mounts_downstream_pki_trust_bundle_into_harbor_release" {
   assert {
     condition     = module.helm_chart_harbor.ca_bundle_secret_name == "harbor-ca-bundle"
     error_message = "platform-harbor-upstream-addons must pass the Downstream PKI trust bundle to helm-chart-harbor for harbor-core Keycloak OIDC TLS verification."
+  }
+}
+
+run "reuses_shared_pki_role_with_ecdsa_384_certificate" {
+  command = plan
+
+  assert {
+    condition     = module.vault_auth_harbor.cluster_issuer.owns_pki_role == false && module.vault_auth_harbor.cluster_issuer.pki_role_name == "example-harbor-upstream-frontend"
+    error_message = "platform-harbor-upstream-addons must reuse the PKI role owned by security-vault-downstream-pki."
+  }
+
+  assert {
+    condition     = module.manifest_certificate.certificate.private_key_size == 384
+    error_message = "Harbor TLS Certificate must use ECDSA 384 to match the Downstream Vault PKI role."
   }
 }
