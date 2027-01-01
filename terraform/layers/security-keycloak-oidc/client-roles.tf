@@ -1,5 +1,4 @@
-# Each OIDC client owns its roles, and organization groups only receive grants of those roles. A reorganization
-# changes the grant table alone, and the token of a client contains the roles of the client alone.
+# Decouples role ownership from org groups to limit reorganizations to grant-table edits.
 locals {
   keycloak_client_roles = merge([
     for client_key, roles in var.client_role_grants : {
@@ -25,12 +24,13 @@ resource "keycloak_role" "client_roles" {
 resource "keycloak_group_roles" "grants" {
   for_each = local.keycloak_group_role_grants
 
-  realm_id = keycloak_realm.infra_realm.id
-  group_id = local.keycloak_all_group_ids[each.key]
-  role_ids = each.value
+  realm_id   = keycloak_realm.infra_realm.id
+  group_id   = local.keycloak_all_group_ids[each.key]
+  role_ids   = each.value
+  exhaustive = false
 }
 
-# The roles claim lists the roles of the client which requests the token, without a client prefix.
+# This mapper emits unprefixed role names scoped to the requesting client.
 resource "keycloak_openid_user_client_role_protocol_mapper" "roles" {
   for_each = { for key in keys(var.client_role_grants) : key => keycloak_openid_client.clients[key] }
 

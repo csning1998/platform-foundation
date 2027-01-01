@@ -1,0 +1,14 @@
+operator_chart_versions = {
+  cert_manager     = "v1.21.2"
+  external_secrets = "2.11.0"
+  flux2            = "2.20.0"
+  timeout          = 600
+}
+
+flux_config = {
+  enabled          = true
+  repository_name  = "keycloak-frontend-manifests"
+  artifact_tag     = "v1"
+  auth_secret_name = "harbor-upstream-oci-auth"
+  interval         = "5m"
+}

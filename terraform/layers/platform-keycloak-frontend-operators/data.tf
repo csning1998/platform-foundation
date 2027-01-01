@@ -1,3 +1,12 @@
+data "terraform_remote_state" "foundation_libvirt_resources" {
+  backend = "http"
+  config  = { address = "${local._state_base}/foundation-libvirt-resources" }
+}
+
+data "terraform_remote_state" "platform_keycloak_frontend" {
+  backend = "http"
+  config  = { address = "${local._state_base}/platform-keycloak-frontend" }
+}
 
 data "terraform_remote_state" "security_vault_downstream_tenants" {
   backend = "http"
@@ -9,30 +18,24 @@ data "terraform_remote_state" "security_vault_downstream_pki" {
   config  = { address = "${local._state_base}/security-vault-downstream-pki" }
 }
 
-data "terraform_remote_state" "platform_keycloak_frontend" {
+data "terraform_remote_state" "provision_harbor_upstream_frontend" {
   backend = "http"
-  config  = { address = "${local._state_base}/platform-keycloak-frontend" }
-}
-
-ephemeral "vault_kv_secret_v2" "keycloak_admin" {
-  provider = vault.downstream
-  mount    = "secret"
-  name     = local.downstream_kv_paths["keycloak"]["frontend"].app
-}
-
-data "terraform_remote_state" "foundation_libvirt_resources" {
-  backend = "http"
-  config  = { address = "${local._state_base}/foundation-libvirt-resources" }
+  config  = { address = "${local._state_base}/provision-harbor-upstream-frontend" }
 }
 
 ephemeral "vault_kv_secret_v2" "keycloak_cluster" {
-  count    = local.is_runtime_talos ? 1 : 0
-  provider = vault.downstream
-  mount    = "secret"
-  name     = local.state.foundation_libvirt_resources.foundation_vault_path.kv_paths["keycloak"]["frontend"].cluster_config
+  count = local.is_runtime_talos ? 1 : 0
+  mount = "secret"
+  name  = local.state.foundation_libvirt_resources.foundation_vault_path.kv_paths["keycloak"]["frontend"].cluster_config
 }
 
-# Cluster readiness checks MUST re-validate quorum convergence during apply operations.
+# Reads the Harbor puller robot from downstream Vault so Helm OCI credentials stay out of state.
+ephemeral "vault_kv_secret_v2" "harbor_upstream_robot" {
+  count = local.is_runtime_talos ? 1 : 0
+  mount = "secret"
+  name  = local.harbor_robot_kv_path
+}
+
 ephemeral "talos_cluster_health" "this" {
   count = local.is_runtime_talos ? 1 : 0
 

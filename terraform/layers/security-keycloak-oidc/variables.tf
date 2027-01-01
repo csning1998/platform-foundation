@@ -16,7 +16,6 @@ variable "oidc_users" {
     email      = string
     first_name = string
     last_name  = string
-    password   = string
     groups     = list(string)
   }))
   default = {}
@@ -35,7 +34,7 @@ variable "talos_workload_config" {
     local_path_provisioner_chart_repository = string
     local_path_provisioner_chart_version    = string
   })
-  # The Talos node of Keycloak has 2 vCPU and also runs the control plane and PostgreSQL, hence the CPU limit of 1.5 cores.
+  # This default caps Keycloak at 1.5 vCPU on the 2-vCPU node shared with the control plane and PostgreSQL.
   default = {
     keycloak_image = "quay.io/keycloak/keycloak:26.6.1@sha256:dea26401d06341095cc4ea9d66896200b55de5ca1daa1d2fcbe58493afa6e0ad"
     keycloak_resources = {
@@ -71,4 +70,30 @@ variable "keycloak_groups" {
     description = optional(string, "")
   }))
   default = {}
+}
+
+variable "flux_config" {
+  description = "Rotation revision counter for the write-only core v1 Harbor OCI pull Secret when Day-0 Flux OCI is enabled on platform-keycloak-frontend."
+  type = object({
+    secret_revision = optional(number, 1)
+  })
+  default = {}
+
+  validation {
+    condition     = var.flux_config.secret_revision >= 1
+    error_message = "flux_config.secret_revision MUST be a positive integer."
+  }
+}
+
+variable "oidc_client_secret_config" {
+  description = "Rotation revision counter driving write-only Vault KV rewrites for OIDC client credentials."
+  type = object({
+    secret_revision = optional(number, 1)
+  })
+  default = {}
+
+  validation {
+    condition     = var.oidc_client_secret_config.secret_revision >= 1
+    error_message = "oidc_client_secret_config.secret_revision MUST be a positive integer."
+  }
 }

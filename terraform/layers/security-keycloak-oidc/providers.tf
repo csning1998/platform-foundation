@@ -1,5 +1,7 @@
 
 terraform {
+  required_version = "~> 1.17.0"
+
   required_providers {
     keycloak = {
       source  = "keycloak/keycloak"
@@ -35,8 +37,8 @@ terraform {
 
 provider "vault" {
   alias        = "downstream"
-  address      = local.state.security_vault_downstream_tenants.downstream_vault_endpoint
-  ca_cert_file = local.state.security_vault_downstream_tenants.downstream_vault_ca_cert_path
+  address      = local.state.security_vault_downstream_tenants.vault_downstream_url
+  ca_cert_file = local.state.security_vault_downstream_tenants.vault_downstream_ca_cert_path
 
   # The JWT-SVID arrives through TERRAFORM_VAULT_AUTH_JWT from platform terraform and is excluded from the state.
   auth_login_jwt {
@@ -51,7 +53,7 @@ provider "keycloak" {
   username            = local.keycloak_admin_user
   password            = local.keycloak_admin_password
   url                 = local.keycloak_frontend_url
-  root_ca_certificate = base64decode(local.state.security_vault_downstream_pki.bastion_pki_chain_b64.content_b64)
+  root_ca_certificate = base64decode(local.state.security_vault_downstream_pki.vault_bastion_pki_trust_anchors.content_b64)
   initial_login       = false
 }
 

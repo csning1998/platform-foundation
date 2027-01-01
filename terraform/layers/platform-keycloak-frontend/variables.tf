@@ -62,6 +62,7 @@ variable "talos_config" {
   type = object({
     talos_version      = string
     kubernetes_version = string
+    installer_registry = string
     kubeprism_port     = optional(number, 7445)
     gateway_api = optional(object({
       version = string
@@ -72,11 +73,9 @@ variable "talos_config" {
 }
 
 variable "helm_chart_version" {
-  description = "Helm chart versions rendered into cluster.inlineManifests. Required for a Kubernetes native runtime."
+  description = "Helm chart versions rendered into Talos inlineManifests. cert-manager, external-secrets, and flux2 reside in platform-keycloak-frontend-operators."
   type = object({
-    cilium           = string
-    cert_manager     = string
-    external_secrets = string
+    cilium = string
   })
   default = null
 }

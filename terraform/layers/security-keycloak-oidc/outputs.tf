@@ -40,7 +40,7 @@ output "keycloak_oidc_clients" {
   sensitive   = true
 }
 
-output "keycloak_vault_redirect_uris" {
+output "vault_redirect_uris" {
   description = "Allowed Vault OIDC callback redirect URIs."
   value       = local.vault_redirect_uris
 }
@@ -55,10 +55,9 @@ output "keycloak_node_exporter_targets" {
   value       = local.state.platform_keycloak_frontend.generic_cluster.node_exporter_targets
 }
 
-# Since GitLab CE does not support native OIDC inventory/sync,
-# this user data must be passed via remote states to enable shadow account provisioning in platform-gitlab-governance.
+# GitLab CE lacks native OIDC directory sync, requiring shadow-account provisioning to read user metadata from remote state.
 output "keycloak_oidc_users" {
-  description = "User inventory for downstream layers. Marked as sensitive because it contains initial passwords."
+  description = "User inventory for shadow-account provisioning in downstream layers."
   value = {
     for k, v in var.oidc_users : k => {
       id         = keycloak_user.users[k].id
@@ -67,8 +66,15 @@ output "keycloak_oidc_users" {
       last_name  = v.last_name
       email      = v.email
       groups     = v.groups
-      password   = v.password
     }
   }
-  sensitive = true
+}
+
+output "flux_pull_secret" {
+  description = "Core v1 write-only Harbor pull Secret coordinates when Day-0 Flux OCI is enabled on platform-keycloak-frontend, null otherwise."
+  value = local.flux_auth_enabled ? {
+    namespace            = local.flux_namespace
+    auth_secret_name     = kubernetes_secret_v1.flux_harbor_auth[0].metadata[0].name
+    auth_secret_revision = var.flux_config.secret_revision
+  } : null
 }

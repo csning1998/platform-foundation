@@ -1,5 +1,4 @@
-# Keycloak workload of the Talos runtime. On the VM runtime the platform layer deploys Keycloak through Ansible,
-# hence every declaration below declares count = local.is_runtime_talos ? 1 : 0.
+# These locals skip declarations on the VM runtime, where Ansible deploys Keycloak.
 locals {
   keycloak_workload = {
     namespace         = "keycloak"
@@ -22,7 +21,7 @@ resource "kubernetes_namespace_v1" "keycloak" {
   }
 }
 
-# The database claim lives on the Talos user volume of the platform layer and survives a release removal.
+# This provisioner retains the database claim on the platform Talos user volume across release removals.
 module "helm_chart_local_path_provisioner" {
   count      = local.is_runtime_talos ? 1 : 0
   source     = "../../modules/kubernetes-addons/helm-chart-local-path-provisioner"
@@ -38,23 +37,24 @@ module "helm_chart_local_path_provisioner" {
   }
 }
 
-# The PKI role of keycloak-frontend admits the names of the component and IP SANs, hence the certificate also contains the VIP.
+# This certificate includes the cluster VIP because the keycloak-frontend PKI role permits IP SANs.
 module "manifest_certificate" {
   count  = local.is_runtime_talos ? 1 : 0
   source = "../../modules/kubernetes-addons/manifest-certificate"
 
   certificate_config = {
-    name         = local.keycloak_workload.tls_secret_name
-    namespace    = kubernetes_namespace_v1.keycloak[0].metadata[0].name
-    common_name  = local.keycloak_fqdn.keycloak_frontend
-    dns_names    = local.state.security_vault_downstream_tenants.foundation_pki.map["keycloak-frontend"].dns_san
-    ip_addresses = [local.keycloak_cluster_vip]
-    usages       = ["digital signature", "server auth"]
+    name             = local.keycloak_workload.tls_secret_name
+    namespace        = kubernetes_namespace_v1.keycloak[0].metadata[0].name
+    common_name      = local.keycloak_fqdn.keycloak_frontend
+    dns_names        = local.state.security_vault_downstream_tenants.foundation_pki.map["keycloak-frontend"].dns_san
+    ip_addresses     = [local.keycloak_cluster_vip]
+    usages           = ["digital signature", "server auth"]
+    private_key_size = 384
   }
   issuer_ref = module.manifest_cluster_issuer[0].cluster_issuer
 }
 
-# The credentials of security-vault-downstream-credentials reach the cluster through the ClusterSecretStore of trust.tf.
+# This ExternalSecret syncs credentials owned by security-vault-downstream-credentials.
 resource "kubernetes_manifest" "keycloak_credentials" {
   count = local.is_runtime_talos ? 1 : 0
 
@@ -103,7 +103,7 @@ module "manifest_keycloak" {
   }
   database_config = {
     image              = var.talos_workload_config.postgres_image
-    storage_class_name = module.helm_chart_local_path_provisioner[0].storage_class_name
+    storage_class_name = module.helm_chart_local_path_provisioner[0].storage_class.name
     storage_size       = var.talos_workload_config.database_storage_size
   }
   credential_secret = {

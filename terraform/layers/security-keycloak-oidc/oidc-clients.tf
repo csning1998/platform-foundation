@@ -1,5 +1,5 @@
 
-# Every OIDC client gets a generated secret, a group membership mapper, and a Downstream KV entry for its consumer.
+# Client secrets are written via data_json_wo under each owning tenant's KV prefix to keep secret payloads out of Vault KV state.
 resource "random_password" "client_secrets" {
   for_each = local.oidc_clients_all
   length   = 32
@@ -20,6 +20,7 @@ resource "keycloak_openid_client" "clients" {
   web_origins           = [each.value.web_origin]
 }
 
+# Retained until on-premise-gitlab-deployment/terraform/layers/platform-harbor-governance/main.tf:22 migrates off oidc_groups_claim = "groups".
 resource "keycloak_openid_group_membership_protocol_mapper" "group_mapper" {
   for_each            = keycloak_openid_client.clients
   realm_id            = keycloak_realm.infra_realm.id
@@ -35,11 +36,12 @@ resource "vault_kv_secret_v2" "oidc_clients" {
   provider = vault.downstream
   for_each = local.oidc_clients_all
   mount    = "secret"
-  name     = "${local.state.security_vault_downstream_tenants.foundation_vault_path.project_code}/keycloak/oidc/clients/${each.key}"
+  name     = each.value.tenant_prefix == local.platform_owner_code ? "${local.state.security_vault_downstream_tenants.foundation_vault_path.oidc_client_base_path}/${replace(each.key, "_", "-")}" : "${each.value.tenant_prefix}/keycloak/frontend/oidc-client/${each.key}"
 
-  data_json = jsonencode({
+  data_json_wo = jsonencode({
     client_id     = each.value.client_id
     client_secret = random_password.client_secrets[each.key].result
     issuer        = "${local.keycloak_frontend_url}/realms/${local.keycloak_realm_id}"
   })
+  data_json_wo_version = var.oidc_client_secret_config.secret_revision
 }

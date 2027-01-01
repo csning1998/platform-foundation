@@ -1,5 +1,7 @@
 
 terraform {
+  required_version = "~> 1.17.0"
+
   required_providers {
     vault = {
       source  = "hashicorp/vault"
@@ -25,13 +27,13 @@ provider "libvirt" {
   uri = "qemu:///system?socket=/var/run/libvirt/virtqemud-sock"
 }
 
-# Authenticated as the local Terraform operator of this component through SPIRE JWT-SVID.
+# Authenticates as this component's Terraform operator via SPIRE JWT-SVID.
 provider "vault" {
   alias        = "downstream"
-  address      = local.downstream_vault_endpoint
+  address      = local.vault_downstream_url
   ca_cert_file = local.vault_pki_cert_path
 
-  # The JWT-SVID arrives through TERRAFORM_VAULT_AUTH_JWT from platform terraform and is excluded from the state.
+  # auth_login_jwt reads the JWT-SVID from TERRAFORM_VAULT_AUTH_JWT to keep tokens out of state.
   auth_login_jwt {
     mount = local.terraform_operator.auth_mount
     role  = local.terraform_operator.role_name
@@ -39,15 +41,13 @@ provider "vault" {
   skip_child_token = true
 }
 
-# The Bastion Vault receives the kubeconfig of the Talos runtime. The operator of this component logs in through the JWT-SVID of the SPIRE Parent.
-
-# The OCI registry client of the provider lacks a CA option. The operator host trust store MUST contain the Downstream PKI trust bundle.
+# This provider depends on the Downstream PKI bundle in the host trust store since the Helm OCI client lacks a CA option.
 provider "helm" {
   registries = [
     {
       url      = "oci://${local.harbor_registry_mirror.host}"
-      username = ephemeral.vault_kv_secret_v2.harbor_origin_robot.data["username_puller"]
-      password = ephemeral.vault_kv_secret_v2.harbor_origin_robot.data["password_puller"]
+      username = ephemeral.vault_kv_secret_v2.harbor_upstream_robot.data["username_puller"]
+      password = ephemeral.vault_kv_secret_v2.harbor_upstream_robot.data["password_puller"]
     }
   ]
 }
