@@ -1,0 +1,49 @@
+---
+{% set _ca_bundle = '/etc/pki/tls/certs/ca-bundle.crt' %}
+{% set _host = platform_rke2_registry_host | default('') %}
+{% set _vip = platform_rke2_registry_vip | default('') %}
+{% set _extras = platform_rke2_node_extra_hosts | default([]) %}
+{% set _proxies = [
+  {'domain': 'docker.io', 'proxy': platform_rke2_docker_registry_proxy | default('')},
+  {'domain': 'registry.k8s.io', 'proxy': platform_rke2_kubernetes_registry_proxy | default('')},
+  {'domain': 'quay.io', 'proxy': platform_rke2_quay_registry_proxy | default('')}
+] | selectattr('proxy', 'ne', '') | list %}
+{% set _has_mirrors = (_host | length > 0 and ((_vip | length > 0 and _vip != _host) or (_proxies | length > 0))) or (_extras | length > 0) %}
+{% if _has_mirrors %}
+mirrors:
+{% if _host | length > 0 %}
+{% if _vip | length > 0 and _vip != _host %}
+  "{{ _vip }}":
+    endpoint:
+      - "https://{{ _host }}"
+{% endif %}
+{% for item in _proxies %}
+  "{{ item.domain }}":
+    endpoint:
+      - "https://{{ _host }}"
+    rewrite:
+      "^(.*)$": "{{ item.proxy }}/$1"
+{% endfor %}
+{% endif %}
+{% for item in _extras %}
+  "{{ item.host }}":
+    endpoint:
+      - "https://{{ item.host }}"
+{% endfor %}
+{% endif %}
+configs:
+{% set _cfg_hosts = [] %}
+{% if _host | length > 0 %}
+{% set _ = _cfg_hosts.append(_host) %}
+{% endif %}
+{% if _vip | length > 0 and _vip != _host %}
+{% set _ = _cfg_hosts.append(_vip) %}
+{% endif %}
+{% for item in _extras %}
+{% set _ = _cfg_hosts.append(item.host) %}
+{% endfor %}
+{% for cfg_host in (_cfg_hosts | unique | list) %}
+  "{{ cfg_host }}":
+    tls:
+      ca_file: "{{ _ca_bundle }}"
+{% endfor %}

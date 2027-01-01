@@ -2,22 +2,37 @@
 - name: "D1. Deploy Vault CA to System Trust Store"
   become: true
   ansible.builtin.copy:
-    content: "{{ vault_ca_cert_b64 | b64decode }}"
-    dest: "/usr/local/share/ca-certificates/vault-ca.crt"
+    content: "{{ platform_keycloak_vault_downstream_ca_cert_b64 | b64decode }}"
+    dest: >-
+      {{
+        '/etc/pki/ca-trust/source/anchors/vault-ca.crt'
+        if ansible_facts['os_family'] == 'RedHat'
+        else '/usr/local/share/ca-certificates/vault-ca.crt'
+      }}
     mode: "0644"
   notify: Update CA Certificates
 
 # Unconditional trust store refresh ensures consistency across idempotent retries when notification handlers drop.
 - name: "D2. Refresh the Trust Store"
   become: true
-  ansible.builtin.command: update-ca-certificates
+  ansible.builtin.command: >-
+    {{
+      'update-ca-trust extract'
+      if ansible_facts['os_family'] == 'RedHat'
+      else 'update-ca-certificates'
+    }}
   changed_when: false
 
 - name: "D3. Verify Keycloak Readiness via FQDN"
   ansible.builtin.uri:
-    url: "https://{{ keycloak_fqdn }}:9000/health/ready"
+    url: "https://{{ platform_keycloak_fqdn }}:9000/health/ready"
     validate_certs: true
-    ca_path: "/etc/ssl/certs/ca-certificates.crt"
+    ca_path: >-
+      {{
+        '/etc/pki/tls/certs/ca-bundle.crt'
+        if ansible_facts['os_family'] == 'RedHat'
+        else '/etc/ssl/certs/ca-certificates.crt'
+      }}
     status_code: 200
   register: platform_keycloak_readiness_fqdn
   until: platform_keycloak_readiness_fqdn.status == 200
@@ -26,4 +41,4 @@
 
 - name: "D4. Report Readiness Status"
   ansible.builtin.debug:
-    msg: "Keycloak Deployment is verified via {{ keycloak_fqdn }}. Service is UP and TLS is valid."
+    msg: "Keycloak Deployment is verified via {{ platform_keycloak_fqdn }}. Service is UP and TLS is valid."

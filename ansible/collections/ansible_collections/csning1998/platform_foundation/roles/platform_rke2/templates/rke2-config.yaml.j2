@@ -1,0 +1,25 @@
+---
+node-ip: "{{ platform_rke2_advertise_ip }}"
+advertise-address: "{{ platform_rke2_advertise_ip }}"
+cluster-cidr: "{{ platform_rke2_pod_cidr }}"
+service-cidr: "{{ platform_rke2_service_cidr }}"
+cni: "{{ platform_rke2_cni }}"
+write-kubeconfig-mode: "{{ platform_rke2_write_kubeconfig_mode }}"
+{% if _platform_rke2_is_primary | default(false) | bool %}
+cluster-init: true
+{% endif %}
+{% if _platform_rke2_is_secondary | default(false) | bool %}
+server: "{{ _platform_rke2_join_server_url }}"
+token: "{{ _platform_rke2_node_token }}"
+{% endif %}
+{% set _sans = [platform_rke2_api_server_vip, platform_rke2_advertise_ip, inventory_hostname] + (platform_rke2_extra_sans | default([])) %}
+tls-san:
+{% for san in (_sans | reject('equalto', '') | unique | list) %}
+  - "{{ san }}"
+{% endfor %}
+{% if platform_rke2_disable_components | default([]) | length > 0 %}
+disable:
+{% for component in platform_rke2_disable_components %}
+  - "{{ component }}"
+{% endfor %}
+{% endif %}

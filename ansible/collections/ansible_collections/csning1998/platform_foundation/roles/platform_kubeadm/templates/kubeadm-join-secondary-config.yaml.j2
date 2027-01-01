@@ -8,7 +8,7 @@ nodeRegistration:
       value: "{{ platform_kubeadm_k8s_cgroup_driver }}"
 discovery:
   bootstrapToken:
-    apiServerEndpoint: "{{ platform_kubeadm_ha_vip }}:6443"
+    apiServerEndpoint: "{{ platform_kubeadm_vip }}:6443"
     token: "{{ hostvars[groups['master'][0]]['platform_kubeadm_token'] }}"
     caCertHashes:
       - "sha256:{{ hostvars[groups['master'][0]]['platform_kubeadm_ca_hash'] }}"
@@ -17,6 +17,6 @@ controlPlane:
   localAPIEndpoint:
     advertiseAddress: "{{ platform_kubeadm_advertise_ip }}"
   certificateKey: "{{ hostvars[groups['master'][0]]['platform_kubeadm_cert_key'] }}"
-  imageRepository: "{{ kubeadm_image_repository }}"
+  imageRepository: "{{ platform_kubeadm_image_repository }}"
   dns:
-    imageRepository: "{{ kubeadm_dns_image_repository }}"
+    imageRepository: "{{ platform_kubeadm_dns_image_repository }}"

@@ -1,7 +1,8 @@
 ---
 # Infrastructure Handlers
 - name: Update CA Certificates
-  ansible.builtin.command: update-ca-certificates
+  ansible.builtin.command: >-
+    {{ 'update-ca-trust extract' if ansible_os_family == 'RedHat' else 'update-ca-certificates' }}
   changed_when: false
 
 - name: Restart journald

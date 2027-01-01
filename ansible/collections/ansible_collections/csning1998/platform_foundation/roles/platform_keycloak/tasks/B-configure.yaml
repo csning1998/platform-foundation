@@ -2,21 +2,26 @@
 - name: "B1. Ensure Service Domain resolves to Localhost for Vault Agent"
   ansible.builtin.lineinfile:
     path: /etc/hosts
-    line: "127.0.0.1 {{ keycloak_service_domain }}"
+    line: "127.0.0.1 {{ platform_keycloak_service_domain }}"
     state: present
-    regexp: "^127.0.0.1 {{ keycloak_service_domain }}$"
+    regexp: "^127.0.0.1 {{ platform_keycloak_service_domain }}$"
 
 - name: "B2. Ensure Keycloak FQDN resolves to VIP for local operations"
   ansible.builtin.lineinfile:
     path: /etc/hosts
-    line: "{{ keycloak_vip }} {{ keycloak_fqdn }}"
+    line: "{{ platform_keycloak_vip }} {{ platform_keycloak_fqdn }}"
     state: present
-    regexp: "^.* {{ keycloak_fqdn | replace('.', '\\.') }}$"
+    regexp: "^.* {{ platform_keycloak_fqdn | replace('.', '\\.') }}$"
 
 - name: "B3. Distribute Vault PKI Service CA to OS trust store"
   ansible.builtin.copy:
-    content: "{{ vault_ca_cert_b64 | b64decode }}"
-    dest: /usr/local/share/ca-certificates/vault-ca.crt
+    content: "{{ platform_keycloak_vault_downstream_ca_cert_b64 | b64decode }}"
+    dest: >-
+      {{
+        '/etc/pki/ca-trust/source/anchors/vault-ca.crt'
+        if ansible_facts['os_family'] == 'RedHat'
+        else '/usr/local/share/ca-certificates/vault-ca.crt'
+      }}
     mode: "0644"
     owner: root
     group: root

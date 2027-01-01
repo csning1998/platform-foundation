@@ -1,0 +1,143 @@
+---
+- name: "Assert platform_rke2 required named inputs and OS family"
+  ansible.builtin.assert:
+    that:
+      - ansible_os_family == 'RedHat'
+      - platform_rke2_cluster_name is defined
+      - platform_rke2_cluster_name is string
+      - platform_rke2_cluster_name | trim | length > 0
+      - platform_rke2_pod_cidr is defined
+      - platform_rke2_pod_cidr is string
+      - platform_rke2_pod_cidr | trim | length > 0
+      - platform_rke2_service_cidr is defined
+      - platform_rke2_service_cidr is string
+      - platform_rke2_service_cidr | trim | length > 0
+      - platform_rke2_advertise_ip is defined
+      - platform_rke2_advertise_ip is string
+      - platform_rke2_advertise_ip | trim | length > 0
+      - platform_rke2_api_server_vip is defined
+      - platform_rke2_api_server_vip is string
+      - platform_rke2_api_server_vip | trim | length > 0
+      - platform_rke2_api_server_port is defined
+      - (platform_rke2_api_server_port | int) > 0
+      - platform_rke2_vault_downstream_url is defined
+      - platform_rke2_spire_cluster_name is defined
+      - platform_rke2_vault_downstream_issuer_cert_b64 is defined
+      - platform_rke2_vault_downstream_ca_cert_b64 is defined
+      - platform_rke2_vault_downstream_auth_mount is defined
+      - platform_rke2_vault_agent_role_name is defined
+      - platform_rke2_vault_downstream_pki_mount is defined
+      - platform_rke2_vault_downstream_role_name is defined
+      - platform_rke2_vault_agent_common_name is defined
+      - platform_rke2_vault_downstream_kv_path is defined
+      - platform_rke2_node_cidrs is defined
+      - platform_rke2_node_cidrs is sequence
+      - platform_rke2_node_cidrs is not string
+      - platform_rke2_node_cidrs is not mapping
+      - >-
+        (
+          platform_rke2_node_cidrs |
+          map('string') |
+          map('trim') |
+          reject('equalto', '') |
+          list
+        ) | length > 0
+      - >-
+        (
+          platform_rke2_node_cidrs |
+          map('string') |
+          map('trim') |
+          select('equalto', '') |
+          list
+        ) | length == 0
+      - platform_rke2_client_cidrs is defined
+      - platform_rke2_client_cidrs is sequence
+      - platform_rke2_client_cidrs is not string
+      - platform_rke2_client_cidrs is not mapping
+      - >-
+        (
+          platform_rke2_client_cidrs |
+          map('string') |
+          map('trim') |
+          reject('equalto', '') |
+          list
+        ) | length > 0
+      - >-
+        (
+          platform_rke2_client_cidrs |
+          map('string') |
+          map('trim') |
+          select('equalto', '') |
+          list
+        ) | length == 0
+    fail_msg: >-
+      platform_rke2 requires a RedHat-family host, platform_rke2_cluster_name,
+      platform_rke2_pod_cidr, platform_rke2_service_cidr, platform_rke2_advertise_ip,
+      platform_rke2_api_server_vip, a positive platform_rke2_api_server_port,
+      non-empty platform_rke2_node_cidrs and platform_rke2_client_cidrs without blank entries,
+      and all prefixed Vault Agent inputs to be supplied by the caller.
+
+- name: "Role 81: Configure Network Routing"
+  ansible.builtin.include_role:
+    name: csning1998.platform_foundation.utils_asymmetric_routing
+  vars:
+    utils_asymmetric_routing_static_routes: "{{ platform_rke2_static_routes }}"
+    utils_asymmetric_routing_mss: "{{ platform_rke2_routing_mss | default(0) | int }}"
+  when: platform_rke2_static_routes | default([]) | length > 0
+
+- name: "Section A. Setup RKE2 Prerequisites"
+  ansible.builtin.include_tasks: A-prerequisites.yaml
+
+- name: "Role 81b: Ensure Vault Binary Exists for Vault Agent"
+  ansible.builtin.include_role:
+    name: csning1998.platform_foundation.base_baremetal_vault
+
+- name: "Role 82: Prepare Vault Agent for RKE2 Nodes"
+  ansible.builtin.include_role:
+    name: csning1998.platform_foundation.utils_vault_agent
+  vars:
+    utils_vault_agent_helper_runtime: "systemd"
+    utils_vault_agent_config_owner: "root"
+    utils_vault_agent_config_group: "root"
+    utils_vault_agent_owner: "root"
+    utils_vault_agent_group: "root"
+    utils_vault_agent_jwt_audience: "{{ platform_rke2_vault_agent_jwt_audience }}"
+    utils_vault_agent_cert_base_dir: "/etc/rancher/rke2/certs"
+    utils_vault_agent_cert_dirs:
+      - "/etc/rancher/rke2/certs"
+    utils_vault_agent_wait_file: "/etc/rancher/rke2/certs/server.crt"
+    # Restart only when already active to avoid starting rke2-server before config/token rendering.
+    utils_vault_agent_post_command: "systemctl is-active --quiet rke2-server && systemctl restart rke2-server || true"
+    utils_vault_agent_ip_sans: "{{ platform_rke2_advertise_ip }},{{ platform_rke2_api_server_vip }}"
+    utils_vault_agent_vault_downstream_url: "{{ platform_rke2_vault_downstream_url }}"
+    utils_vault_agent_spire_cluster_name: "{{ platform_rke2_spire_cluster_name }}"
+    utils_vault_agent_vault_downstream_issuer_cert_b64: "{{ platform_rke2_vault_downstream_issuer_cert_b64 }}"
+    utils_vault_agent_vault_listener_ca_cert_b64: "{{ platform_rke2_vault_downstream_ca_cert_b64 }}"
+    utils_vault_agent_auth_mount: "{{ platform_rke2_vault_downstream_auth_mount }}"
+    utils_vault_agent_auth_role_name: "{{ platform_rke2_vault_agent_role_name }}"
+    utils_vault_agent_pki_mount: "{{ platform_rke2_vault_downstream_pki_mount }}"
+    utils_vault_agent_pki_role_name: "{{ platform_rke2_vault_downstream_role_name }}"
+    utils_vault_agent_common_name: "{{ platform_rke2_vault_agent_common_name }}"
+
+- name: "Section B. Configure firewalld Rules"
+  ansible.builtin.include_tasks: B-firewall.yaml
+
+- name: "Section G. Manage Self-Hosted VIP via keepalived"
+  ansible.builtin.include_tasks: G-virtual-ip.yaml
+  when: platform_rke2_manage_vip | bool
+
+- name: "Section C. Render Primary RKE2 Server Configuration"
+  ansible.builtin.include_tasks: C-config.yaml
+  when: inventory_hostname in (groups['primary'] | default([]))
+
+- name: "Section D. Bootstrap Primary RKE2 Server"
+  ansible.builtin.include_tasks: D-bootstrap.yaml
+  when: inventory_hostname in (groups['primary'] | default([]))
+
+- name: "Section E. Join Secondary RKE2 Servers"
+  ansible.builtin.include_tasks: E-join-secondary.yaml
+  when: inventory_hostname in (groups['replica'] | default([]))
+
+- name: "Section F. Setup Kubeconfig and Upload to Downstream Vault"
+  ansible.builtin.include_tasks: F-kubeconfig.yaml
+  when: inventory_hostname in (groups['primary'] | default([]))

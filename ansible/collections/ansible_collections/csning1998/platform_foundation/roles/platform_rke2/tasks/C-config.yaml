@@ -1,0 +1,49 @@
+---
+- name: "Block C1: Render RKE2 primary server config.yaml"
+  become: true
+  block:
+    - name: "C1a. Ensure /etc/rancher/rke2 directory exists"
+      ansible.builtin.file:
+        path: /etc/rancher/rke2
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: "C1b. Write primary RKE2 config.yaml with explicit CIDRs, VIP SAN, and cluster-init"
+      vars:
+        _platform_rke2_is_primary: true
+        _platform_rke2_is_secondary: false
+      ansible.builtin.template:
+        src: rke2-config.yaml.j2
+        dest: /etc/rancher/rke2/config.yaml
+        owner: root
+        group: root
+        mode: "0600"
+      notify: Restart rke2-server
+
+    - name: "C1c. Ensure /var/lib/rancher/rke2/server/manifests directory exists"
+      ansible.builtin.file:
+        path: /var/lib/rancher/rke2/server/manifests
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      when: platform_rke2_bootstrap_helm_charts | default([]) | length > 0
+
+    - name: "C1d. Render bootstrap HelmChart manifests for RKE2 auto-deploy"
+      ansible.builtin.template:
+        src: helm-chart.yaml.j2
+        dest: "/var/lib/rancher/rke2/server/manifests/{{ item.name }}.yaml"
+        owner: root
+        group: root
+        mode: "0600"
+      loop: "{{ platform_rke2_bootstrap_helm_charts | default([]) }}"
+      loop_control:
+        label: "{{ item.name }}"
+      when: platform_rke2_bootstrap_helm_charts | default([]) | length > 0
+
+  rescue:
+    - name: "Block C1: Render RKE2 primary server config.yaml failed"
+      ansible.builtin.fail:
+        msg: "{{ ansible_failed_result.msg | default('refer to the task output above') }}"

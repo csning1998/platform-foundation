@@ -1,0 +1,139 @@
+---
+- name: "Block B1: Configure firewalld rules for RKE2 HA control plane"
+  become: true
+  when: ansible_os_family == 'RedHat'
+  block:
+    - name: "B1a. Check if firewalld is installed"
+      ansible.builtin.stat:
+        path: /usr/bin/firewall-cmd
+      register: _platform_rke2_firewalld_stat
+
+    - name: "B1b. Ensure firewalld service is active when installed"
+      ansible.builtin.systemd:
+        name: firewalld
+        state: started
+        enabled: true
+      when: _platform_rke2_firewalld_stat.stat.exists | default(false)
+
+    - name: "B1c. Trust pod and service CIDRs in firewalld trusted zone"
+      ansible.posix.firewalld:
+        zone: trusted
+        source: "{{ item }}"
+        permanent: true
+        immediate: true
+        state: enabled
+      loop:
+        - "{{ platform_rke2_pod_cidr }}"
+        - "{{ platform_rke2_service_cidr }}"
+      when: _platform_rke2_firewalld_stat.stat.exists | default(false)
+
+    - name: "B1d. Build deduplicated API and internal RKE2 port rule sets"
+      ansible.builtin.set_fact:
+        _platform_rke2_api_ports: >-
+          {{ [6443, platform_rke2_api_server_port | int] | unique | list }}
+        _platform_rke2_api_cidrs: >-
+          {{
+            (platform_rke2_node_cidrs + platform_rke2_client_cidrs) |
+            map('string') |
+            map('trim') |
+            reject('equalto', '') |
+            unique |
+            list
+          }}
+        _platform_rke2_node_cidrs_clean: >-
+          {{
+            platform_rke2_node_cidrs |
+            map('string') |
+            map('trim') |
+            reject('equalto', '') |
+            unique |
+            list
+          }}
+        _platform_rke2_internal_rules: >-
+          {{
+            [
+              {'port': platform_rke2_supervisor_port | int, 'proto': 'tcp'},
+              {'port': 2379, 'proto': 'tcp'},
+              {'port': 2380, 'proto': 'tcp'},
+              {'port': 10250, 'proto': 'tcp'}
+            ] +
+            (
+              [{'port': 2381, 'proto': 'tcp'}]
+              if (platform_rke2_enable_etcd_metrics_firewall | bool)
+              else []
+            ) +
+            (
+              [{'port': 8472, 'proto': 'udp'}]
+              if platform_rke2_cni in ['canal', 'cilium']
+              else []
+            ) +
+            (
+              [{'port': 4240, 'proto': 'tcp'}]
+              if platform_rke2_cni == 'cilium'
+              else []
+            ) +
+            (
+              [{'port': 4244, 'proto': 'tcp'}]
+              if (platform_rke2_cni == 'cilium' and (platform_rke2_enable_hubble_firewall | bool))
+              else []
+            )
+          }}
+
+    - name: "B1e. Allow Kubernetes API ports from explicit client and node CIDRs"
+      ansible.posix.firewalld:
+        rich_rule: >-
+          rule family="ipv4" source address="{{ item.0 }}"
+          port port="{{ item.1 }}" protocol="tcp" accept
+        permanent: true
+        immediate: true
+        state: enabled
+      loop: "{{ _platform_rke2_api_cidrs | product(_platform_rke2_api_ports) | list }}"
+      when:
+        - _platform_rke2_firewalld_stat.stat.exists | default(false)
+        - _platform_rke2_api_cidrs | length > 0
+
+    - name: "B1f. Allow RKE2 internal control-plane, etcd, and CNI ports from node CIDRs"
+      ansible.posix.firewalld:
+        rich_rule: >-
+          rule family="ipv4" source address="{{ item.0 }}"
+          port port="{{ item.1.port }}" protocol="{{ item.1.proto }}" accept
+        permanent: true
+        immediate: true
+        state: enabled
+      loop: "{{ _platform_rke2_node_cidrs_clean | product(_platform_rke2_internal_rules) | list }}"
+      when:
+        - _platform_rke2_firewalld_stat.stat.exists | default(false)
+        - _platform_rke2_node_cidrs_clean | length > 0
+
+    - name: "B1g. Allow extra service ports from explicit client and node CIDRs"
+      ansible.posix.firewalld:
+        rich_rule: >-
+          rule family="ipv4" source address="{{ item.0 }}"
+          port port="{{ item.1.port | int }}" protocol="{{ item.1.proto | default('tcp') }}" accept
+        permanent: true
+        immediate: true
+        state: enabled
+      loop: "{{ _platform_rke2_api_cidrs | product(platform_rke2_extra_firewall_ports | default([])) | list }}"
+      when:
+        - _platform_rke2_firewalld_stat.stat.exists | default(false)
+        - _platform_rke2_api_cidrs | length > 0
+        - (platform_rke2_extra_firewall_ports | default([])) | length > 0
+
+    - name: "B1h. Allow VRRP (IP protocol 112) from node CIDRs for Keepalived VIP"
+      ansible.posix.firewalld:
+        rich_rule: >-
+          rule family="ipv4" source address="{{ item }}"
+          protocol value="vrrp" accept
+        permanent: true
+        immediate: true
+        state: enabled
+      loop: "{{ _platform_rke2_node_cidrs_clean }}"
+      when:
+        - _platform_rke2_firewalld_stat.stat.exists | default(false)
+        - platform_rke2_manage_vip | bool
+        - _platform_rke2_node_cidrs_clean | length > 0
+
+  rescue:
+    - name: "Block B1: Configure firewalld rules for RKE2 HA control plane failed"
+      ansible.builtin.fail:
+        msg: "{{ ansible_failed_result.msg | default('refer to the task output above') }}"

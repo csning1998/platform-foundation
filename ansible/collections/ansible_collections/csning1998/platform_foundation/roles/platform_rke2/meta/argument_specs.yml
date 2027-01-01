@@ -1,0 +1,260 @@
+---
+argument_specs:
+  main:
+    short_description: Configure and join a HA RKE2 Kubernetes cluster on RedHat-family hosts.
+    description: >-
+      Configures asymmetric routing via NetworkManager, Rocky/RedHat OS CA trust,
+      containerd registry mirrors via registries.yaml, firewalld rules, Vault Agent TLS
+      renewal, RKE2 server configuration with explicit cluster-cidr and service-cidr plus
+      VIP SAN, HA secondary server join, and JWT-SVID kubeconfig archival to Downstream Vault.
+    options:
+      platform_rke2_cluster_name:
+        type: str
+        required: true
+        description: Cluster identifier used for kubeconfig context naming and Downstream Vault KV key.
+      platform_rke2_pod_cidr:
+        type: str
+        required: true
+        description: Explicit pod network CIDR written to RKE2 cluster-cidr (no default).
+      platform_rke2_service_cidr:
+        type: str
+        required: true
+        description: Explicit service network CIDR written to RKE2 service-cidr (no default).
+      platform_rke2_advertise_ip:
+        type: str
+        required: true
+        description: Node host-only IP address configured for node-ip, advertise-address, and TLS SANs.
+      platform_rke2_api_server_vip:
+        type: str
+        required: true
+        description: Control-plane API server VIP included in tls-san and generated kubeconfig.
+      platform_rke2_api_server_port:
+        type: int
+        required: true
+        description: TCP port on which the RKE2 API server VIP listens.
+      platform_rke2_vault_downstream_url:
+        type: str
+        required: true
+        description: Downstream Vault API base URL used for issuing CA fetch and Vault Agent.
+      platform_rke2_spire_cluster_name:
+        type: str
+        required: true
+        description: SPIRE cluster identifier passed to utils_vault_agent.
+      platform_rke2_vault_downstream_issuer_cert_b64:
+        type: str
+        required: true
+        description: Base64-encoded Downstream Vault intermediate issuer CA passed to utils_vault_agent.
+      platform_rke2_vault_downstream_ca_cert_b64:
+        type: str
+        required: true
+        description: Base64-encoded Downstream Vault listener CA certificate trusted by OS and containerd.
+      platform_rke2_vault_downstream_auth_mount:
+        type: str
+        required: true
+        description: Downstream Vault auth mount path passed to utils_vault_agent.
+      platform_rke2_vault_agent_role_name:
+        type: str
+        required: true
+        description: Downstream Vault auth role name passed to utils_vault_agent.
+      platform_rke2_vault_downstream_pki_mount:
+        type: str
+        required: true
+        description: Downstream Vault PKI mount path used for issuing CA download and Vault Agent.
+      platform_rke2_vault_downstream_role_name:
+        type: str
+        required: true
+        description: Downstream Vault PKI role name passed to utils_vault_agent.
+      platform_rke2_vault_agent_common_name:
+        type: str
+        required: true
+        description: TLS certificate Common Name passed to utils_vault_agent.
+      platform_rke2_vault_downstream_kv_path:
+        type: str
+        required: true
+        description: Downstream Vault KV namespace prefix under which kubeconfig is stored.
+      platform_rke2_cni:
+        type: str
+        required: false
+        default: "canal"
+        description: RKE2 CNI plugin selector written to config.yaml and used for firewalld overlay rules.
+      platform_rke2_disable_components:
+        type: list
+        elements: str
+        required: false
+        default: []
+        description: Optional packaged RKE2 components disabled via config.yaml disable list.
+      platform_rke2_bootstrap_helm_charts:
+        type: list
+        elements: dict
+        required: false
+        default: []
+        description: >-
+          Optional helm.cattle.io/v1 HelmChart manifests rendered to
+          /var/lib/rancher/rke2/server/manifests/ before rke2-server starts.
+      platform_rke2_extra_sans:
+        type: list
+        elements: str
+        required: false
+        default: []
+        description: Additional DNS names or IP addresses appended to RKE2 tls-san.
+      platform_rke2_supervisor_port:
+        type: int
+        required: false
+        default: 9345
+        description: TCP port used by secondary servers to register with the RKE2 supervisor API.
+      platform_rke2_write_kubeconfig_mode:
+        type: str
+        required: false
+        default: "0600"
+        description: File permission mode applied by RKE2 to /etc/rancher/rke2/rke2.yaml.
+      platform_rke2_primary_server_ip:
+        type: str
+        required: false
+        default: ""
+        description: Optional primary server IP override for secondary join when hostvars lack advertise_ip.
+      platform_rke2_join_server_url:
+        type: str
+        required: false
+        default: ""
+        description: Optional supervisor URL override written to server on secondary nodes.
+      platform_rke2_node_cidrs:
+        type: list
+        elements: str
+        required: true
+        description: Non-empty source CIDRs permitted to reach RKE2 internal control-plane, etcd, and CNI ports.
+      platform_rke2_client_cidrs:
+        type: list
+        elements: str
+        required: true
+        description: Non-empty source CIDRs permitted to reach the Kubernetes API server port.
+      platform_rke2_enable_hubble_firewall:
+        type: bool
+        required: false
+        default: false
+        description: Open TCP 4244 in firewalld when platform_rke2_cni is cilium.
+      platform_rke2_enable_etcd_metrics_firewall:
+        type: bool
+        required: false
+        default: false
+        description: Open TCP 2381 in firewalld for embedded etcd metrics scraping.
+      platform_rke2_extra_firewall_ports:
+        type: list
+        elements: dict
+        required: false
+        default: []
+        description: Additional port/protocol dicts opened in firewalld from client and node CIDRs.
+      platform_rke2_static_routes:
+        type: list
+        elements: dict
+        required: false
+        default: []
+        description: Asymmetric static route entries passed to utils_asymmetric_routing.
+      platform_rke2_routing_mss:
+        type: int
+        required: false
+        default: 0
+        description: >-
+          TCP MSS clamping value passed to utils_asymmetric_routing; callers must supply
+          a positive value when platform_rke2_static_routes is non-empty.
+      platform_rke2_registry_host:
+        type: str
+        required: false
+        default: ""
+        description: Hostname of the central registry mirror configured in RKE2 registries.yaml.
+      platform_rke2_registry_vip:
+        type: str
+        required: false
+        default: ""
+        description: Registry mirror VIP mapped to the registry host in RKE2 registries.yaml.
+      platform_rke2_node_extra_hosts:
+        type: list
+        elements: dict
+        required: false
+        default: []
+        description: Extra registry host entries configured in RKE2 registries.yaml.
+      platform_rke2_docker_registry_proxy:
+        type: str
+        required: false
+        default: ""
+        description: Harbor proxy project path mirroring docker.io.
+      platform_rke2_kubernetes_registry_proxy:
+        type: str
+        required: false
+        default: ""
+        description: Harbor proxy project path mirroring registry.k8s.io.
+      platform_rke2_quay_registry_proxy:
+        type: str
+        required: false
+        default: ""
+        description: Harbor proxy project path mirroring quay.io.
+      platform_rke2_vault_operator_url:
+        type: str
+        required: false
+        default: ""
+        description: Downstream Vault URL used by operator login when uploading kubeconfig.
+      platform_rke2_vault_operator_ca_cert_path:
+        type: str
+        required: false
+        default: ""
+        description: CA bundle path used by operator login when uploading kubeconfig.
+      platform_rke2_vault_operator_client_cert_path:
+        type: str
+        required: false
+        default: ""
+        description: Optional client certificate path passed to utils_vault_api.
+      platform_rke2_vault_operator_client_key_path:
+        type: str
+        required: false
+        default: ""
+        description: Optional client key path passed to utils_vault_api.
+      platform_rke2_vault_operator_auth_mount:
+        type: str
+        required: false
+        default: ""
+        description: Optional JWT auth mount passed to utils_vault_operator_login.
+      platform_rke2_vault_operator_role_name:
+        type: str
+        required: false
+        default: ""
+        description: Optional JWT auth role passed to utils_vault_operator_login.
+      platform_rke2_vault_operator_wrapper:
+        type: str
+        required: false
+        default: ""
+        description: Optional SPIRE helper wrapper path passed to utils_vault_operator_login.
+      platform_rke2_vault_operator_spiffe_id:
+        type: str
+        required: false
+        default: ""
+        description: Optional SPIFFE ID passed to the shared operator JWT-SVID wrapper.
+      platform_rke2_vault_operator_use_ambient_token:
+        type: bool
+        required: false
+        default: false
+        description: Whether to reuse an ambient Vault token during operator login.
+      platform_rke2_vault_agent_jwt_audience:
+        type: str
+        required: false
+        default: "vault"
+        description: JWT-SVID audience requested by spiffe-helper for Downstream Vault login.
+      platform_rke2_manage_vip:
+        type: bool
+        required: false
+        default: false
+        description: Manage api_server_vip on node hostonly interfaces via keepalived.
+      platform_rke2_vip_vrid:
+        type: int
+        required: false
+        default: 0
+        description: Optional VRRP router ID (1-255); 0 derives it from the VIP third octet.
+      platform_rke2_vip_auth_pass:
+        type: str
+        required: false
+        default: ""
+        description: Optional VRRP PASS authentication secret for keepalived peers.
+      platform_rke2_cluster_ips:
+        type: list
+        elements: str
+        required: false
+        default: []
+        description: Hostonly IP addresses of all RKE2 server nodes for keepalived unicast peering.

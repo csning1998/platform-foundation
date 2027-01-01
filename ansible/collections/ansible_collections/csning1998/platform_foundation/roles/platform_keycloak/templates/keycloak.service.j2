@@ -6,8 +6,8 @@ After=docker.service network-online.target
 [Service]
 Type=simple
 WorkingDirectory=/opt/keycloak
-ExecStart={{ docker_executable }} compose up
-ExecStop={{ docker_executable }} compose down
+ExecStart={{ platform_keycloak_docker_executable }} compose up
+ExecStop={{ platform_keycloak_docker_executable }} compose down
 Restart=always
 
 [Install]

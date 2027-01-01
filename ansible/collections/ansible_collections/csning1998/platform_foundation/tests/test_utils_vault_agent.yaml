@@ -6,7 +6,7 @@
   vars:
     collection_root: "{{ playbook_dir | dirname }}"
     role_dir: "{{ collection_root }}/roles/utils_vault_agent"
-    harbor_tasks_path: "{{ collection_root }}/roles/platform_harbor_origin/tasks/main.yaml"
+    harbor_tasks_path: "{{ collection_root }}/roles/platform_harbor_upstream/tasks/main.yaml"
     keycloak_tasks_path: "{{ collection_root }}/roles/platform_keycloak/tasks/main.yaml"
     required_options:
       - utils_vault_agent_vault_downstream_url

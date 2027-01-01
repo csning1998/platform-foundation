@@ -1,0 +1,37 @@
+---
+- name: "Block D1: Bootstrap primary RKE2 server"
+  become: true
+  block:
+    - name: "D1a. Enable and start rke2-server.service on primary node"
+      ansible.builtin.systemd:
+        name: rke2-server.service
+        enabled: true
+        state: started
+        daemon_reload: true
+
+    - name: "D1b. Wait for RKE2 kubeconfig and node-token generation"
+      ansible.builtin.wait_for:
+        path: "{{ item }}"
+        timeout: 300
+      loop:
+        - /etc/rancher/rke2/rke2.yaml
+        - /var/lib/rancher/rke2/server/node-token
+
+    - name: "D1c. Wait for Kubernetes API readiness on primary node"
+      ansible.builtin.command:
+        argv:
+          - /var/lib/rancher/rke2/bin/kubectl
+          - --kubeconfig
+          - /etc/rancher/rke2/rke2.yaml
+          - get
+          - nodes
+      register: _platform_rke2_api_check
+      changed_when: false
+      retries: 30
+      delay: 10
+      until: _platform_rke2_api_check.rc == 0
+
+  rescue:
+    - name: "Block D1: Bootstrap primary RKE2 server failed"
+      ansible.builtin.fail:
+        msg: "{{ ansible_failed_result.msg | default('refer to the task output above') }}"

@@ -18,11 +18,12 @@
         platform_kubeadm_cgroup_driver: "systemd"
         platform_kubeadm_advertise_ip: "10.64.10.200"
         platform_kubeadm_version: "v1.32.0"
-        kubeadm_registry_vip: "10.64.143.250"
-        platform_kubeadm_ha_vip: "10.64.10.250"
+        platform_kubeadm_registry_vip: "10.64.143.250"
+        platform_kubeadm_vip: "10.64.10.250"
         platform_kubeadm_extra_sans: ["kubernetes"]
         platform_kubeadm_master_ips: ["10.64.10.200"]
-        platform_kubeadm_pod_subnet: "10.244.0.0/16"
+        platform_kubeadm_pod_cidr: "10.244.0.0/16"
+        platform_kubeadm_service_cidr: "10.96.0.0/12"
         _kubeadm_tpl: "{{ _collection_root }}/roles/platform_kubeadm/templates/kubeadm-config.yaml.j2"
       ansible.builtin.set_fact:
         _rendered_kubeadm: "{{ lookup('ansible.builtin.template', _kubeadm_tpl) }}"
@@ -32,6 +33,7 @@
         that:
           - "'10.64.143.250/kubernetes-registry-proxy' in _rendered_kubeadm"
           - "'10.64.143.250/kubernetes-registry-proxy/coredns' in _rendered_kubeadm"
+          - "'serviceSubnet: \"10.96.0.0/12\"' in _rendered_kubeadm"
           - "'k8s-proxy' not in _rendered_kubeadm"
 
     - name: "Case 2. Render platform_kubeadm haproxy.cfg.j2 with parameterized frontends"
@@ -40,7 +42,7 @@
         platform_kubeadm_haproxy_timeout_connect: 5000
         platform_kubeadm_haproxy_timeout_client: 50000
         platform_kubeadm_haproxy_timeout_server: 50000
-        platform_kubeadm_ha_vip: "10.64.10.250"
+        platform_kubeadm_vip: "10.64.10.250"
         platform_kubeadm_haproxy_frontends:
           - name: "example_http"
             bind_port: 80
