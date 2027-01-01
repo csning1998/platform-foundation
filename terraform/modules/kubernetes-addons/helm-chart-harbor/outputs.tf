@@ -8,3 +8,8 @@ output "helm_release_metadata" {
     status      = helm_release.harbor.status
   }
 }
+
+output "ca_bundle_secret_name" {
+  description = "Name of the Kubernetes Secret holding the custom CA bundle, or null when unset."
+  value       = var.ca_bundle == null ? null : kubernetes_secret_v1.harbor_ca_bundle[0].metadata[0].name
+}
