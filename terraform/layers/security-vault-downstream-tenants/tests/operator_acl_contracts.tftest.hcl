@@ -431,3 +431,27 @@ run "component_operators_allow_scoped_spire_node_pki_issuance" {
     error_message = "cilium operator policy must not grant pki-spire-node/issue/example-owner."
   }
 }
+
+run "metrics_reader_allows_self_renewal_with_safe_renew_window" {
+  command = plan
+
+  plan_options {
+    target = [
+      vault_policy.metrics_reader,
+      vault_token.observability_vault_metrics,
+    ]
+  }
+
+  assert {
+    condition = (
+      lookup(lookup(jsondecode(vault_policy.metrics_reader.policy).path, "auth/token/lookup-self", {}), "capabilities", []) == ["read"] &&
+      lookup(lookup(jsondecode(vault_policy.metrics_reader.policy).path, "auth/token/renew-self", {}), "capabilities", []) == ["update"]
+    )
+    error_message = "platform-metrics-reader policy must grant auth/token/lookup-self and auth/token/renew-self when no_default_policy is true."
+  }
+
+  assert {
+    condition     = vault_token.observability_vault_metrics.renew_min_lease >= 1296000
+    error_message = "observability_vault_metrics renew_min_lease must be at least 1296000s (15 days) to renew during routine applies."
+  }
+}
