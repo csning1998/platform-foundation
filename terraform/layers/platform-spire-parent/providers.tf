@@ -1,5 +1,7 @@
 
 terraform {
+  required_version = "~> 1.17.0"
+
   required_providers {
     libvirt = {
       source  = "dmacvicar/libvirt"
@@ -21,8 +23,7 @@ provider "libvirt" {
   uri = "qemu:///system?socket=/var/run/libvirt/virtqemud-sock"
 }
 
-# The .envrc of the layer routes VAULT_ADDR to the platform-foundation Vault Proxy, hence the layer lacks a Bastion credential.
-# The Proxy overwrites the token of every request, hence the provider skips the child token.
+# Child token creation stays skipped because Vault Proxy replaces request tokens for this Bastion-less layer.
 provider "vault" {
   skip_child_token = true
 }

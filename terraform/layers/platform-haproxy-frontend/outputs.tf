@@ -15,7 +15,7 @@ output "fronted_segments" {
 output "node_exporter_targets" {
   description = "Node Exporter scrape targets (per-node IPs and port) for the HAProxy VM fleet."
   value = {
-    ips  = module.terraform_layer_context.cluster_network.node_ips
-    port = module.terraform_layer_context.node_exporter_port
+    ips  = module.terraform_layer_context.primary.network.node_ips
+    port = module.terraform_layer_context.network.node_exporter_port
   }
 }
