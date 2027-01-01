@@ -36,88 +36,64 @@
         _rke2_vip_argspec: "{{ _rke2_vip_core_slurps.results[1].content | b64decode | from_yaml }}"
         _rke2_vip_main_raw: "{{ _rke2_vip_core_slurps.results[2].content | b64decode }}"
 
-    - name: Evaluate platform_rke2 VIP management contract
-      ansible.builtin.set_fact:
-        _rke2_vip_failures: >-
-          {% set errs = [] -%}
-          {% if 'platform_rke2_manage_vip' not in _rke2_vip_defaults
-            or _rke2_vip_defaults.platform_rke2_manage_vip is not sameas false -%}
-            {% set _ = errs.append(
-              'defaults/main.yaml must declare platform_rke2_manage_vip: false'
-            ) -%}
-          {% endif -%}
-          {% set opts = _rke2_vip_argspec.argument_specs.main.options -%}
-          {% if 'platform_rke2_manage_vip' not in opts -%}
-            {% set _ = errs.append(
-              'meta/argument_specs.yml must declare platform_rke2_manage_vip'
-            ) -%}
-          {% endif -%}
-          {% if 'platform_rke2_vip_vrid' not in opts -%}
-            {% set _ = errs.append(
-              'meta/argument_specs.yml must declare platform_rke2_vip_vrid'
-            ) -%}
-          {% endif -%}
-          {% if 'G-virtual-ip.yaml' not in _rke2_vip_main_raw
-            or 'platform_rke2_manage_vip' not in _rke2_vip_main_raw -%}
-            {% set _ = errs.append(
-              'tasks/main.yaml must include G-virtual-ip.yaml gated by platform_rke2_manage_vip'
-            ) -%}
-          {% endif -%}
-          {% if not _rke2_vip_stats.results[0].stat.exists -%}
-            {% set _ = errs.append('tasks/G-virtual-ip.yaml is missing') -%}
-          {% endif -%}
-          {% if not _rke2_vip_stats.results[1].stat.exists -%}
-            {% set _ = errs.append('templates/keepalived.conf.j2 is missing') -%}
-          {% endif -%}
-          {{ errs }}
-
-    - name: Read G-virtual-ip.yaml and keepalived.conf.j2 when present
-      ansible.builtin.slurp:
-        src: "{{ item.item }}"
-      loop: "{{ _rke2_vip_stats.results }}"
-      when: item.stat.exists
-      register: _rke2_vip_extra_slurps
-
-    - name: Check sysctl drop-in and keepalived template invariants when files exist
-      ansible.builtin.set_fact:
-        _rke2_vip_failures: >-
-          {% set errs = _rke2_vip_failures -%}
-          {% set g_vip_raw = (
-            _rke2_vip_extra_slurps.results[0].content | b64decode
-            if _rke2_vip_extra_slurps.results[0].content is defined else ''
-          ) -%}
-          {% set tmpl_raw = (
-            _rke2_vip_extra_slurps.results[1].content | b64decode
-            if _rke2_vip_extra_slurps.results[1].content is defined else ''
-          ) -%}
-          {% if g_vip_raw | length > 0 -%}
-            {% if '/etc/sysctl.d/65-platform-rke2-vip.conf' not in g_vip_raw
-              or 'net.ipv4.ip_nonlocal_bind' not in g_vip_raw -%}
-              {% set _ = errs.append(
-                'G-virtual-ip.yaml must persist net.ipv4.ip_nonlocal_bind in /etc/sysctl.d/'
-              ) -%}
-            {% endif -%}
-            {% if 'keepalived' not in g_vip_raw -%}
-              {% set _ = errs.append('G-virtual-ip.yaml must install and enable keepalived') -%}
-            {% endif -%}
-          {% endif -%}
-          {% if tmpl_raw | length > 0 -%}
-            {% for tok in [
-              'virtual_router_id',
-              'virtual_ipaddress',
-              'unicast_src_ip',
-              'track_script'
-            ] -%}
-              {% if tok not in tmpl_raw -%}
-                {% set _ = errs.append('keepalived.conf.j2 missing ' ~ tok) -%}
-              {% endif -%}
-            {% endfor -%}
-          {% endif -%}
-          {{ errs }}
-
-    - name: Assert platform_rke2 keepalived VIP contract passes
+    - name: Assert platform_rke2 defaults, argument specs, and main tasks declare VIP management
       ansible.builtin.assert:
         that:
-          - _rke2_vip_failures | length == 0
+          - "'platform_rke2_manage_vip' in _rke2_vip_defaults"
+          - _rke2_vip_defaults.platform_rke2_manage_vip is sameas false
+          - "'platform_rke2_manage_vip' in _rke2_vip_argspec.argument_specs.main.options"
+          - "'platform_rke2_vip_vrid' in _rke2_vip_argspec.argument_specs.main.options"
+          - "'G-virtual-ip.yaml' in _rke2_vip_main_raw"
+          - "'platform_rke2_manage_vip' in _rke2_vip_main_raw"
+          - _rke2_vip_stats.results[0].stat.exists
+          - _rke2_vip_stats.results[1].stat.exists
         fail_msg: >-
-          platform_rke2 keepalived VIP contract failures: {{ _rke2_vip_failures }}
+          platform_rke2 must declare platform_rke2_manage_vip (default false), platform_rke2_vip_vrid,
+          G-virtual-ip.yaml include gated by platform_rke2_manage_vip, and keepalived.conf.j2.
+
+    - name: Read G-virtual-ip.yaml
+      ansible.builtin.slurp:
+        src: "{{ rke2_vip_tasks_path }}"
+      register: _rke2_vip_tasks_slurp
+
+    - name: Assert G-virtual-ip.yaml persists ip_nonlocal_bind and manages keepalived
+      vars:
+        _g_vip_raw: "{{ _rke2_vip_tasks_slurp.content | b64decode }}"
+      ansible.builtin.assert:
+        that:
+          - "'/etc/sysctl.d/65-platform-rke2-vip.conf' in _g_vip_raw"
+          - "'net.ipv4.ip_nonlocal_bind' in _g_vip_raw"
+          - "'keepalived' in _g_vip_raw"
+        fail_msg: >-
+          G-virtual-ip.yaml must persist net.ipv4.ip_nonlocal_bind in /etc/sysctl.d/65-platform-rke2-vip.conf
+          and install/enable keepalived.
+
+    - name: Render keepalived.conf.j2 with multi-node peer and auth fixtures
+      vars:
+        _platform_rke2_vip_iface: eth0
+        _platform_rke2_vip_vrid_effective: 51
+        _platform_rke2_vip_prefix: 24
+        platform_rke2_advertise_ip: 172.16.128.10
+        platform_rke2_cluster_ips:
+          - 172.16.128.10
+          - 172.16.128.11
+        platform_rke2_api_server_vip: 172.16.128.250
+        platform_rke2_vip_auth_pass: secret12
+      ansible.builtin.set_fact:
+        _rendered_keepalived: "{{ lookup('ansible.builtin.template', rke2_vip_template_path) }}"
+
+    - name: Assert rendered keepalived.conf uses pgrep probe and omits curl readyz check
+      ansible.builtin.assert:
+        that:
+          - "'virtual_router_id 51' in _rendered_keepalived"
+          - "'172.16.128.250/24' in _rendered_keepalived"
+          - "'unicast_src_ip 172.16.128.10' in _rendered_keepalived"
+          - "'172.16.128.11' in _rendered_keepalived"
+          - "'auth_pass secret12' in _rendered_keepalived"
+          - "'track_script' in _rendered_keepalived"
+          - "'/usr/bin/pgrep -x kube-apiserver' in _rendered_keepalived"
+          - "'/readyz' not in _rendered_keepalived"
+          - "'/usr/bin/curl' not in _rendered_keepalived"
+        fail_msg: >-
+          Rendered keepalived.conf.j2 must include VRRP directives and check kube-apiserver via
+          /usr/bin/pgrep -x kube-apiserver without probing /readyz via curl.
