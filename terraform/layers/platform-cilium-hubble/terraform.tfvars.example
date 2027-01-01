@@ -9,6 +9,7 @@ talos_config = {
   target_component   = { service = "cilium", component = "hubble" }
   talos_version      = "v1.13.8"
   kubernetes_version = "v1.36.5"
+  installer_registry = "factory.talos.dev"
   gateway_api = {
     version = "v1.6.1"
     sha256  = "24d931f22abd8e40c973264319ead7cfa09d0fb7716b7ab1ee2ff174cb063a73"
