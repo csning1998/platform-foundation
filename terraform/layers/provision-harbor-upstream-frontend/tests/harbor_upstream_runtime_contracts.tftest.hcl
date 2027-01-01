@@ -5,7 +5,7 @@ mock_provider "vault" {
   mock_ephemeral "vault_kv_secret_v2" {
     defaults = {
       data = {
-        harbor_upstream_admin_password = "mock-admin-password"  # gitleaks:allow
+        harbor_upstream_admin_password = "mock-admin-password" # gitleaks:allow
       }
     }
   }

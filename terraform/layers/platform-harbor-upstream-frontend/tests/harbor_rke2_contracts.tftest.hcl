@@ -748,7 +748,7 @@ run "talos_runtime_enables_talos_cluster_without_listener_cert_in_state" {
         foundation_paths = {
           ansible_root  = "/tmp/ansible"
           scripts_root  = "/tmp/scripts"
-          packer_output = "../../../packer/output"
+          packer_output = "./tests/fixtures/packer"
         }
       }
     }
