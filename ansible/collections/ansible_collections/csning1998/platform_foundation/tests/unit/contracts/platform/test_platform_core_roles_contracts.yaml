@@ -663,6 +663,7 @@
             platform_vault_vault_operator_url: "https://vault.example.invalid:8200"
             platform_vault_vault_operator_ca_cert_path: "/tmp/example-ca.crt"
             platform_vault_owner_code: "example-owner"
+            platform_vault_leader_api_addr: "https://10.64.127.200:8200"
 
         - name: Case 4 - platform_vault positive
           ansible.builtin.include_tasks:
@@ -683,6 +684,7 @@
             platform_vault_vault_operator_url: "https://vault.example.invalid:8200"
             platform_vault_vault_operator_ca_cert_path: "/tmp/example-ca.crt"
             platform_vault_owner_code: "example-owner"
+            platform_vault_leader_api_addr: "https://10.64.127.200:8200"
 
         - name: Case 4 - provision_vault_downstream negative (empty pods list)
           ansible.builtin.include_tasks:

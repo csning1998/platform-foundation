@@ -4,7 +4,7 @@
   connection: local
   gather_facts: false
   vars:
-    collection_root: "{{ playbook_dir | dirname }}"
+    collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
     templates_dir: "{{ collection_root }}/roles/utils_asymmetric_routing/templates"
     utils_asymmetric_routing_mss: 1360
     utils_asymmetric_routing_static_routes:

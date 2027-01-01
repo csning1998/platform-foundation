@@ -4,7 +4,7 @@
   connection: local
   gather_facts: false
   vars:
-    collection_root: "{{ playbook_dir | dirname }}"
+    collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
     utils_terraform_operator_identity_operator_user: "example-operator"
     utils_terraform_operator_identity_service_user: "svc-example"
     utils_terraform_operator_identity_spire_agent_bin: "/usr/local/bin/spire-agent"

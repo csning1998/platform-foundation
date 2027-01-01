@@ -4,7 +4,7 @@
   connection: local
   gather_facts: false
   vars:
-    collection_root: "{{ playbook_dir | dirname }}"
+    collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
     task_file: "{{ collection_root }}/roles/foundation_common/tasks/node-exporter-redhat.yaml"
   tasks:
     - name: Read node-exporter-redhat.yaml

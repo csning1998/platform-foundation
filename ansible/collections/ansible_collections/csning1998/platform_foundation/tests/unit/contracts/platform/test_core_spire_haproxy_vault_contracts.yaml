@@ -4,7 +4,7 @@
   connection: local
   gather_facts: false
   vars:
-    collection_root: "{{ playbook_dir | dirname }}"
+    collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
     roles_dir: "{{ collection_root }}/roles"
     _contract_failures: []
   tasks:

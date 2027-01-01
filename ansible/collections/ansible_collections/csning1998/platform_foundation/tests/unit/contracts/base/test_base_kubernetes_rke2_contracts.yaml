@@ -4,7 +4,7 @@
   connection: local
   gather_facts: false
   vars:
-    collection_root: "{{ playbook_dir | dirname }}"
+    collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
     role_dir: "{{ collection_root }}/roles/base_kubernetes_rke2"
     ansible_facts:
       os_family: RedHat
@@ -75,7 +75,7 @@
             _contract_test_failures: []
 
         - name: Case 2 - Evaluate positive and negative install_prefix assert cases
-          ansible.builtin.include_tasks: tasks/run_assert_case.yaml
+          ansible.builtin.include_tasks: "{{ playbook_dir | dirname }}/tasks/run_assert_case.yaml"
           vars:
             assert_task_file: "{{ _rke2_tmp.path }}/assert_main.yaml"
             case_label: "{{ item.label }}"
@@ -104,7 +104,7 @@
 
         - name: Case 3 - Normalize each version variant individually
           ansible.builtin.include_tasks:
-            file: tasks/check_rke2_tag_case.yaml
+            file: "{{ playbook_dir | dirname }}/tasks/check_rke2_tag_case.yaml"
           vars:
             normalize_task_file: "{{ _rke2_tmp.path }}/normalize_tag.yaml"
             base_kubernetes_rke2_version: "{{ item.input }}"
@@ -272,7 +272,7 @@
 
         - name: Case 4b - Evaluate extracted block when across 3 simulated rke2 --version outcomes
           ansible.builtin.include_tasks:
-            file: tasks/check_rke2_when_case.yaml
+            file: "{{ playbook_dir | dirname }}/tasks/check_rke2_when_case.yaml"
           vars:
             eval_when_task_file: "{{ _rke2_tmp.path }}/eval_when.yaml"
             case_label: "{{ item.label }}"

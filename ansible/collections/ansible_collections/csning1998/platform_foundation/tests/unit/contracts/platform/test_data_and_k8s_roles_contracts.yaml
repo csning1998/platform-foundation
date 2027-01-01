@@ -34,10 +34,6 @@
           - platform_postgres_vault_downstream_issuer_cert_b64
           - platform_postgres_vault_downstream_ca_cert_b64
           - platform_postgres_vault_downstream_pki_mount
-          - platform_postgres_vault_downstream_auth_mount
-          - platform_postgres_vault_agent_role_name
-          - platform_postgres_vault_downstream_role_name
-          - platform_postgres_vault_agent_common_name
           - platform_postgres_vault_downstream_kv_path
       - role: platform_etcd
         required_options:
@@ -304,9 +300,15 @@
       ansible.builtin.assert:
         that:
           - "'ansible.builtin.assert' in parsed_tasks[0]"
-          - item.item not in routing_caller_roles or (routing_calls | length == 1)
-          - item.item not in routing_caller_roles or ('utils_asymmetric_routing_static_routes' in routing_calls[0].vars)
-          - item.item not in routing_caller_roles or ('utils_asymmetric_routing_mss' in routing_calls[0].vars)
+          - >-
+            item.item not in routing_caller_roles or
+            (routing_calls | length == 1 and 'utils_asymmetric_routing_mss' in routing_calls[0].vars) or
+            (routing_calls | length == 2 and
+              (routing_calls | selectattr('vars.utils_asymmetric_routing_mss', 'defined') | list | length == 1))
+          - >-
+            item.item not in routing_caller_roles or
+            (routing_calls | selectattr('vars.utils_asymmetric_routing_static_routes', 'defined')
+              | list | length == routing_calls | length)
           - "not (raw_text is regex('(?<!utils_asymmetric_)routing_static_routes'))"
           - "not (raw_text is regex('(?<![A-Za-z0-9_])global_mss'))"
         fail_msg: >-

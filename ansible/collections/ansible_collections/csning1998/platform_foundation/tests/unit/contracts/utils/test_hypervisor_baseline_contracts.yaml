@@ -4,7 +4,7 @@
   connection: local
   gather_facts: false
   vars:
-    collection_root: "{{ playbook_dir | dirname }}"
+    collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
     role_dir: "{{ collection_root }}/roles/hypervisor_baseline"
   tasks:
     - name: Read defaults/main.yaml and meta/argument_specs.yml

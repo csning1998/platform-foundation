@@ -4,7 +4,7 @@
   connection: local
   gather_facts: false
   vars:
-    collection_root: "{{ playbook_dir | dirname }}"
+    collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
     tasks_file: "{{ collection_root }}/roles/utils_vault_agent/tasks/main.yaml"
     handlers_file: "{{ collection_root }}/roles/utils_vault_agent/handlers/main.yaml"
   tasks:

@@ -4,7 +4,7 @@
   connection: local
   gather_facts: false
   vars:
-    collection_root: "{{ playbook_dir | dirname }}"
+    collection_root: "{{ playbook_dir | dirname | dirname | dirname | dirname }}"
     repo_root: "{{ collection_root | dirname | dirname | dirname | dirname | dirname }}"
     roles_dir: "{{ collection_root }}/roles"
     frontend_playbook_path: "{{ repo_root }}/ansible/playbooks/playbook_infra_frontend.yaml"
