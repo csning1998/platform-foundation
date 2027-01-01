@@ -70,3 +70,31 @@
           - "' -audience vault ' in _rendered_json_sudoers"
           - "' -spiffeID spiffe\\://example.invalid/owner/terraform-operator/svc/comp ' in _rendered_json_sudoers"
           - (_rendered_json_sudoers.splitlines() | select('search', 'NOPASSWD') | list | length) == 2
+
+    - name: Case 3. Validate JSON-rendered sudoers drop-in syntax with visudo -cf
+      block:
+        - name: Case 3. Create temporary sudoers file
+          ansible.builtin.tempfile:
+            state: file
+            prefix: "test-sudoers-json."
+          register: _tmp_json_sudoers
+
+        - name: Case 3. Write JSON-rendered sudoers content
+          ansible.builtin.copy:
+            dest: "{{ _tmp_json_sudoers.path }}"
+            mode: "0440"
+            content: "{{ _rendered_json_sudoers }}"
+
+        - name: Case 3. Execute visudo -cf
+          ansible.builtin.command:
+            argv:
+              - visudo
+              - -cf
+              - "{{ _tmp_json_sudoers.path }}"
+          changed_when: false
+      always:
+        - name: Case 3. Remove temporary sudoers file
+          ansible.builtin.file:
+            path: "{{ _tmp_json_sudoers.path }}"
+            state: absent
+          when: _tmp_json_sudoers.path is defined
