@@ -1,22 +1,30 @@
 
-# An external owner registers its own operators and workloads, bounded by its owner prefix, its services, and its cidr_index range.
+# Each external owner entry scopes access by prefix, service names, and cidr_index range.
 locals {
+  _external_owner_quotas = local.state.foundation_libvirt_resources.foundation_external_owners.quotas
   _external_owners_platform_engineering_lab = {
     "opgitlab" = {
-      services   = ["gitlab", "harbor"],
-      cidr_index = { first = 140, last = 153 }
+      executing_repository = "on-premise-gitlab"
+      services             = local._external_owner_quotas["opgitlab"].services
+      cidr_index           = local._external_owner_quotas["opgitlab"].cidr_index
+    }
+    "platform-observability" = {
+      executing_repository = "platform-observability"
+      services             = local._external_owner_quotas["platform-observability"].services
+      cidr_index           = local._external_owner_quotas["platform-observability"].cidr_index
     }
   }
   _external_owners = merge(local._external_owners_platform_engineering_lab, local._external_owners_personal)
 }
 
 locals {
-  network_baseline    = local.state.foundation_libvirt_resources.foundation_network_global.network_baseline
-  node_pki_mount_path = "pki-spire-node"
+  network_baseline = local.state.foundation_libvirt_resources.foundation_network_global.network_baseline
+  node_pki_mount   = "pki-spire-node"
 
   external_owners = {
     for owner, o in local._external_owners : owner => {
-      services = o.services
+      executing_repository = o.executing_repository
+      services             = o.services
       cidr_blocks = [
         for index in range(o.cidr_index.first, o.cidr_index.last + 1) :
         cidrsubnet(local.network_baseline.cidr_block, local.network_baseline.cidr_subnet_bits, index)
@@ -32,15 +40,15 @@ locals {
   }
 }
 
-# The owner policies key on the owner code as a path prefix, hence the checks below keep codes, services, and networks exclusive.
+# These checks enforce exclusive codes, services, and CIDRs because owner policies match path prefixes.
 locals {
-  # merge drops a duplicate code across the owner files, hence the codes come from each file separately.
+  # owner_codes reads owner keys per file because merge silently drops duplicate keys.
   owner_codes = concat(
-    [local.foundation_project_code],
+    [local.foundation_owner_code],
     keys(local._external_owners_platform_engineering_lab),
     keys(local._external_owners_personal),
   )
-  # spire contains the agent and server IDs, and ns contains the Kubernetes workload IDs of the SPIRE Child.
+  # reserved_owner_codes reserves spire for SPIRE IDs and ns for SPIRE Child Kubernetes workload IDs.
   reserved_owner_codes = concat(["spire", "ns"], keys(local.state.foundation_libvirt_resources.foundation_topology.identity))
   owner_code_conflicts = concat(
     [for code in distinct(local.owner_codes) : code if length([for c in local.owner_codes : c if c == code]) > 1],
@@ -54,6 +62,15 @@ locals {
     flatten([for o in local.external_owners : o.services]),
   )
   service_conflicts = [for s in distinct(local.all_services) : s if length([for x in local.all_services : x if x == s]) > 1]
+  # Cross-owner prefix check avoids colliding with another owner's <owner>-* PKI role glob.
+  service_prefix_conflicts = flatten([
+    for owner, o in local.external_owners : [
+      for service in o.services : [
+        for code in local.owner_codes : "${owner}:${service} starts with ${code}-"
+        if code != owner && startswith(service, "${code}-")
+      ]
+    ]
+  ])
 
   all_cidr_blocks = concat(
     distinct(flatten([
@@ -79,6 +96,10 @@ resource "terraform_data" "external_owners_validation" {
       error_message = "Every service name MUST belong to exactly one owner: ${join(", ", local.service_conflicts)}."
     }
     precondition {
+      condition     = length(local.service_prefix_conflicts) == 0
+      error_message = "External service names MUST NOT start with another owner code followed by a hyphen: ${join(", ", local.service_prefix_conflicts)}."
+    }
+    precondition {
       condition     = length(local.cidr_block_conflicts) == 0
       error_message = "Every network MUST belong to exactly one owner: ${join(", ", local.cidr_block_conflicts)}."
     }
@@ -88,34 +109,59 @@ resource "terraform_data" "external_owners_validation" {
 locals {
   external_owner_policy_paths = {
     for owner, o in local.external_owners : owner => {
-      operator = {
-        "sys/internal/ui/mounts/${vault_mount.kv.path}/*" = { capabilities = ["read"] }
+      operator = merge(
+        {
+          "sys/internal/ui/mounts/${vault_mount.kv.path}/*"       = { capabilities = ["read"] }
+          "sys/internal/ui/mounts/${vault_mount.registry.path}/*" = { capabilities = ["read"] }
 
-        "${vault_mount.kv.path}/data/${owner}/*"     = { capabilities = ["create", "read", "update", "delete", "patch"] }
-        "${vault_mount.kv.path}/metadata/${owner}"   = { capabilities = ["list"] }
-        "${vault_mount.kv.path}/metadata/${owner}/*" = { capabilities = ["create", "read", "update", "list", "delete"] }
+          "${vault_mount.kv.path}/data/${owner}/*"     = { capabilities = ["create", "read", "update", "delete", "patch"] }
+          "${vault_mount.kv.path}/metadata/${owner}"   = { capabilities = ["list"] }
+          "${vault_mount.kv.path}/metadata/${owner}/*" = { capabilities = ["create", "read", "update", "list", "delete"] }
 
-        # Vault 2.2.0 requires sudo on sys/mounts/auth/<path>/tune, which the Vault provider reads and writes.
-        "sys/auth"                   = { capabilities = ["read"] }
-        "sys/auth/${owner}-*"        = { capabilities = ["create", "read", "update", "delete", "sudo"] }
-        "sys/mounts/auth/${owner}-*" = { capabilities = ["create", "read", "update", "sudo"] }
-        "auth/${owner}-*" = {
-          capabilities = ["create", "read", "update", "delete", "list"]
-          allowed_parameters = {
-            "token_policies" = ["default", o.workload_role]
-            "policies"       = ["default", o.workload_role]
-            "*"              = []
+          "${vault_mount.registry.path}/data/platform/vault-downstream/endpoints"          = { capabilities = ["read"] }
+          "${vault_mount.registry.path}/metadata/platform/vault-downstream/endpoints"      = { capabilities = ["read"] }
+          "${vault_mount.registry.path}/data/platform/spire-child/endpoints"               = { capabilities = ["read"] }
+          "${vault_mount.registry.path}/metadata/platform/spire-child/endpoints"           = { capabilities = ["read"] }
+          "${vault_mount.registry.path}/data/platform/harbor-upstream/registry-mirror"     = { capabilities = ["read"] }
+          "${vault_mount.registry.path}/metadata/platform/harbor-upstream/registry-mirror" = { capabilities = ["read"] }
+          "${vault_mount.registry.path}/data/platform/pki/ca-chain"                        = { capabilities = ["read"] }
+          "${vault_mount.registry.path}/metadata/platform/pki/ca-chain"                    = { capabilities = ["read"] }
+          "${vault_mount.registry.path}/data/platform/owners/${owner}"                     = { capabilities = ["read"] }
+          "${vault_mount.registry.path}/metadata/platform/owners/${owner}"                 = { capabilities = ["read"] }
+
+          # This rule grants sudo on auth tune paths because Vault 2.2.0 requires it for provider read/write.
+          "sys/auth"                   = { capabilities = ["read"] }
+          "sys/auth/${owner}-*"        = { capabilities = ["create", "read", "update", "delete", "sudo"] }
+          "sys/mounts/auth/${owner}-*" = { capabilities = ["create", "read", "update", "sudo"] }
+          "auth/${owner}-*" = {
+            capabilities = ["create", "read", "update", "delete", "list"]
+            allowed_parameters = {
+              "token_policies" = ["default", o.workload_role]
+              "policies"       = ["default", o.workload_role]
+              "*"              = []
+            }
           }
-        }
 
-        "${o.pki_mount_path}/issue/${owner}"          = { capabilities = ["create", "update"] }
-        "${local.node_pki_mount_path}/issue/${owner}" = { capabilities = ["create", "update"] }
-      }
+          "${o.pki_mount_path}/issue/${owner}"     = { capabilities = ["create", "update"] }
+          "${o.pki_mount_path}/sign/${owner}"      = { capabilities = ["create", "update"] }
+          "${local.node_pki_mount}/issue/${owner}" = { capabilities = ["create", "update"] }
+        },
+        owner == "platform-observability" ? {
+          "${vault_mount.registry.path}/data/platform/observability-targets/*"     = { capabilities = ["read"] }
+          "${vault_mount.registry.path}/metadata/platform/observability-targets"   = { capabilities = ["list"] }
+          "${vault_mount.registry.path}/metadata/platform/observability-targets/*" = { capabilities = ["read", "list"] }
+        } : {},
+      )
 
       workload = {
-        "${vault_mount.kv.path}/data/${owner}/*"     = { capabilities = ["read"] }
-        "${vault_mount.kv.path}/metadata/${owner}/*" = { capabilities = ["read"] }
-        "${o.pki_mount_path}/issue/${owner}"         = { capabilities = ["create", "update"] }
+        "${vault_mount.kv.path}/data/${owner}/*"                                         = { capabilities = ["read"] }
+        "${vault_mount.kv.path}/metadata/${owner}/*"                                     = { capabilities = ["read"] }
+        "${vault_mount.registry.path}/data/platform/pki/ca-chain"                        = { capabilities = ["read"] }
+        "${vault_mount.registry.path}/metadata/platform/pki/ca-chain"                    = { capabilities = ["read"] }
+        "${vault_mount.registry.path}/data/platform/harbor-upstream/registry-mirror"     = { capabilities = ["read"] }
+        "${vault_mount.registry.path}/metadata/platform/harbor-upstream/registry-mirror" = { capabilities = ["read"] }
+        "${o.pki_mount_path}/issue/${owner}"                                             = { capabilities = ["create", "update"] }
+        "${o.pki_mount_path}/sign/${owner}"                                              = { capabilities = ["create", "update"] }
       }
     }
   }

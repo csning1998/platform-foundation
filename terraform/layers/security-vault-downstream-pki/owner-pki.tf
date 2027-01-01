@@ -1,7 +1,7 @@
 
 # Each owner intermediate excludes the names of the platform and of every other owner, since the glob of a PKI role matches across a dot.
 locals {
-  owners             = local.state.security_vault_downstream_tenants.downstream_vault_owners
+  owners             = local.state.security_vault_downstream_tenants.vault_downstream_owners
   node_pki_mount     = local.state.security_vault_downstream_tenants.spire_node_pki.mount_path
   stage_domains      = jsondecode(nonsensitive(data.vault_generic_secret.registry_platform_network_allocation.data["stage_domains"]))
   platform_dns_names = distinct(flatten([for item in local.state.foundation_libvirt_resources.foundation_pki.map : item.dns_san]))
@@ -18,17 +18,23 @@ locals {
     ])
   }
 
+  # node_excluded_dns_domains excludes non-node platform names while preserving <owner>-*.<stage_domain> node CNs.
+  node_excluded_dns_domains = [
+    for name in local.platform_dns_names : name
+    if !anytrue([for owner in local.node_role_owners : startswith(name, "${owner}-")])
+  ]
+
   intermediates = merge(
     {
       (local.node_pki_mount) = {
         common_name          = "On-prem SPIRE Node Attestation Intermediate CA"
-        permitted_ip_ranges  = []
-        excluded_dns_domains = []
+        permitted_ip_ranges  = [local.state.foundation_libvirt_resources.foundation_network_global.network_baseline.cidr_block]
+        excluded_dns_domains = local.node_excluded_dns_domains
       }
     },
     {
       for owner, o in local.owners : o.pki.mount_path => {
-        common_name          = "On-prem ${owner} Owner Intermediate CA"
+        common_name          = "On-prem ${o.executing_repository} Owner Intermediate CA"
         permitted_ip_ranges  = o.cidr_blocks
         excluded_dns_domains = local.owner_excluded_dns_domains[owner]
       }
@@ -36,7 +42,7 @@ locals {
   )
 
   # The platform and every owner attest VM agents with a node certificate whose common name starts with the owner code.
-  node_role_owners = concat([local.foundation_project_code], keys(local.owners))
+  node_role_owners = concat([local.foundation_owner_code], keys(local.owners))
 }
 
 resource "vault_mount" "intermediate" {
@@ -64,10 +70,12 @@ resource "vault_pki_secret_backend_intermediate_cert_request" "intermediate" {
 
 # A change of the Name Constraints signs the same key again, and the mount issues from the new issuer.
 resource "vault_pki_secret_backend_root_sign_intermediate" "intermediate" {
-  provider = vault.downstream
-  for_each = local.intermediates
+  provider   = vault.downstream
+  for_each   = local.intermediates
+  depends_on = [module.vault_pki_setup]
 
-  backend              = module.vault_pki_setup.pki_issuer_mount_path
+  backend              = module.vault_pki_setup.pki_issuer.mount_path
+  issuer_ref           = "default"
   csr                  = vault_pki_secret_backend_intermediate_cert_request.intermediate[each.key].csr
   common_name          = each.value.common_name
   format               = "pem"
@@ -75,6 +83,10 @@ resource "vault_pki_secret_backend_root_sign_intermediate" "intermediate" {
   exclude_cn_from_sans = true
   permitted_ip_ranges  = each.value.permitted_ip_ranges
   excluded_dns_domains = each.value.excluded_dns_domains
+
+  lifecycle {
+    replace_triggered_by = [terraform_data.downstream_ec_issuer_trigger]
+  }
 }
 
 resource "vault_pki_secret_backend_intermediate_set_signed" "intermediate" {

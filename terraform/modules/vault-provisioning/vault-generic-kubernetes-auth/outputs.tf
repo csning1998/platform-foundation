@@ -19,6 +19,8 @@ output "cluster_issuer" {
     service_account = local.identity.cluster_issuer_service_account
     issue_path      = local.pki_action_path
     pki_mount_path  = var.pki_config.mount_path
+    pki_role_name   = local.pki_role_name
+    owns_pki_role   = var.pki_config.role_name == null
     auth_path       = vault_auth_backend.kubernetes.path
     vault_role_name = vault_kubernetes_auth_backend_role.cluster_issuer.role_name
   }

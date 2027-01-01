@@ -1,6 +1,5 @@
 
-# Configures Downstream PKI issuing intermediate and workload roles per Section 1 Item C.
-# Retains the private key locally within Downstream Vault and transmits only the CSR to Bootstrap Vault.
+# This module keeps the intermediate private key in Downstream Vault and sends only the CSR to Bastion Vault.
 module "vault_pki_setup" {
   source = "../../modules/vault-provisioning/vault-pki-setup"
   providers = {
@@ -8,7 +7,10 @@ module "vault_pki_setup" {
     vault.signing = vault.bastion
   }
 
-  vault_endpoint = local.downstream_vault.endpoint
+  vault_config = {
+    endpoint                     = local.downstream_vault.endpoint
+    bastion_pki_inter_mount_path = local.bastion_pki_downstream.mount_path
+  }
   pki_settings = {
     intermediate_ca_common_name = local.state.platform_vault_downstream_frontend.pki_identity.intermediate_ca_common_name
     intermediate_dns_names      = [local.state.platform_vault_downstream_frontend.listener_identity.common_name]
@@ -19,12 +21,13 @@ module "vault_pki_setup" {
     default_lease_ttl_seconds = local.pki_lease_ttl_seconds
     max_lease_ttl_seconds     = local.pki_lease_ttl_seconds
   }
-  bastion_pki_inter_mount_path = local.bastion_pki_downstream.mount_path
 }
 
-# The ACL policies of the human management identities. The policy name equals the identity name.
-# provision-vault-oidc maps each OIDC group to the policy of the identity. Workloads on VMs and in Kubernetes log in
-# with a JWT-SVID through the tenant registry of security-vault-downstream-tenants.
+resource "terraform_data" "downstream_ec_issuer_trigger" {
+  input = module.vault_pki_setup.pki_issuer.cert_b64
+}
+
+# These resources create management ACL policies bound to OIDC groups by security-platform-oidc.
 resource "vault_policy" "management" {
   provider = vault.downstream
   for_each = local.management_identities
@@ -33,7 +36,7 @@ resource "vault_policy" "management" {
   policy = jsonencode({
     path = merge(
       {
-        "${module.vault_pki_setup.pki_issuer_mount_path}/issue/${local.pki_roles[each.key].name}" = {
+        "${module.vault_pki_setup.pki_issuer.mount_path}/issue/${local.pki_roles[each.key].name}" = {
           capabilities = ["create", "update"]
         }
       },
@@ -42,14 +45,11 @@ resource "vault_policy" "management" {
   })
 }
 
-# Combined certificate chain for local trust store installation: the Bastion listener CA, which is distinct from the PKI roots,
-# the Bastion root with pki-intermediate-vault-downstream, pki-leaf-platform which signs the Downstream Vault listener, and the Downstream issuer.
+# trust_bundle_pem includes the separate Bastion listener CA alongside the PKI roots and issuing intermediates.
 locals {
   trust_bundle_roots_pem = [
-    for root_id in distinct([
-      local.bastion_pki_downstream.root_ca_id,
-      local.bastion_pki_platform.root_ca_id,
-    ]) : trimspace(local.registry_bastion.pki.trust_anchors[root_id])
+    for root_id in sort(keys(local.registry_bastion.pki.trust_anchors)) :
+    trimspace(local.registry_bastion.pki.trust_anchors[root_id])
   ]
 
   trust_bundle_pem = join("\n", concat(
@@ -57,8 +57,10 @@ locals {
     local.trust_bundle_roots_pem,
     [
       trimspace(local.bastion_pki_downstream_cert_pem),
+      trimspace(local.registry_bastion.pki.constrained_intermediates["pki-intermediate-vault-downstream"].issuer_certs["ml-dsa-87"]),
       chomp(local.bastion_pki_platform_cert_pem),
-      chomp(base64decode(module.vault_pki_setup.pki_issuer_cert_b64)),
+      chomp(base64decode(module.vault_pki_setup.pki_issuer.cert_b64)),
+      chomp(vault_pki_secret_backend_root_sign_intermediate.downstream_ml_dsa.certificate),
     ]
   ))
 }
@@ -70,8 +72,7 @@ resource "local_file" "trust_bundle" {
   directory_permission = "0755"
 }
 
-# Trust anchors of the GUI frontends for a workstation, in place of the bundle and its unconstrained roots.
-# The name constraints of pki-intermediate-vault-downstream and pki-leaf-platform bound the trust to the platform names.
+# Exports name-constrained intermediates to bound workstation GUI trust without unconstrained roots.
 resource "local_file" "frontend_trust_anchors" {
   content = join("\n", [
     trimspace(local.bastion_pki_downstream_cert_pem),
@@ -80,4 +81,24 @@ resource "local_file" "frontend_trust_anchors" {
   filename             = "${path.module}/tls/anchors/frontend-trust-anchors.crt"
   file_permission      = "0644"
   directory_permission = "0755"
+}
+
+resource "vault_kv_secret_v2" "registry_pki_ca_chain" {
+  provider = vault.downstream
+
+  mount = local.state.security_vault_downstream_tenants.vault_downstream_tenants.registry_mount
+  name  = "platform/pki/ca-chain"
+  data_json = jsonencode({
+    trust_bundle_pem            = local.trust_bundle_pem
+    downstream_issuer_chain_pem = "${trimspace(base64decode(module.vault_pki_setup.pki_issuer.cert_b64))}\n${trimspace(local.bastion_pki_downstream_cert_pem)}\n${trimspace(local.registry_bastion.pki.trust_anchors[local.bastion_pki_downstream.root_ca_id])}\n"
+    spire_node_ca_cert_pem      = vault_pki_secret_backend_root_sign_intermediate.intermediate[local.node_pki_mount].certificate
+    owner_issuer_chains = {
+      for owner, o in local.owners : owner => join("\n", [
+        trimspace(vault_pki_secret_backend_root_sign_intermediate.intermediate[o.pki.mount_path].certificate),
+        trimspace(base64decode(module.vault_pki_setup.pki_issuer.cert_b64)),
+        trimspace(local.bastion_pki_downstream_cert_pem),
+        trimspace(local.registry_bastion.pki.trust_anchors[local.bastion_pki_downstream.root_ca_id]),
+      ])
+    }
+  })
 }

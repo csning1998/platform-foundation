@@ -19,6 +19,11 @@ data "terraform_remote_state" "provision_spire_parent" {
   config  = { address = "${local._state_base}/provision-spire-parent" }
 }
 
+data "terraform_remote_state" "platform_haproxy_frontend" {
+  backend = "http"
+  config  = { address = "${local._state_base}/platform-haproxy-frontend" }
+}
+
 ephemeral "vault_kv_secret_v2" "downstream_init" {
   provider = vault.bastion
 

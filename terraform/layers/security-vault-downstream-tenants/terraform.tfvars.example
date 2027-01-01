@@ -15,10 +15,10 @@ tenants = {
     pki_roles     = ["keycloak-frontend"]
   }
 
-  "harbor-origin-frontend" = {
+  "harbor-upstream-frontend" = {
     issuer        = "child"
-    workload      = { service = "harbor-origin", component = "frontend" }
-    kv_read_paths = ["harbor-origin/frontend/app"]
-    pki_roles     = ["harbor-origin-frontend"]
+    workload      = { service = "harbor-upstream", component = "frontend" }
+    kv_read_paths = ["harbor-upstream/frontend/app"]
+    pki_roles     = ["harbor-upstream-frontend"]
   }
 }
