@@ -69,7 +69,7 @@ override_data {
         }
       }
       foundation_paths = {
-        packer_output = "/home/csning1998/GitLab/csning1998-lab/platform-engineering-lab/platform-foundation/packer/output"
+        packer_output = "./tests/fixtures/packer"
       }
       foundation_vault_path = {
         owner_code = "example-owner"
