@@ -419,3 +419,23 @@ run "issues_hubble_tls_certificates_from_mesh_cluster_issuer" {
     error_message = "Hubble mTLS certificates must be issued by platform-mesh-issuer to match ConfigMap/cilium-mesh-ca mounted by hubble-relay."
   }
 }
+
+run "service_selectors_pin_immutable_namespace" {
+  command = plan
+
+  assert {
+    condition = (
+      lookup(kubernetes_manifest.owner_lb_ip_pool["obs"].manifest.spec.serviceSelector.matchLabels, "io.kubernetes.service.namespace", "") == local.owner_l2_namespaces["obs"] &&
+      lookup(kubernetes_manifest.owner_l2_announcement_policy["obs"].manifest.spec.serviceSelector.matchLabels, "io.kubernetes.service.namespace", "") == local.owner_l2_namespaces["obs"]
+    )
+    error_message = "Owner IP pool and L2 announcement policy must pin io.kubernetes.service.namespace to the owner's dedicated namespace."
+  }
+
+  assert {
+    condition = (
+      lookup(kubernetes_manifest.lb_ip_pool[0].manifest.spec.serviceSelector.matchLabels, "io.kubernetes.service.namespace", "") == "${local.foundation_owner_code}-l2-announcement" &&
+      lookup(kubernetes_manifest.l2_announcement_policy.manifest.spec.serviceSelector.matchLabels, "io.kubernetes.service.namespace", "") == "${local.foundation_owner_code}-l2-announcement"
+    )
+    error_message = "Platform catalog IP pool and L2 announcement policy must pin io.kubernetes.service.namespace to the platform L2 namespace."
+  }
+}

@@ -22,7 +22,9 @@ resource "kubernetes_manifest" "lb_ip_pool" {
     }
     spec = {
       serviceSelector = {
-        matchLabels = local.l2_announcement_label
+        matchLabels = merge(local.l2_announcement_label, {
+          "io.kubernetes.service.namespace" = kubernetes_namespace_v1.platform_lb.metadata[0].name
+        })
       }
       blocks = [
         for key, seg in local.fronted_segments : { cidr = "${seg.service_vip_config.vip}/32" }
@@ -42,7 +44,9 @@ resource "kubernetes_manifest" "l2_announcement_policy" {
     }
     spec = {
       serviceSelector = {
-        matchLabels = local.l2_announcement_label
+        matchLabels = merge(local.l2_announcement_label, {
+          "io.kubernetes.service.namespace" = kubernetes_namespace_v1.platform_lb.metadata[0].name
+        })
       }
       loadBalancerIPs = true
     }

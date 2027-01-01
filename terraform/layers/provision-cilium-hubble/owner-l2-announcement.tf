@@ -72,7 +72,9 @@ resource "kubernetes_manifest" "owner_lb_ip_pool" {
     }
     spec = {
       serviceSelector = {
-        matchLabels = local.owner_l2_labels[each.key]
+        matchLabels = merge(local.owner_l2_labels[each.key], {
+          "io.kubernetes.service.namespace" = local.owner_l2_namespaces[each.key]
+        })
       }
       blocks = [for cidr in each.value.cidr_blocks : { cidr = cidr }]
     }
@@ -91,7 +93,9 @@ resource "kubernetes_manifest" "owner_l2_announcement_policy" {
     }
     spec = {
       serviceSelector = {
-        matchLabels = local.owner_l2_labels[each.key]
+        matchLabels = merge(local.owner_l2_labels[each.key], {
+          "io.kubernetes.service.namespace" = local.owner_l2_namespaces[each.key]
+        })
       }
       loadBalancerIPs = true
     }
