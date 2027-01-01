@@ -273,3 +273,31 @@ locals {
     }
   }
 }
+
+resource "terraform_data" "addons_crds_ready" {
+  lifecycle {
+    precondition {
+      condition = (
+        length(try(local.state.platform_spire_child_addons.required_crds_ready, {})) > 0 &&
+        alltrue(values(try(local.state.platform_spire_child_addons.required_crds_ready, {})))
+      )
+      error_message = "platform-spire-child-addons must be applied with all required_crds_ready true before applying provision-spire-child."
+    }
+  }
+}
+
+removed {
+  from = helm_release.spire_crds
+
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = kubernetes_secret_v1.oidc_discovery_tls
+
+  lifecycle {
+    destroy = false
+  }
+}

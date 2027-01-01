@@ -355,3 +355,41 @@ run "spire_parent_registration_passes_operator_spiffe_id" {
     error_message = "spire_parent_registration must pass provision_spire_child_operator_spiffe_id matching the Parent operator spiffe_path to route the dual-socket wrapper to the Parent agent."
   }
 }
+
+run "metrics_service_uses_cluster_traffic_policy_and_addons_namespace" {
+  command = plan
+
+  override_data {
+    target = data.terraform_remote_state.platform_spire_child_addons
+    values = {
+      outputs = {
+        cert_manager_release = {
+          name      = "cert-manager"
+          namespace = "custom-cert-manager"
+          version   = "v1.21.2"
+        }
+        spire_crds_release = {
+          name      = "spire-crds"
+          namespace = "kube-system"
+          version   = "0.5.0"
+        }
+        required_crds_ready = {
+          "ciliumloadbalancerippools.cilium.io"  = true
+          "certificates.cert-manager.io"         = true
+          "clusterspiffeids.spire.spiffe.io"     = true
+          "clusterstaticentries.spire.spiffe.io" = true
+        }
+      }
+    }
+  }
+
+  assert {
+    condition     = kubernetes_service_v1.metrics.spec[0].external_traffic_policy == "Cluster"
+    error_message = "metrics LoadBalancer Service must use Cluster externalTrafficPolicy for Cilium L2 Announcement multi-node compatibility."
+  }
+
+  assert {
+    condition     = local.spire_child_chart.cert_manager_namespace == "custom-cert-manager"
+    error_message = "cert_manager_namespace must be read from platform_spire_child_addons.cert_manager_release.namespace."
+  }
+}

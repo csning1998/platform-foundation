@@ -42,16 +42,16 @@ locals {
     for _, operator in local.state.provision_spire_parent.terraform_operator : operator.spiffe_path
   ])
   workstation_service_user_map = {
-    for name, _ in local.workstation_operators :
-    name => (startswith(name, "${local.spire_child_owner_code}-") ? local.platform_foundation_service_user : "svc-${name}")
+    for name, operator in local.workstation_operators :
+    name => (!contains(keys(local.external_owner_bootstrap_operators), name) && startswith(operator.spiffe_path, "/${local.spire_child_owner_code}/") ? local.platform_foundation_service_user : "svc-${name}")
   }
   workstation_wrapper_name_map = {
-    for name, _ in local.workstation_operators :
-    name => (startswith(name, "${local.spire_child_owner_code}-") ? local.platform_foundation_wrapper_name : "spire-fetch-${name}")
+    for name, operator in local.workstation_operators :
+    name => (!contains(keys(local.external_owner_bootstrap_operators), name) && startswith(operator.spiffe_path, "/${local.spire_child_owner_code}/") ? local.platform_foundation_wrapper_name : "spire-fetch-${name}")
   }
   workstation_parent_spiffe_paths_map = {
-    for name, _ in local.workstation_operators :
-    name => (startswith(name, "${local.spire_child_owner_code}-") ? local.platform_foundation_parent_spiffe_paths : [])
+    for name, operator in local.workstation_operators :
+    name => (!contains(keys(local.external_owner_bootstrap_operators), name) && startswith(operator.spiffe_path, "/${local.spire_child_owner_code}/") ? local.platform_foundation_parent_spiffe_paths : [])
   }
 
   workstation_agent_ansible_config = {

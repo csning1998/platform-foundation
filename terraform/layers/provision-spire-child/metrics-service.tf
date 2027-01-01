@@ -3,7 +3,7 @@ locals {
   spire_child_metrics_vip          = local.state.platform_spire_child.spire_child_endpoints.metrics_vip
   spire_child_metrics_service_name = "${local.spire_child_chart.internal_server_service}-metrics"
   spire_child_metrics_port         = 9988
-  spire_child_metrics_source_cidrs = ["172.16.155.0/24"]
+  spire_child_metrics_source_cidrs = var.observability_config.scraper_cidrs
 
   spire_child_metrics_service_labels = {
     "io.kubernetes.service.namespace" = local.spire_child_chart.server_namespace
@@ -65,7 +65,7 @@ resource "kubernetes_service_v1" "metrics" {
 
   spec {
     type                        = "LoadBalancer"
-    external_traffic_policy     = "Local"
+    external_traffic_policy     = "Cluster"
     load_balancer_source_ranges = local.spire_child_metrics_source_cidrs
     selector                    = local.spire_child_metrics_pod_selector
 

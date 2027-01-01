@@ -23,3 +23,16 @@ variable "spire_child_ca_config" {
     subject_country = string
   })
 }
+
+variable "observability_config" {
+  description = "Observability scraper subnets allowed to reach SPIRE Child Prometheus telemetry via loadBalancerSourceRanges."
+  type = object({
+    scraper_cidrs = optional(list(string), ["172.16.155.0/24"])
+  })
+  default = {}
+
+  validation {
+    condition     = alltrue([for cidr in var.observability_config.scraper_cidrs : can(cidrnetmask(cidr))])
+    error_message = "observability_config.scraper_cidrs must contain valid IPv4 CIDR blocks."
+  }
+}

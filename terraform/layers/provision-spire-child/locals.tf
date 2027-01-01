@@ -74,7 +74,7 @@ locals {
     upstream_bundle_cm      = "spire-bundle-upstream"
     oidc_service_name       = "spiffe-oidc-discovery-provider"
     oidc_tls_secret         = "spiffe-oidc-discovery-provider-tls"
-    cert_manager_namespace  = "cert-manager"
+    cert_manager_namespace  = local.state.platform_spire_child_addons.cert_manager_release.namespace
     cluster_issuer_name     = "platform-cluster-issuer"
     cluster_issuer_sa       = "platform-cluster-issuer"
     parent_attestor_sa      = "spire-parent-attestor"
