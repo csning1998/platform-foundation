@@ -75,6 +75,7 @@ override_data {
       vault_downstream_pki_configuration = {
         path = "pki-intermediate"
       }
+      trust_bundle_pem = "-----BEGIN CERTIFICATE-----\nEXAMPLE\n-----END CERTIFICATE-----\n"
     }
   }
 }
@@ -155,5 +156,14 @@ run "consumes_operators_layer_before_planning_cr_manifests" {
   assert {
     condition     = local.state.platform_harbor_upstream_operators.required_crds_ready["clusterissuers.cert-manager.io"] == true && local.state.platform_harbor_upstream_operators.required_crds_ready["clustersecretstores.external-secrets.io"] == true
     error_message = "platform-harbor-upstream-addons must depend on platform-harbor-upstream-operators CRD verification."
+  }
+}
+
+run "mounts_downstream_pki_trust_bundle_into_harbor_release" {
+  command = plan
+
+  assert {
+    condition     = module.helm_chart_harbor.ca_bundle_secret_name == "harbor-ca-bundle"
+    error_message = "platform-harbor-upstream-addons must pass the Downstream PKI trust bundle to helm-chart-harbor for harbor-core Keycloak OIDC TLS verification."
   }
 }

@@ -230,6 +230,12 @@ module "helm_chart_harbor" {
   persistence_config = {
     enabled = true
   }
+
+  ca_bundle = {
+    name        = "harbor-ca-bundle"
+    content     = local.state.security_vault_downstream_pki.trust_bundle_pem
+    secret_name = "harbor-ca-bundle"
+  }
 }
 
 resource "kubernetes_service_v1" "harbor_vip" {
