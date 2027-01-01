@@ -2,13 +2,13 @@
 pid_file = "/var/run/vault-agent-redis-exporter.pid"
 
 vault {
-  address = "{{ vault_endpoint | trim('/') }}"
+  address = "{{ platform_redis_vault_downstream_url | trim('/') }}"
   ca_cert = "/etc/vault.d/vault-ca.crt"
 }
 
 auto_auth {
   method "approle" {
-    mount_path = "auth/{{ vault_auth_path | trim('/') }}"
+    mount_path = "auth/{{ platform_redis_vault_downstream_auth_mount | trim('/') }}"
     config = {
       role_id_file_path                   = "/etc/vault.d/approle/role_id"
       secret_id_file_path                 = "/etc/vault.d/approle/secret_id"
@@ -28,9 +28,9 @@ template {
   destination = "/etc/default/prometheus-redis-exporter"
   perms       = "0640"
   contents    = <<EOH
-{# service_identifier follows the fixed format "core-{domain}-{component}" defined by L00 naming; split("-")[1] extracts the domain token (gitlab or harbor) #}
-{{ '{{- with secret "secret/' ~ vault_kv_namespace ~ '/' ~ service_identifier.split("-")[1] ~ '/redis" -}}' }}
-REDIS_ADDR=rediss://{{ advertise_ip }}:{{ redis_tls_port }}
+{# platform_redis_cluster_name follows "core-{domain}-{component}"; split("-")[1] extracts the domain token #}
+{{ '{{- with secret "secret/' ~ platform_redis_vault_downstream_kv_path ~ '/' ~ platform_redis_cluster_name.split("-")[1] ~ '/redis" -}}' }}
+REDIS_ADDR=rediss://{{ platform_redis_advertise_ip }}:{{ platform_redis_tls_port }}
 REDIS_PASSWORD={{ '{{ .Data.data.redis_requirepass }}' }}
 REDIS_EXPORTER_TLS_CA_CERT_FILE=/etc/ssl/certs/redis-ca.crt
 {{ '{{- end -}}' }}

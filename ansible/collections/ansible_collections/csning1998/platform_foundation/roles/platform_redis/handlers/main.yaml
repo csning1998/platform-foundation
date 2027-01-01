@@ -1,7 +1,7 @@
 ---
 - name: Restart redis-server
   ansible.builtin.systemd:
-    name: redis-server
+    name: "{{ 'redis' if ansible_os_family == 'RedHat' else 'redis-server' }}"
     state: restarted
 
 - name: Restart redis-sentinel
