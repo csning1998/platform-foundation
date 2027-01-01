@@ -186,3 +186,12 @@ run "reuses_shared_pki_role_with_ecdsa_384_certificate" {
     error_message = "Harbor TLS Certificate must use ECDSA 384 to match the Downstream Vault PKI role."
   }
 }
+
+run "enables_trivy_by_default" {
+  command = plan
+
+  assert {
+    condition     = var.harbor_addon_config.enable_trivy == true
+    error_message = "platform-harbor-upstream-addons must enable Trivy vulnerability scanning by default."
+  }
+}
